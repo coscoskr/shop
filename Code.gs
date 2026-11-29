@@ -4186,6 +4186,18 @@ function adminMemberGrants(tk, lid) {
     return { seq: String(g.序號), at: String(g.發放時間), amt: Number(g.金額), rem: Number(g.剩餘), exp: String(g.到期日), src: String(g.來源), note: String(g.備註), by: String(g.操作人), oid: String(g.訂單ID), voided: /【已作廢/.test(String(g.備註 || '')) };
   });
 }
+/** 後台傳 LINE 文字訊息給指定會員(用官方帳號推播)。對方沒加好友時 LINE 會拒收,回傳錯誤原因 */
+function adminPushText(tk, lid, text) {
+  var u = me_(tk); lid = String(lid || ''); text = String(text == null ? '' : text).replace(/\r\n/g, '\n').trim();
+  if (!text) throw new Error('請輸入訊息內容');
+  if (text.length > 2000) throw new Error('訊息最多 2000 字');
+  var m = rows_('會員').filter(function (r) { return String(r['LINE ID']) === lid; })[0];
+  if (!m) throw new Error('找不到這位會員');
+  var ok = pushLine_(lid, text);
+  log_(u.acc, ok ? '傳送 LINE 訊息' : '傳送 LINE 訊息失敗', String(m.暱稱 || lid), (ok ? '' : '(' + LINE_ERR_ + ')') + text.slice(0, 300));
+  if (!ok) throw new Error('傳送失敗' + (m.已加好友 === 'Y' ? '' : '(這位客人沒有加官方 LINE 好友,收不到訊息)') + (LINE_ERR_ ? ':' + LINE_ERR_ : ''));
+  return { ok: true, msg: '已傳送給 ' + m.暱稱 };
+}
 function adminSetLevel(tk, lid, level, note) {
   var u = me_(tk);
   lk_(function () {
