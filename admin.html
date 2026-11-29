@@ -1225,7 +1225,7 @@ document.addEventListener('submit', function (e) {
       cats: CSEL.slice(),
       vendor: g('vendor').value, source: g('source').value, cost: g('cost').value, taxIncl: g('tax').value === 'Y'};
     if (window.cbCollect) { var cbd = window.cbCollect(); if (cbd) o2.cb = cbd; }
-    var cbAll = (o2.cb || []).filter(function (c) { return c.rows && !c.rows.some(function (r) { return r.cspec && r.cspec !== '__none'; }); })[0];
+    var cbAll = (o2.cb || []).filter(function (c) { return c.rows && !c.rows.some(function (r) { return r.cspec != null && r.cspec !== '__none'; }); })[0];
     if (cbAll) { $('#pe').textContent = '下方勾選了酷柏商品「' + cbAll.title + '」,但它的每個規格都選「不綁定」。請在每個酷柏規格旁的選單選對應的規格;不想綁定這個就取消勾選再儲存。'; var cbx = $('#cbr'); if (cbx) cbx.scrollIntoView({ block: 'center' }); return; }
     $('#pe').textContent = ''; wait('商品儲存中…請稍候');
     call('adminSaveProduct', T, o2).then(function (r) {
