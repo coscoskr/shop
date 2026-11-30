@@ -346,6 +346,8 @@ function getShop() {
   try { var js = JSON.stringify(r); if (js.length < 90000) c.put('shop1', js, 120); } catch (e) {}
   return r;
 }
+/** 管理員預覽前台:登入的管理員看得到「已上架但還沒對客人開放」的商品(例如聖誕專區開放前);客人一樣看不到,也不能下單 */
+function getShopPreview(tk) { me_(tk); var r = shopData_(); r.products = rows_('商品').filter(onSale0_).map(pub_); r.preview = true; return r; }
 function shopData_() {
   var st = settings_(); RDYC_ = null; LIMS_ = st;
   return { payLive: prop_('ECPAY_PAY_LIVE') === '1', logiLive: prop_('ECPAY_LOGI_LIVE') === '1', instLive: prop_('ECPAY_INST_LIVE') === '1', bnplLive: prop_('ECPAY_BNPL_LIVE') === '1',

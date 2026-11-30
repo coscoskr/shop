@@ -16,7 +16,7 @@ const jsonR = (req: Request, o: unknown, status = 200) =>
 
 // 簡易限流(以來源 IP 計,每個執行個體各自計算,擋一般的灌單與暴力嘗試)
 const recent = new Map<string, { t: number; p: Promise<unknown> }>();
-const READ = /^(admin(Init|Orders|Products|PurchaseList|StockView|Report|Settings|Levels|Vendors|Brands|Cats|Carriers|Members|MemberGrants|Logs|Codes|Activities|LineHistory|LineInfo|ShipHistory|ShipQuote|ProxyQuote|HistBindList|Admins|Login)|member(Orders|ShipQuote|Login)|quote|getShop|shopData|trackLink|lineLiff|lineStart|lineCallback)$/;
+const READ = /^(admin(Init|Orders|Products|PurchaseList|StockView|Report|Settings|Levels|Vendors|Brands|Cats|Carriers|Members|MemberGrants|Logs|Codes|Activities|LineHistory|LineInfo|ShipHistory|ShipQuote|ProxyQuote|HistBindList|Admins|Login)|member(Orders|ShipQuote|Login)|quote|getShop|getShopPreview|shopData|trackLink|lineLiff|lineStart|lineCallback)$/;
 const hits = new Map<string, { n: number; t: number }>();
 const SENSITIVE = new Set(["adminLogin", "memberLogin", "placeOrder", "lineLiff", "lineStart", "lineCallback", "trackLink"]);
 function limited(ip: string, fn: string): boolean {

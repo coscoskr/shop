@@ -226,6 +226,11 @@ var D, cart = {}, cat = '', q = '', cur = null, dq = 1, LT = '', QT = null, useC
 try { LT = localStorage.getItem('lt') || ''; } catch (e) {}
 if (BOOT.token) { LT = BOOT.token; try { localStorage.setItem('lt', LT); } catch (e) {} }
 var $ = function (s) { return document.querySelector(s); };
+/* 管理員預覽:後台「商品 → 👀 預覽前台」打開,看得到已上架但還沒對客人開放的商品;?preview=0 離開 */
+var PVT = '';
+try { if (/[?&]preview=0/.test(location.search)) { localStorage.removeItem('pvt'); sessionStorage.removeItem('pv'); } else { if (/[?&]preview=1/.test(location.search)) sessionStorage.setItem('pv', '1'); if (sessionStorage.getItem('pv') === '1') PVT = localStorage.getItem('pvt') || ''; } } catch (e) {}
+function shopCall(r) { return PVT ? r.getShopPreview(PVT) : r.getShop(); }
+function pvBar() { if (!PVT || $('#pvbar')) return; var b = document.createElement('div'); b.id = 'pvbar'; b.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:50;background:#2F6B4F;color:#fff;font:600 13px/1.4 sans-serif;padding:8px 12px;text-align:center'; b.innerHTML = '👀 管理員預覽模式:看得到還沒開放的商品(客人看不到,也不能下單) <a href="?preview=0" style="color:#F3D38A;margin-left:8px">離開預覽</a>'; document.body.appendChild(b); }
 var BUSY = 0, BT = 0;
 function busy(d, now) { BUSY = Math.max(0, BUSY + d); clearTimeout(BT); var bb = document.getElementById('busy'); if (BUSY > 0 && now && bb) { bb.firstElementChild.textContent = '處理中,請稍候…請勿重複點擊'; bb.classList.add('on'); } else if (BUSY > 0) BT = setTimeout(function () { var b = document.getElementById('busy'); if (b) { b.firstElementChild.textContent = '網站運轉中,請稍候…'; b.classList.add('on'); } }, 350); else { var b = document.getElementById('busy'); if (b) b.classList.remove('on'); } }
 (function () {
@@ -234,7 +239,7 @@ function busy(d, now) { BUSY = Math.max(0, BUSY + d); clearTimeout(BT); var bb =
     return new Proxy({}, { get: function (_, k) {
       if (k === 'withSuccessHandler') return function (fn) { return wrap(fn, f); };
       if (k === 'withFailureHandler') return function (fn) { return wrap(s, fn); };
-      return function () { busy(1, !/^(getShop|shopData|quote|memberOrders|memberShipQuote|trackLink)$/.test(k)); var x = real.withSuccessHandler(function (v) { busy(-1); if (s) s(v); }).withFailureHandler(function (e) { busy(-1); if (f) f(e); }); return x[k].apply(x, arguments); };
+      return function () { busy(1, !/^(getShop|getShopPreview|shopData|quote|memberOrders|memberShipQuote|trackLink)$/.test(k)); var x = real.withSuccessHandler(function (v) { busy(-1); if (s) s(v); }).withFailureHandler(function (e) { busy(-1); if (f) f(e); }); return x[k].apply(x, arguments); };
     } });
   }
   google.script.run = wrap(null, null);
@@ -270,7 +275,7 @@ function promo(t) {
   ch.onclick = open; window.addEventListener('resize', promoChip); open();
 }
 
-google.script.run.withSuccessHandler(function (d) {
+shopCall(google.script.run.withSuccessHandler(function (d) {
   D = d; DLOAD = Date.now(); restoreCart(); drawFt(); $('#store').textContent = d.store || 'coscos韓國選物店'; document.title = d.store || 'coscos韓國選物店';
   if (d.notice) promo(String(d.notice));
   try { xmas(d); } catch (e) {}
@@ -292,7 +297,7 @@ google.script.run.withSuccessHandler(function (d) {
     if (g1('av') === '1') FIL.avail = true;
     if (['pa', 'pd', 'nm'].indexOf(g1('sort')) >= 0) SORT = g1('sort'); } catch (e1) {}
   var RV = loadView();
-  nav(); grid();
+  nav(); grid(); pvBar();
   if (RV) afterView(RV);
   var PID0 = ''; try { PID0 = new URLSearchParams(location.search).get('p') || ''; } catch (e) {}
   if (BOOT.token) memLoad(function () { if (PID0 && byId(PID0)) setLg(); else { show(memList()); hlOrder(); } }); // 登入前在看商品 → 登入後留在那個商品
@@ -300,7 +305,7 @@ google.script.run.withSuccessHandler(function (d) {
   try { var pid0 = new URLSearchParams(location.search).get('p'); if (pid0) { var pp0 = byId(pid0); if (pp0) { cur = pp0; dq = 1; show(detail(cur)); } } } catch (e0) {}
   liffBoot();
   resumeDraft();
-}).withFailureHandler(function (e) { $('#grid').innerHTML = '<p>載入失敗:' + esc(e.message) + '</p>'; }).getShop();
+}).withFailureHandler(function (e) { if (PVT) { try { localStorage.removeItem('pvt'); } catch (e2) {} location.reload(); return; } $('#grid').innerHTML = '<p>載入失敗:' + esc(e.message) + '</p>'; }));
 /* 商品資料自動更新:手機瀏覽器(特別是 Safari)常把分頁留在背景好幾天,回來時還是舊的商品清單。
    回到頁面或開著超過 5 分鐘,就重新抓一次商品(有開著視窗時先不動,避免打斷下單) */
 var DLOAD = 0, DBUSY = false;
@@ -308,12 +313,12 @@ function refreshShop() {
   if (!D || DBUSY || document.hidden || Date.now() - DLOAD < 5 * 60000) return;
   if (($('#dlg') && $('#dlg').open) || $('#wbox')) return;
   DBUSY = true;
-  google.script.run.withSuccessHandler(function (d) {
+  shopCall(google.script.run.withSuccessHandler(function (d) {
     DBUSY = false; if (!d || !d.products) return;
     D = d; DLOAD = Date.now();
     if (cat && !(D.cats.some(function (x) { return x === cat || x.indexOf(cat + '/') === 0; }) || (cat.charAt(0) === '@' && D.products.some(function (p) { return catHit(p.cats, cat, p); })))) cat = '';
     nav(); grid();
-  }).withFailureHandler(function () { DBUSY = false; }).getShop();
+  }).withFailureHandler(function () { DBUSY = false; }));
 }
 document.addEventListener('visibilitychange', refreshShop);
 window.addEventListener('pageshow', function (e) { if (e.persisted) refreshShop(); });
