@@ -121,7 +121,7 @@ fieldset{border:1px solid var(--line);border-radius:2px;margin:14px 0;padding:10
 
 <script src="api.js"></script>
 <script>
-var CR = [], BL = [], T = '', P = [], C = [], A = [], O = null, VL = [], FL = {}, tab = (function () { try { var t = sessionStorage.getItem('tab'); return /^[osmpkrcdgalh]$/.test(t || '') ? t : 'o'; } catch (e) { return 'o'; } })(), SEL = {};
+var CR = [], BL = [], T = '', P = [], C = [], A = [], O = null, VL = [], FL = {}, tab = (function () { try { var t = sessionStorage.getItem('tab'); return /^[osmpkrcdgalhq]$/.test(t || '') ? t : 'o'; } catch (e) { return 'o'; } })(), SEL = {};
 var OF = { from: '', to: '', q: '', st: '', pay: '' }, SF = { from: '', to: '', q: '', st: '', pay: '', method: '', pr: '', inv: '', prFrom: '', prTo: '', sort: '' }, PF = { q: '', type: '', on: '', lock: '' };
 var ALLST = ['待刷卡', '已刷卡待出貨', '待匯款', '已匯款待查帳', '已查帳待出貨', '待出貨', '可自取', '已出貨', '已退回'];
 var $ = function (s) { return document.querySelector(s); };
@@ -872,10 +872,18 @@ function cqDraw() {
     '<div id="cql">' + msgs + '</div>' +
     '<form id="cqf" data-k="' + esc(cur.k) + '"><textarea id="cqt" name="t" rows="3" maxlength="1000" placeholder="輸入回覆…" required></textarea><p class="er" id="cqe" role="alert"></p><button class="btn a">送出回覆</button></form>';
   w.innerHTML = '<style>#cqw{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:14px;align-items:start}@media(max-width:760px){#cqw{grid-template-columns:1fr}}.cqi{display:block;width:100%;text-align:left;padding:10px 12px;margin:0 0 6px;border:1px solid #e5ddd9;border-radius:10px;background:#fff;cursor:pointer}.cqi.on{border-color:#4B3B37;background:#faf3f0}#cql{max-height:56vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:10px;background:#faf7f5;border-radius:12px;margin:8px 0}.cqm{max-width:80%;padding:8px 12px;border-radius:12px;white-space:pre-wrap;word-break:break-word}.cqm.c{align-self:flex-start;background:#fff;border:1px solid #e5ddd9}.cqm.s{align-self:flex-end;background:#4B3B37;color:#fff}.cqm small{display:block;font-size:11px;opacity:.7;margin-top:2px}#cqf textarea{width:100%;box-sizing:border-box}</style>' +
-    '<div id="cqls">' + list + '</div><div>' + pane + '</div>';
+    '<div><form id="cqs" style="margin:0 0 8px"><input name="q" placeholder="🔍 找客人開新對話(名字、LINE 暱稱或電話)" autocomplete="off" style="width:100%;box-sizing:border-box"></form><div id="cqr"></div><div id="cqls">' + list + '</div></div><div>' + pane + '</div>';
   var l = $('#cql'); if (l) l.scrollTop = l.scrollHeight;
   if ($('#cqt') && keep) $('#cqt').value = keep;
 }
+var CQST = 0;
+function cqFind(q) {
+  var r0 = $('#cqr'); if (!r0) return; q = String(q || '').trim(); if (!q) { r0.innerHTML = ''; return; }
+  google.script.run.withSuccessHandler(function (a) { var r1 = $('#cqr'); if (!r1) return; r1.innerHTML = a.length ? '<p class="m" style="margin:0 0 4px">點客人開始對話:</p>' + a.map(function (x) { return '<button type="button" class="cqi" data-a="cqo" data-id="' + esc(x.k) + '"><b>' + esc(x.name || x.k) + '</b><br><span class="m">' + esc(x.sub) + '</span></button>'; }).join('') + '<hr style="border:0;border-top:1px solid #e5ddd9">' : '<p class="m">找不到符合的客人(要有 LINE 登入過,或下過訂單)</p>'; }).withFailureHandler(function (er) { tell(er.message); }).adminChatFind(T, q);
+}
+document.addEventListener('input', function (e) { if (e.target.closest && e.target.closest('#cqs')) { clearTimeout(CQST); var v = e.target.value; CQST = setTimeout(function () { cqFind(v); }, 400); } });
+document.addEventListener('submit', function (e) { if (e.target.id === 'cqs') { e.preventDefault(); cqFind(e.target.q.value); } });
+document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-a="cqm"]'); if (!b) return; var d = $('#dlg'); if (d && d.open) d.close(); CQ.k = b.dataset.id; tab = 'q'; render(); });
 document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-a="cqo"]'); if (!b) return; CQ.k = b.dataset.id; google.script.run.withSuccessHandler(function (r) { cqSet(r); cqDraw(); }).withFailureHandler(function (er) { tell(er.message); }).adminChatGet(T, CQ.k); });
 document.addEventListener('submit', function (e) {
   var f = e.target; if (f.id !== 'cqf') return; e.preventDefault();
@@ -913,7 +921,7 @@ function openMember(lid) {
   d.innerHTML = '<h3>' + esc(m.name) + ' <span class="m">購物金餘額 ' + m.balance + ' 元 · 訂單 ' + m.orders + ' 筆 · ' + (m.friend ? '已加好友' : m.blocked ? '已封鎖官方帳號(' + esc(m.blocked.slice(0, 16)) + ')' : '尚未加好友') + '</span></h3>' +
     '<form id="lvf" data-id="' + esc(lid) + '"><div class="g"><label>會員等級<select name="lv">' + opts(MB.levels, m.level) + '</select></label><div class="f" style="grid-column:span 2">' + fld('備註', 'note', m.note) + '</div></div><label style="display:flex;gap:6px;align-items:center;margin:6px 0"><input type="checkbox" name="lim"' + (m.lim ? ' checked' : '') + ' style="width:auto"> 付款限制:出貨只能超商店到店/宅配,付款只能匯款/刷卡(不能賣貨便、付現金、自取)</label><p class="er" id="le2" role="alert"></p><button class="btn a">儲存</button></form>' +
     '<h4>發放購物金</h4><form id="gf" data-id="' + esc(lid) + '"><div class="g">' + fld('金額', 'amt', '', 'number') + fld('張數', 'cnt', '1', 'number') + fld('有效天數', 'days', '90', 'number') + fld('備註', 'note', '') + '</div><p class="er" id="ge" role="alert"></p><button class="btn a">發放</button></form>' +
-    '<h4>傳送 LINE 訊息</h4>' + (m.friend ? '' : '<p class="er" style="margin:0 0 6px">這位客人沒有加官方 LINE 好友,訊息會傳送失敗。</p>') + '<form id="pmf" data-id="' + esc(lid) + '"><textarea name="txt" rows="5" maxlength="2000" style="width:100%;box-sizing:border-box" placeholder="輸入要用官方 LINE 傳給這位客人的內容"></textarea><p class="er" id="pme" role="alert"></p><button class="btn a">傳送</button></form>' +
+    '<h4>傳送 LINE 訊息</h4>' + (m.friend ? '' : '<p class="er" style="margin:0 0 6px">這位客人沒有加官方 LINE 好友,訊息會傳送失敗。</p>') + '<form id="pmf" data-id="' + esc(lid) + '"><textarea name="txt" rows="5" maxlength="2000" style="width:100%;box-sizing:border-box" placeholder="輸入要用官方 LINE 傳給這位客人的內容"></textarea><p class="er" id="pme" role="alert"></p><button class="btn a">傳送</button> <button type="button" class="btn l" data-a="cqm" data-id="' + esc(lid) + '">改用官網客服傳訊息</button></form>' +
     '<h4>購物金紀錄</h4><div id="gl"><p class="m">載入中…</p></div><p style="margin-top:14px"><button class="btn l" data-a="x">關閉</button></p>';
   if (!d.open) d.showModal();
   loadGrants(lid);

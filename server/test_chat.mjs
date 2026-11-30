@@ -36,4 +36,11 @@ r = await call('memberChat', mt); ok(r.ok && r.result.msgs.length === 2, 'member
 r = await call('memberOrders', mt); ok(r.ok && r.result.chat === 0, 'member unread cleared');
 r = await call('adminChatGet', T, k); ok(r.result.cur.msgs[1].seen, 'admin sees 客人已讀');
 r = await call('memberChatSend', mt, ''); ok(!r.ok, 'empty blocked');
+// 後台主動開新對話
+r = await call('adminChatFind', T, '小美'); ok(r.ok && r.result[0] && r.result[0].k === 'Uabc12345', 'find member ' + JSON.stringify(r.result));
+r = await call('adminChatGet', T, 'Uabc12345'); ok(r.ok && r.result.cur.name === '小美' && r.result.cur.msgs.length === 0, 'open empty conv');
+r = await call('adminChatSend', T, 'Uabc12345', '你好,你的商品到貨囉'); ok(r.ok && r.result.cur.msgs.length === 1, 'admin starts conv ' + (r.error || ''));
+r = await call('adminChats', T); ok(r.result.convs.some(c => c.k === 'Uabc12345' && c.name === '小美'), 'new conv listed with name');
+r = await call('adminChatFind', T, '0912345678'); ok(r.ok && r.result.some(x => x.k === 'P0912345678'), 'find by phone');
+r = await call('adminChatSend', T, 'Unotexist', 'hi'); ok(!r.ok, 'unknown customer blocked');
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

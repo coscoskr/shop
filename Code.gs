@@ -4262,7 +4262,7 @@ function adminChats(tk) {
   var m = {};
   rows_('客服訊息').forEach(function (r) {
     var k = String(r.會話), c = m[k] || (m[k] = { k: k, name: '', last: '', at: '', unread: 0, line: /^U/.test(k) });
-    if (String(r.發送者) === '客人') { c.name = String(r.姓名 || c.name); if (String(r.已讀) !== 'Y') c.unread++; }
+    c.name = String(r.姓名 || c.name); if (String(r.發送者) === '客人' && String(r.已讀) !== 'Y') c.unread++;
     c.last = (String(r.發送者) === '客人' ? '' : '客服:') + String(r.內容).slice(0, 60); c.at = String(r.時間);
   });
   var list = Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
@@ -4275,8 +4275,32 @@ function adminChatGet(tk, k) {
   var msgs = [], name = '';
   rows_('客服訊息').forEach(function (r) { if (String(r.會話) === k) { msgs.push(chatMsg_(r)); if (String(r.發送者) === '客人') name = String(r.姓名 || name); } });
   var mb = /^U/.test(k) ? memberRow_(k) : null;
-  var r = adminChats(tk); r.cur = { k: k, name: name || (mb ? String(mb.暱稱) : k), msgs: msgs.slice(-200), line: !!mb, friend: !!mb && mb.已加好友 === 'Y', phone: /^P/.test(k) ? k.slice(1) : '' };
+  var r = adminChats(tk); r.cur = { k: k, name: name || chatConvName_(k), msgs: msgs.slice(-200), line: !!mb, friend: !!mb && mb.已加好友 === 'Y', phone: /^P/.test(k) ? k.slice(1) : '' };
   return r;
+}
+/** 會話的客人名稱:LINE 會員用暱稱;電話用最近一筆訂單的姓名;找不到回傳空字串 */
+function chatConvName_(k) {
+  k = String(k || '');
+  if (/^U/.test(k)) { var m = memberRow_(k); return m ? String(m.暱稱 || m.姓名 || 'LINE會員') : ''; }
+  if (/^P\d{8,}$/.test(k)) { var os = rows_('訂單').filter(function (r) { return nz_(r.電話) === k.slice(1); }); return os.length ? String(os[os.length - 1].姓名) : ''; }
+  return '';
+}
+/** 後台主動開新對話:搜尋 LINE 會員(暱稱/本名/電話)或用訂單電話,回傳可以傳訊息的對象 */
+function adminChatFind(tk, q) {
+  me_(tk); q = String(q || '').trim().toLowerCase(); if (q.length < 1) return [];
+  var out = [], seen = {}, qd = nz_(q);
+  rows_('會員').forEach(function (m) {
+    var hay = (String(m.暱稱 || '') + ' ' + String(m.姓名 || '') + ' ' + String(m.電話 || '')).toLowerCase();
+    if (hay.indexOf(q) >= 0 || (qd.length >= 4 && nz_(m.電話).indexOf(qd) >= 0)) { var k = String(m['LINE ID']); if (!seen[k]) { seen[k] = 1; out.push({ k: k, name: String(m.暱稱 || ''), sub: 'LINE 會員' + (m.姓名 ? ' · ' + m.姓名 : '') + (m.已加好友 === 'Y' ? '' : ' · 沒加好友') }); } }
+  });
+  rows_('訂單').forEach(function (o) {
+    var lid = String(o['LINE ID'] || ''), ph = nz_(o.電話);
+    if (lid) { if (!seen[lid] && String(o.姓名 || '').toLowerCase().indexOf(q) >= 0) { seen[lid] = 1; var mm = memberRow_(lid); out.push({ k: lid, name: mm ? String(mm.暱稱) : String(o.姓名), sub: 'LINE 會員 · 訂單姓名 ' + o.姓名 }); } return; }
+    if (!ph) return; var k = 'P' + ph;
+    if (seen[k]) return;
+    if (String(o.姓名 || '').toLowerCase().indexOf(q) >= 0 || (qd.length >= 4 && ph.indexOf(qd) >= 0)) { seen[k] = 1; out.push({ k: k, name: String(o.姓名), sub: '電話 ' + ph + '(沒有 LINE 登入,只能在官網看到)' }); }
+  });
+  return out.slice(0, 20);
 }
 function adminChatSend(tk, k, text) {
   var u = me_(tk), t = String(text == null ? '' : text).replace(/\r\n/g, '\n').trim(), name = '', pushed = null;
@@ -4285,8 +4309,9 @@ function adminChatSend(tk, k, text) {
   if (t.length > 1000) throw new Error('訊息最多 1000 字');
   lk_(function () {
     var has = rows_('客服訊息').filter(function (r) { return String(r.會話) === k; });
-    if (!has.length) throw new Error('找不到這個對話');
     has.forEach(function (r) { if (String(r.發送者) === '客人') name = String(r.姓名 || name); });
+    if (!name) name = chatConvName_(k); // 後台主動開新對話
+    if (!has.length && !name) throw new Error('找不到這位客人');
     put_('客服訊息', 0, { '會話': k, '時間': now_(), '發送者': u.name || u.acc, '姓名': name, '內容': t, '已讀': '' });
     log_(u.acc, '官網客服回覆', name || k, t.slice(0, 200));
   });
