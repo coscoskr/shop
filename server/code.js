@@ -1351,7 +1351,15 @@ function purchaseList_() {
   var pays = rows_('廠商付款').reverse().map(function (p) {
     return { id: String(p.付款ID), date: String(p.付款日期), vendor: String(p.廠商), amount: Number(p.金額), note: String(p.匯款備註 || ''), count: Number(p.品項數), expect: Number(p.應付成本), items: String(p.品項 || ''), by: String(p.建立人 || ''), at: String(p.建立時間 || ''), imgs: imgs_(p.圖片) };
   });
-  return { lines: lines, payments: pays, vendors: Object.keys(vs).sort(), vlist: vendors_() };
+  // 每個商品(規格)目前剩下的現貨,給「訂單明細」把同一商品的多筆庫存進貨合併成一列顯示
+  var left = {}, rdA = rdyAll_();
+  rows_('商品').forEach(function (p) {
+    var id = String(p.商品ID), o = {};
+    if (rdyIs_(p)) { var r = rdA[id] || {}; Object.keys(r).forEach(function (k) { if (r[k] > 0) o[k] = r[k]; }); }
+    else { var sq = specQty_(p), ks = Object.keys(sq).filter(function (k) { return sq[k] != null; }); if (ks.length) ks.forEach(function (k) { o[k] = Number(sq[k]) || 0; }); else if (p.數量 !== '') o[''] = Math.max(0, Number(p.數量) || 0); }
+    left[id] = o;
+  });
+  return { lines: lines, payments: pays, vendors: Object.keys(vs).sort(), vlist: vendors_(), left: left };
 }
 function adminPurchaseList(tk) { me_(tk); return purchaseList_(); }
 function pickPurchase_(keys) {

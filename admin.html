@@ -1500,7 +1500,7 @@ function pvLines() {
   });
 }
 function pvDraw() {
-  var h = '<h2 style="margin-top:0">訂單明細</h2><p><button class="btn ' + (PVIEW === 'lines' ? 'a' : 'l') + '" data-pv="vl">訂單明細</button> <button class="btn ' + (PVIEW === 'pays' ? 'a' : 'l') + '" data-pv="vp">廠商付款紀錄(' + PV.payments.length + ')</button> <button class="btn l" data-pv="rf">重新整理</button></p>';
+  var h = '<h2 style="margin-top:0">訂單明細</h2><p><button class="btn ' + (PVIEW === 'lines' ? 'a' : 'l') + '" data-pv="vl">訂單明細</button> <button class="btn ' + (PVIEW === 'pays' ? 'a' : 'l') + '" data-pv="vp">廠商付款紀錄(' + PV.payments.length + ')</button> <button class="btn l" data-pv="rf">重新整理</button> <button class="btn l" data-pv="mgt" title="同一個商品已到貨的多筆庫存進貨,合併成一列顯示剩餘現貨">庫存:' + (PVMG ? '合併顯示' : '逐筆顯示') + '</button></p>';
   if (PVIEW === 'pays') {
     h += '<table><thead><tr><th>付款ID</th><th>日期</th><th>廠商</th><th>金額</th><th>品項成本合計</th><th>差額</th><th>匯款備註</th><th>品項</th><th></th></tr></thead><tbody>' +
       (PV.payments.map(function (p) { return '<tr><td>' + esc(p.id) + '</td><td>' + esc(p.date) + '</td><td>' + esc(p.vendor) + '</td><td>' + money(p.amount) + '</td><td>' + money(p.expect) + '</td><td>' + nf(p.amount - p.expect) + '</td><td style="white-space:normal">' + esc(p.note) + '</td><td style="white-space:normal;min-width:260px">' + esc(p.items) + '</td><td><button class="btn l s" data-pv="pe" data-id="' + esc(p.id) + '">編輯</button> <button class="btn l s" data-pv="pdt" data-id="' + esc(p.id) + '">明細</button> <button class="btn l s" data-pv="pd" data-id="' + esc(p.id) + '">刪除</button></td></tr>'; }).join('') || '<tr><td colspan="9" class="m">還沒有付款紀錄</td></tr>') + '</tbody></table>';
@@ -1538,6 +1538,32 @@ function pvAmt(l) {
   if (l.stock) return '—';
   return nf(l.qty * l.unit - pvShare(l));
 }
+/* 庫存進貨合併顯示:同一個商品(規格)已到貨的多筆庫存進貨,合併成一列,數量顯示「目前剩下的現貨」;要逐筆看(例如做廠商付款)可以展開或切換成逐筆顯示 */
+var PVMG = (function () { try { return localStorage.getItem('pvmg') !== '0'; } catch (e) { return true; } })(), PVOPEN = {};
+function pvMerge(L) {
+  if (!PVMG) return L;
+  var out = [], g = {};
+  L.forEach(function (l) {
+    if (!l.stock || pvSt(l) === '未到貨') { out.push(l); return; }
+    var gk = l.pid + '|' + (l.spec || '');
+    if (PVOPEN[gk]) { if (!g[gk]) { g[gk] = { open: true, gk: gk, name: l.name, spec: l.spec || '', n: 0 }; out.push(g[gk]); } g[gk].n++; out.push(l); return; }
+    var m = g[gk];
+    if (!m) { m = g[gk] = { merged: true, gk: gk, pid: l.pid, keys: [], name: l.name, brand: l.brand, spec: l.spec || '', bought: 0, n: 0, at: l.at, costs: {}, vendor: l.vendor }; out.push(m); }
+    m.keys.push(l.key); m.bought += l.qty; m.n++; if (l.at > m.at) m.at = l.at; if (l.cost !== '' && l.cost != null) m.costs[l.cost] = 1;
+  });
+  out.forEach(function (m) {
+    if (!m.merged) return;
+    var lf = PV.left && PV.left[m.pid];
+    m.qty = lf ? (m.spec in lf ? lf[m.spec] : Object.keys(lf).reduce(function (a, k) { return a + lf[k]; }, 0)) : m.bought;
+    var cs = Object.keys(m.costs); m.cost = cs.length === 1 ? Number(cs[0]) : '';
+  });
+  return out;
+}
+function pvMRow(m) {
+  if (m.open) return '<tr style="background:#faf6f2"><td colspan="18"><b>' + esc(m.name) + (m.spec ? ' / ' + esc(m.spec) : '') + '</b> <span class="m">庫存進貨 ' + m.n + ' 筆(逐筆)</span> <button class="btn l s" data-pv="mgc" data-g="' + esc(m.gk) + '">合併</button></td></tr>';
+  var allOn = m.keys.every(function (k) { return PSEL[k]; });
+  return '<tr style="background:#fbf8f4"><td><input type="checkbox" class="pvk" data-ks="' + esc(m.keys.join(',')) + '"' + (allOn ? ' checked' : '') + ' title="勾選這 ' + m.n + ' 筆庫存進貨"></td><td><span class="m">—</span></td><td><span class="m">合併 ' + m.n + ' 筆進貨</span></td><td>' + esc(m.at) + '</td><td><span class="chip">庫存</span></td><td>' + esc(m.brand) + '</td><td style="white-space:normal">' + esc(m.name) + '</td><td>' + esc(m.spec) + '</td><td><b>' + nf(m.qty) + '</b><div class="m" style="font-size:11px">剩餘現貨(共進貨 ' + nf(m.bought) + ')</div></td><td>' + (m.cost !== '' ? nf(m.cost) : '<span class="m">多種</span>') + '</td><td>—</td><td>—</td><td></td><td></td><td>—</td><td><span class="m">—</span></td><td><span class="chip d">' + (m.qty > 0 ? '現貨' : '已售完') + '</span></td><td><button class="btn l s" data-pv="mgo" data-g="' + esc(m.gk) + '">展開</button></td></tr>';
+}
 function pvRows() {
   var L = pvLines(), tot = 0, cost = 0, profit = 0, nc = 0;
   var vis0 = {}; L.forEach(function (l) { vis0[l.key] = 1; }); Object.keys(PSEL).forEach(function (k) { if (!vis0[k]) delete PSEL[k]; });
@@ -1545,7 +1571,8 @@ function pvRows() {
   var fl = $('#pvflt'); if (fl) fl.innerHTML = '<b>篩選資料</b><div class="m" style="font-size:12px">條件:' + esc(pvFilterText()) + '</div><div>' + pvAgg(L) + '</div><div class="m" style="font-size:12px">複價 ' + money(tot) + ',利潤 ' + money(profit) + (nc ? '(' + nc + ' 項未填成本,未計入利潤)' : '') + '</div>';
   $('#pvt').innerHTML = '' +
     '<table><thead><tr><th><input type="checkbox" id="pvall"></th><th>叫貨</th><th>訂單編號</th><th>訂購日期</th><th>訂購人</th><th>品牌</th><th>品名</th><th>規格</th><th>數量</th><th>成本</th><th>單價</th><th>複價</th><th>折扣碼</th><th>折扣</th><th>訂單金額</th><th>利潤</th><th>狀態</th><th>訂單紀錄 / 編輯</th></tr></thead><tbody>' +
-    (L.map(function (l) {
+    (pvMerge(L).map(function (l) {
+      if (l.merged || l.open) return pvMRow(l);
       var hc = l.cost !== '';
       return '<tr><td><input type="checkbox" class="pvk" data-k="' + esc(l.key) + '"' + (PSEL[l.key] ? ' checked' : '') + '></td><td>' + (l.stock ? '<span class="m">—</span>' : l.ord ? '<span class="chip d" title="' + esc((l.ordBy || '') + ' ' + (l.ordAt || '')) + '">已</span>' : '<span class="chip">未</span>') + '</td><td>' + esc(l.oid) + '</td><td>' + esc(l.at) + '</td><td>' + (l.stock ? '<span class="chip">庫存</span>' : esc(l.buyer)) + '</td><td>' + esc(l.brand) + '</td><td style="white-space:normal">' + esc(l.name) + '</td><td>' + esc(l.spec) + '</td><td>' + nf(l.qty) + '</td><td>' + (hc ? nf(l.cost) : '<span class="m">未填</span>') + '</td><td>' + (l.stock ? '—' : nf(l.unit)) + '</td><td>' + (l.stock ? '—' : nf(l.qty * l.unit)) + '</td><td style="white-space:normal">' + pvDisc(l, 'n') + '</td><td>' + pvDisc(l, 'a') + '</td><td>' + pvAmt(l) + '</td><td>' + (hc && !l.stock ? nf((l.unit - l.cost) * l.qty) : '<span class="m">—</span>') + '</td><td><span class="chip ' + (pvSt(l) !== '未到貨' ? 'd' : '') + '"' + (l.sid ? ' title="出貨單 ' + esc(l.sid) + (l.sst ? ':' + esc(l.sst) : '') + '"' : '') + '>' + pvSt(l) + '</span></td><td><button class="btn l s" data-pv="hist" data-k="' + esc(l.key) + '">紀錄</button> ' + (l.stock ? '<button class="btn l s" data-sk="del" data-id="' + esc(l.oid) + '">刪除</button>' : '<button class="btn a s" data-a="ord" data-id="' + esc(l.oid) + '">編輯</button>') + '</td></tr>';
     }).join('') || '<tr><td colspan="18" class="m">沒有符合的品項</td></tr>') + '</tbody></table><p class="m">按右邊「紀錄」可看這個品項的操作紀錄(誰、什麼時候做了什麼)。</p>';
@@ -1638,13 +1665,16 @@ document.addEventListener('change', function (e) {
 });
 document.addEventListener('change', function (e) {
   if (e.target.id === 'pvall') { pvLines().forEach(function (l) { PSEL[l.key] = e.target.checked; }); pvRows(); return; }
-  if (e.target.classList && e.target.classList.contains('pvk')) { PSEL[e.target.dataset.k] = e.target.checked; pvSum(); pvAllState(); }
+  if (e.target.classList && e.target.classList.contains('pvk')) { if (e.target.dataset.ks) e.target.dataset.ks.split(',').forEach(function (k) { PSEL[k] = e.target.checked; }); else PSEL[e.target.dataset.k] = e.target.checked; pvSum(); pvAllState(); }
 });
 function pvSet(d, msg) { var m = d.msg; OT = 0; O = null; PVT = Date.now(); PV = d; VL = d.vlist || VL; PSEL = {}; pvDraw(); if (msg || m) tell(msg || m); }
 document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-pv]'); if (!b) return;
   var a = b.dataset.pv, id = b.dataset.id, d = $('#dlg');
   if (a === 'rf') { PVDIRTY = true; OT = 0; purchView(); }
+  else if (a === 'mgt') { PVMG = !PVMG; PVOPEN = {}; try { localStorage.setItem('pvmg', PVMG ? '1' : '0'); } catch (e2) {} pvDraw(); }
+  else if (a === 'mgo') { PVOPEN[b.dataset.g] = 1; pvRows(); }
+  else if (a === 'mgc') { delete PVOPEN[b.dataset.g]; pvRows(); }
   else if (a === 'vl') { PVIEW = 'lines'; pvDraw(); }
   else if (a === 'vp') { PVIEW = 'pays'; pvDraw(); }
   else if (a === 'bdel') {
