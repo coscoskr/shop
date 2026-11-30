@@ -497,7 +497,7 @@ function listAll() {
   else if (SORT === 'nm') l = l.slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'zh-Hant'); });
   return l;
 }
-/* 聖誕專區商品圖的邊框(原創):粉色直條紋底,照片四周留白,一條紅色緞帶沿著邊緣彎彎繞一圈,左上、右下各一個小蝴蝶結 */
+/* 聖誕專區商品圖的邊框(原創):粉色直條紋底,照片四周留白,一條紅色緞帶沿著邊緣彎彎繞一圈(不加小捲),左上、右下各一個小蝴蝶結 */
 var XMF = '';
 function xmFrame() {
   if (XMF) return XMF;
@@ -515,8 +515,7 @@ function xmFrame() {
     '<path d="M27 19 C21 11 11 9 9 13" fill="none" stroke="#F6A9A9" stroke-width="1.6" stroke-linecap="round" opacity=".7"/></svg>'; };
   XMF = '<svg class="xfr" viewBox="0 0 100 125" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#E4676C" opacity=".9" stroke-linecap="round" vector-effect="non-scaling-stroke">' +
     '<path d="' + d + 'Z" stroke-width="1.7" vector-effect="non-scaling-stroke"/>' +
-    '<path d="M3 40 C8 41 8.5 47 5 48 C2 49 1 45 3.4 44" stroke-width="1.4" vector-effect="non-scaling-stroke"/>' +
-    '<path d="M97 86 C92 85 91.5 79 95 78 C98 77 99 81 96.6 82" stroke-width="1.4" vector-effect="non-scaling-stroke"/></g></svg>' +
+    '</g></svg>' +
     bow('tl') + bow('br');
   return XMF;
 }
