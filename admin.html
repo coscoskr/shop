@@ -1139,7 +1139,11 @@ document.addEventListener('click', function (e) {
   else if (a === 'dp') {
     var p = P.filter(function (x) { return x.id === id; })[0];
     ask('確定刪除「' + p.name + '」?此動作無法復原。\n(已成立的訂單會保留品名與金額,不受影響。)', function () {
-      call('adminDeleteProduct', T, id).then(function (r) { P = r; $('#dlg').close(); prodView(); }).catch(fail('#pe'));
+      call('adminDeleteProduct', T, id).then(function (r) { P = r; $('#dlg').close(); prodView(); }).catch(function (er) {
+        var m = String(er.message || '');
+        if (m.indexOf('STOCKLEFT:') !== 0) return fail('#pe')(er);
+        ask(m.slice(10) + '\n\n確定還是要刪除嗎?', function () { call('adminDeleteProduct', T, id, true).then(function (r) { P = r; $('#dlg').close(); prodView(); }).catch(fail('#pe')); });
+      });
     });
   } else if (a === 'sl') {
     var tr = b.closest('.ln');
@@ -1344,7 +1348,14 @@ document.addEventListener('click', function (e) {
     var pids = selIds().filter(function (x) { return P.some(function (p) { return p.id === x; }); }); if (!pids.length) { tell('請先勾選商品'); return; }
     var op = a === 'pon' ? 'on' : a === 'poff' ? 'off' : 'delete', lab = { on: '上架', off: '下架', delete: '刪除' }[op];
     ask('確定' + lab + '勾選的 ' + pids.length + ' 項商品?' + (op === 'delete' ? '\n已存在的訂單不受影響;刪除是重大事件,會記錄在試算表的「重大事件」工作表(含刪除前資料)。' : ''), function () {
-      call('adminBatchProducts', T, pids, op).then(function (r) { P = r.products; SEL = {}; prodView(); tell(r.msg); }).catch(function (er) { tell(er.message); });
+      call('adminBatchProducts', T, pids, op).then(function (r) {
+        P = r.products; SEL = {}; prodView();
+        if (op !== 'delete' || !(r.left || []).length) { tell(r.msg); return; }
+        // 還有庫存的商品先沒刪:列出來再確認一次
+        ask(r.msg + '\n\n這幾項還有現貨,刪除後這些庫存就不會再顯示在官網和庫存數量裡。確定也要刪除嗎?', function () {
+          call('adminBatchProducts', T, r.left.map(function (x) { return x.id; }), 'delete', true).then(function (r2) { P = r2.products; prodView(); tell(r2.msg); }).catch(function (er) { tell(er.message); });
+        });
+      }).catch(function (er) { tell(er.message); });
     }); return;
   }
   if (a === 'lgc') {

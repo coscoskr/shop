@@ -217,6 +217,14 @@ function rdySave_(pid, o) {
   var c = {}; Object.keys(o).forEach(function (k) { var l = (o[k] || []).filter(function (x) { return Number(x[0]) > 0; }); if (l.length) c[k] = l; });
   setSet_(RDY_ + pid, JSON.stringify(c));
 }
+/** 商品還剩幾件實體庫存(現貨:數量/各規格數量;預購:到貨多出來的現貨紀錄);刪除前提醒用 */
+function stockLeft_(p) {
+  if (!p) return 0;
+  if (rdyIs_(p)) { var o = rdyGet_(String(p.商品ID)); return Object.keys(o).reduce(function (a, k) { return a + rdyQty_(o, k); }, 0); }
+  var sq = specQty_(p), ks = Object.keys(sq).filter(function (k) { return sq[k] != null; });
+  if (ks.length) return ks.reduce(function (a, k) { return a + Number(sq[k] || 0); }, 0);
+  return p.數量 === '' ? 0 : Math.max(0, Number(p.數量) || 0);
+}
 function rdyQty_(o, sp) { var n = 0; (o[sp] || []).forEach(function (x) { n += Number(x[0]); }); return n; }
 /** 現貨 +qty(cost 是這批的每件成本,沒有就空字串) */
 function rdyAdd_(pid, sp, qty, cost) {
@@ -862,6 +870,27 @@ function adminSaveProduct(tk, d) {
       id = 'P' + ('000' + (mx + 1)).slice(-3);
     }
     var oi = rows_('商品_內部').filter(function (r) { return r.商品ID === id; })[0] || null;
+    var rdyMv = '';
+    if (old && String(old.銷售型態) !== '現貨' && d.type === '現貨') {
+      // 預購 → 現貨:預購到貨多出來的現貨(另外記錄)轉成現貨數量,不然改完型態這些庫存會在前台「消失」
+      var ro = rdyGet_(id), rk = Object.keys(ro).filter(function (k) { return rdyQty_(ro, k) > 0; });
+      if (rk.length) {
+        var rt = rk.reduce(function (a, k) { return a + rdyQty_(ro, k); }, 0);
+        if (specs.length) {
+          var nm = specs.map(function (x) { var i = x.lastIndexOf('='); return i > 0 && /^\d+$/.test(x.slice(i + 1)) ? x.slice(0, i) : x; });
+          var miss = rk.filter(function (k) { return nm.indexOf(k) < 0; });
+          if (miss.length) throw new Error('預購多出來的現貨有規格「' + miss.join('、') + '」,但商品規格裡沒有,請先把規格加回來再改成現貨');
+          specs = nm.map(function (n) { return n + '=' + rdyQty_(ro, n); });
+        }
+        stock = rt; rdySave_(id, {}); rdyMv = '預購轉現貨:到貨多出來的現貨 ' + rt + ' 件轉成現貨數量';
+      }
+    } else if (old && String(old.銷售型態) === '現貨' && d.type !== '現貨') {
+      // 現貨 → 預購:原本的現貨數量改記成「預購商品的現貨」,下單時一樣先用現貨出貨
+      var oq = specQty_(old), ok = Object.keys(oq).filter(function (k) { return Number(oq[k]) > 0; }), oc = oi && oi.成本 !== '' ? oi.成本 : '', mv = 0;
+      if (ok.length) ok.forEach(function (k) { rdyAdd_(id, k, Number(oq[k]), oc); mv += Number(oq[k]); });
+      else if (!specs_(old).length && Number(old.數量) > 0) { rdyAdd_(id, '', Number(old.數量), oc); mv = Number(old.數量); }
+      if (mv) rdyMv = '現貨轉預購:原本的現貨 ' + mv + ' 件保留為現貨(先出貨)';
+    }
     var inn = { '商品ID': id, '廠商': t_(d.vendor, 60), '成本': (d.cost === '' || d.cost == null) ? '' : Number(d.cost), '成本含稅': d.taxIncl ? 'Y' : 'N', '貨源': t_(d.source, 60), '鎖定': 'N' };
     var row = { '商品ID': id, '名稱': name, '類別': (d.cats || []).join(','), '銷售型態': d.type, '單價': price, '數量': stock, '到貨日期': d.arrival || '', '說明': t_(d.desc, 1000), '階梯價': String(d.tiers || '').trim(), '圖片': imgList_(d.img), '上架': d.on ? 'Y' : 'N', '規格': specs.join('|'), '規格圖片': specImgSave_(d.specImg, imgList_(d.img)), '品牌': brandResolve_(u, d), '關團日期': cl };
     put_('商品', old ? old._r : 0, row);
@@ -869,16 +898,18 @@ function adminSaveProduct(tk, d) {
     var lim0 = limOf_(id), lim1 = (d.limit === '' || d.limit == null) ? 0 : Math.floor(Number(d.limit));
     if (!(lim1 >= 0) || lim1 > 999) throw new Error('每人限購件數不正確');
     if (lim1 !== lim0) setSet_(LIM_ + id, lim1 ? String(lim1) : '');
-    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : ''].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
+    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', rdyMv].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
     [].concat(d.cb || []).slice(0, 20).forEach(function (x) { if (x && x.proid) cbBindDo_(u, id, x); }); // 同一次儲存一起綁定酷柏商品(可一次綁多個顏色;規格不對會整筆不存,畫面會顯示原因)
     return adminProducts_();
   } finally { L.releaseLock(); }
 }
-function adminDeleteProduct(tk, id) {
+function adminDeleteProduct(tk, id, force) {
   var u = me_(tk), L = LockService.getScriptLock();
   L.waitLock(20000);
   try {
     var p0 = rows_('商品').filter(function (x) { return String(x.商品ID) === String(id); })[0];
+    var left0 = stockLeft_(p0);
+    if (left0 > 0 && !force) throw new Error('STOCKLEFT:「' + p0.名稱 + '」還有現貨 ' + left0 + ' 件,刪除後這些庫存就不會再顯示在官網和庫存數量裡。');
     if (p0) major_(u.acc, '刪除商品', id, String(p0.名稱), { product: cp_(p0), inner: rows_('商品_內部').filter(function (x) { return String(x.商品ID) === String(id); }).map(cp_) });
     ['商品', '商品_內部'].forEach(function (n) {
       var r = rows_(n).filter(function (x) { return x.商品ID === id; })[0];
@@ -947,8 +978,8 @@ function xmzLaunch_(who) {
     } catch (e) {}
   }
 }
-function adminBatchProducts(tk, ids, op) {
-  var u = me_(tk), done = 0, skip = [];
+function adminBatchProducts(tk, ids, op, force) {
+  var u = me_(tk), done = 0, skip = [], left = [];
   if (['on', 'off', 'delete'].indexOf(op) < 0) throw new Error('未知的操作');
   ids = (ids || []).slice(0, 200).map(String);
   if (!ids.length) throw new Error('請先勾選商品');
@@ -957,6 +988,8 @@ function adminBatchProducts(tk, ids, op) {
       var p = rows_('商品').filter(function (x) { return String(x.商品ID) === id; })[0];
       if (!p) { skip.push(id + ' 不存在'); return; }
       if (op === 'delete') {
+        var lq = stockLeft_(p);
+        if (lq > 0 && !force) { left.push({ id: id, name: String(p.名稱), qty: lq }); return; } // 還有庫存:先不刪,回去讓管理員再確認一次
         var snap = { product: cp_(p), inner: rows_('商品_內部').filter(function (x) { return String(x.商品ID) === id; }).map(cp_) };
         ['商品', '商品_內部'].forEach(function (n) {
           var r = rows_(n).filter(function (x) { return String(x.商品ID) === id; })[0];
@@ -975,7 +1008,7 @@ function adminBatchProducts(tk, ids, op) {
     });
   });
   var label = { on: '上架', off: '下架', delete: '刪除' }[op];
-  return { products: adminProducts_(), msg: '已' + label + ' ' + done + ' 項商品' + (skip.length ? ',略過 ' + skip.length + ' 項:\n' + skip.join('\n') : '') };
+  return { products: adminProducts_(), left: left, msg: '已' + label + ' ' + done + ' 項商品' + (skip.length ? ',略過 ' + skip.length + ' 項:\n' + skip.join('\n') : '') + (left.length ? '\n還有現貨、先沒刪除的 ' + left.length + ' 項:\n' + left.map(function (x) { return x.id + ' ' + x.name + '(現貨 ' + x.qty + ' 件)'; }).join('\n') : '') };
 }
 /** 批次改關團日期/到貨日期。d = { close?: 'yyyy-MM-dd' 或 ''(清除), arrival?: 日期/排隊中/下單後N週 或 ''(清除) };沒帶的欄位不動 */
 function adminBatchProductDates(tk, ids, d) {
