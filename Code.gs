@@ -2359,8 +2359,11 @@ function adminMonthly(tk, ym) {
   var fixed = rows_('固定支出').map(function (r) { return { id: String(r.固定ID), name: String(r.名稱), amt: Number(r.金額) || 0, note: String(r.備註 || ''), on: String(r.啟用) !== 'N' }; });
   var staff = rows_('人事').map(function (r) { return { id: String(r.人員ID), name: String(r.姓名), salary: Number(r.薪資) || 0, labor: Number(r.勞保) || 0, health: Number(r.健保) || 0, pension: Number(r.勞退) || 0, other: Number(r.其他) || 0, total: staffTotal_(r), note: String(r.備註 || ''), on: String(r.啟用) !== 'N' }; });
   var sumEx = ex.reduce(function (a, e) { return a + e.amt; }, 0), sumFix = fixed.reduce(function (a, x) { return a + (x.on ? x.amt : 0); }, 0), sumStaff = staff.reduce(function (a, x) { return a + (x.on ? x.total : 0); }, 0);
+  var sx = sumEx + sumFix + sumStaff;
+  // 銷售 = 當月「下單」的訂單;出貨 = 當月「改成已出貨」的出貨單(跟報表同一套算法)
   return { ym: ym, revenue: rep.revenue, cost: rep.cost, gross: rep.revenue - rep.cost, noCost: rep.noCost, orders: rep.orders,
-    expense: sumEx, byCat: byCat, fixed: fixed, sumFixed: sumFix, staff: staff, sumStaff: sumStaff, net: rep.revenue - rep.cost - sumEx - sumFix - sumStaff };
+    shipRev: rep.shipRev, shipCost: rep.shipCost, shipGross: rep.shipProfit, shipNoCost: rep.shipNoCost, ships: rep.ships, shipNet: rep.shipProfit - sx,
+    expense: sumEx, byCat: byCat, fixed: fixed, sumFixed: sumFix, staff: staff, sumStaff: sumStaff, net: rep.revenue - rep.cost - sx };
 }
 function adminSaveFixed(tk, d, ym) {
   var u = boss_(tk); d = d || {};

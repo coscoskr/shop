@@ -281,9 +281,18 @@ function monthView() {
 function moDraw() {
   var r = MO, row = function (k, v, b, neg) { return '<tr><td>' + k + '</td><td style="text-align:right' + (b ? ';font-weight:700' : '') + (neg ? ';color:#b33' : '') + '">' + v + '</td></tr>'; };
   var cats = Object.keys(r.byCat).map(function (k) { return k + ' ' + money(r.byCat[k]); }).join('、');
-  var h = '<div class="rp" style="margin-top:12px"><div>營收<b>' + money(r.revenue) + '</b></div><div>商品成本<b>' + money(r.cost) + '</b></div><div>支出合計<b>' + money(r.expense + r.sumFixed + r.sumStaff) + '</b></div><div>本月淨利<b style="color:' + (r.net < 0 ? '#b33' : 'inherit') + '">' + money(r.net) + '</b></div></div>' +
-    '<table style="max-width:620px;min-width:0;margin-top:12px">' + row('營收(' + r.ym + ' 下單的訂單金額,' + nf(r.orders) + ' 筆)', money(r.revenue)) + row('− 商品成本' + (r.noCost ? '<span class="m">(' + nf(r.noCost) + ' 項未填成本未計入)</span>' : ''), money(r.cost)) +
-    row('= 毛利', money(r.gross), true) + row('− 當月支出' + (cats ? '<br><span class="m">' + esc(cats) + '</span>' : ''), money(r.expense)) + row('− 固定支出', money(r.sumFixed)) + row('− 人事支出(公司全額)', money(r.sumStaff)) + row('= 本月淨利', money(r.net), true, r.net < 0) + '</table>';
+  var sx = r.expense + r.sumFixed + r.sumStaff, neg = function (v) { return v < 0 ? ' style="color:#b33"' : ''; };
+  var row2 = function (k, a, b, bold, isNeg) { var st = 'text-align:right' + (bold ? ';font-weight:700' : ''); return '<tr><td>' + k + '</td><td style="' + st + (isNeg && a < 0 ? ';color:#b33' : '') + '">' + money(a) + '</td><td style="' + st + (isNeg && b < 0 ? ';color:#b33' : '') + '">' + money(b) + '</td></tr>'; };
+  var h = '<p class="m" style="margin:10px 0 0">銷售 = 這個月<b>下單</b>的訂單;出貨 = 這個月狀態改成<b>已出貨</b>的出貨單。營收都已扣掉優惠折抵、不含運費;利潤 = 營收 − 商品成本。</p>' +
+    '<div class="rp" style="margin-top:10px"><div>銷售營收<b>' + money(r.revenue) + '</b></div><div>銷售利潤<b' + neg(r.gross) + '>' + money(r.gross) + '</b></div><div>銷售筆數<b>' + nf(r.orders) + ' 單</b></div></div>' +
+    '<div class="rp" style="margin-top:8px"><div>出貨營收<b>' + money(r.shipRev) + '</b></div><div>出貨利潤<b' + neg(r.shipGross) + '>' + money(r.shipGross) + '</b></div><div>出貨筆數<b>' + nf(r.ships) + ' 單</b></div></div>' +
+    '<table style="max-width:680px;min-width:0;margin-top:14px"><tr><th></th><th style="text-align:right">以銷售計</th><th style="text-align:right">以出貨計</th></tr>' +
+    row2('營收', r.revenue, r.shipRev) +
+    row2('− 商品成本' + ((r.noCost || r.shipNoCost) ? '<br><span class="m">未填成本未計入:銷售 ' + nf(r.noCost) + ' 項、出貨 ' + nf(r.shipNoCost) + ' 項</span>' : ''), r.cost, r.shipCost) +
+    row2('= 利潤(毛利)', r.gross, r.shipGross, true, true) +
+    row2('− 當月支出' + (cats ? '<br><span class="m">' + esc(cats) + '</span>' : ''), r.expense, r.expense) +
+    row2('− 固定支出', r.sumFixed, r.sumFixed) + row2('− 人事支出(公司全額)', r.sumStaff, r.sumStaff) +
+    row2('= 本月淨利', r.net, r.shipNet, true, true) + '</table>';
   h += '<h3 style="margin-top:28px">固定支出 <button class="btn a" data-moe="fixed:">新增</button></h3><p class="m">每個月固定要付的費用(房租、網路、軟體月費…),停用的不計入。</p><div id="mof-fixed"></div>' +
     '<table style="max-width:760px;min-width:0"><tr><th>名稱</th><th style="text-align:right">每月金額</th><th>備註</th><th>狀態</th><th></th></tr>' +
     (r.fixed.map(function (x) { return '<tr' + (x.on ? '' : ' class="m"') + '><td>' + esc(x.name) + '</td><td style="text-align:right">' + money(x.amt) + '</td><td>' + esc(x.note) + '</td><td>' + (x.on ? '計入' : '停用') + '</td><td style="white-space:nowrap"><button class="btn l" data-moe="fixed:' + esc(x.id) + '">修改</button> <button class="btn l" data-mod="fixed:' + esc(x.id) + '">刪除</button></td></tr>'; }).join('') || '<tr><td colspan="5" class="m">尚未設定</td></tr>') +
