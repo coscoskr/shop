@@ -524,8 +524,8 @@ function grid() {
   var l = all.slice((PAGE - 1) * PER, PAGE * PER);
   var xf = cat === '聖誕專區' || cat.indexOf('聖誕專區/') === 0; // 聖誕專區:每個商品加聖誕邊框
   $('#grid').innerHTML = l.length ? l.map(function (p) {
-    var so = p.stock === 0;
-    return '<div class="c ' + (so ? 'so' : '') + '" data-a="open" data-id="' + esc(p.id) + '"><div class="im' + (xf ? ' xf' : '') + '">' + (p.img ? '<img src="' + esc(p.img) + '" alt="' + esc(p.name) + '" referrerpolicy="no-referrer" decoding="async" onerror="this.remove()">' : '🛍') + (xf ? xmFrame() : '') + '</div>' +
+    var so = p.stock === 0, pf = xf && (p.cats || []).indexOf('聖誕專區/大禮包') < 0; // 大禮包本身的圖已經有設計,不加框
+    return '<div class="c ' + (so ? 'so' : '') + '" data-a="open" data-id="' + esc(p.id) + '"><div class="im' + (pf ? ' xf' : '') + '">' + (p.img ? '<img src="' + esc(p.img) + '" alt="' + esc(p.name) + '" referrerpolicy="no-referrer" decoding="async" onerror="this.remove()">' : '🛍') + (pf ? xmFrame() : '') + '</div>' +
       '<div class="nm">' + bn(p) + '</div><div><span class="pr">' + money(p.price) + '</span></div><div class="tg">' + (so ? '已售完' : tag(p)) + '</div>' + (clTxt(p) && !so ? '<div class="tg" style="color:#d64545">' + clTxt(p) + '</div>' : '') +
       (p.tiers.length ? '<div class="tg">' + p.tiers[0].min + ' 件起 ' + money(p.tiers[0].price) + '/件</div>' : '') + '</div>';
   }).join('') : '<p>找不到符合的商品,換個關鍵字或篩選條件試試。</p>';
