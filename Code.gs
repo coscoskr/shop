@@ -1358,6 +1358,7 @@ function purchaseList_() {
     else { var sq = specQty_(p), ks = Object.keys(sq).filter(function (k) { return sq[k] != null; }); if (ks.length) ks.forEach(function (k) { o[k] = Number(sq[k]) || 0; }); else if (p.數量 !== '') o[''] = Math.max(0, Number(p.數量) || 0); }
     left[id] = o;
   });
+  Object.keys(rdA).forEach(function (id) { if (!left[id]) { var o = {}; Object.keys(rdA[id] || {}).forEach(function (k) { if (rdA[id][k] > 0) o[k] = rdA[id][k]; }); left[id] = o; } }); // 商品已刪除但還有現貨紀錄
   return { lines: lines, payments: pays, vendors: Object.keys(vs).sort(), vlist: vendors_(), left: left };
 }
 function adminPurchaseList(tk) { me_(tk); return purchaseList_(); }

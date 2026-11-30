@@ -1554,7 +1554,8 @@ function pvMerge(L) {
   out.forEach(function (m) {
     if (!m.merged) return;
     var lf = PV.left && PV.left[m.pid];
-    m.qty = lf ? (m.spec in lf ? lf[m.spec] : Object.keys(lf).reduce(function (a, k) { return a + lf[k]; }, 0)) : m.bought;
+    m.gone = !P.some(function (p) { return p.id === m.pid; }); // 商品已刪除
+    m.qty = lf ? (m.spec in lf ? lf[m.spec] : Object.keys(lf).reduce(function (a, k) { return a + lf[k]; }, 0)) : (m.gone ? 0 : m.bought);
     var cs = Object.keys(m.costs); m.cost = cs.length === 1 ? Number(cs[0]) : '';
   });
   return out;
@@ -1562,7 +1563,7 @@ function pvMerge(L) {
 function pvMRow(m) {
   if (m.open) return '<tr style="background:#faf6f2"><td colspan="18"><b>' + esc(m.name) + (m.spec ? ' / ' + esc(m.spec) : '') + '</b> <span class="m">庫存進貨 ' + m.n + ' 筆(逐筆)</span> <button class="btn l s" data-pv="mgc" data-g="' + esc(m.gk) + '">合併</button></td></tr>';
   var allOn = m.keys.every(function (k) { return PSEL[k]; });
-  return '<tr style="background:#fbf8f4"><td><input type="checkbox" class="pvk" data-ks="' + esc(m.keys.join(',')) + '"' + (allOn ? ' checked' : '') + ' title="勾選這 ' + m.n + ' 筆庫存進貨"></td><td><span class="m">—</span></td><td><span class="m">合併 ' + m.n + ' 筆進貨</span></td><td>' + esc(m.at) + '</td><td><span class="chip">庫存</span></td><td>' + esc(m.brand) + '</td><td style="white-space:normal">' + esc(m.name) + '</td><td>' + esc(m.spec) + '</td><td><b>' + nf(m.qty) + '</b><div class="m" style="font-size:11px">剩餘現貨(共進貨 ' + nf(m.bought) + ')</div></td><td>' + (m.cost !== '' ? nf(m.cost) : '<span class="m">多種</span>') + '</td><td>—</td><td>—</td><td></td><td></td><td>—</td><td><span class="m">—</span></td><td><span class="chip d">' + (m.qty > 0 ? '現貨' : '已售完') + '</span></td><td><button class="btn l s" data-pv="mgo" data-g="' + esc(m.gk) + '">展開</button></td></tr>';
+  return '<tr style="background:#fbf8f4"><td><input type="checkbox" class="pvk" data-ks="' + esc(m.keys.join(',')) + '"' + (allOn ? ' checked' : '') + ' title="勾選這 ' + m.n + ' 筆庫存進貨"></td><td><span class="m">—</span></td><td><span class="m">合併 ' + m.n + ' 筆進貨</span></td><td>' + esc(m.at) + '</td><td><span class="chip">庫存</span></td><td>' + esc(m.brand) + '</td><td style="white-space:normal">' + esc(m.name) + '</td><td>' + esc(m.spec) + '</td><td><b>' + nf(m.qty) + '</b><div class="m" style="font-size:11px">剩餘現貨(共進貨 ' + nf(m.bought) + ')</div></td><td>' + (m.cost !== '' ? nf(m.cost) : '<span class="m">多種</span>') + '</td><td>—</td><td>—</td><td></td><td></td><td>—</td><td><span class="m">—</span></td><td><span class="chip' + (m.gone ? '' : ' d') + '">' + (m.gone ? '商品已刪除' : m.qty > 0 ? '現貨' : '已售完') + '</span></td><td><button class="btn l s" data-pv="mgo" data-g="' + esc(m.gk) + '">展開</button></td></tr>';
 }
 function pvRows() {
   var L = pvLines(), tot = 0, cost = 0, profit = 0, nc = 0;
