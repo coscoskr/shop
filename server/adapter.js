@@ -29,6 +29,7 @@ export const TABLES = {
   '操作紀錄': T('audit_log', ['at','account','action','target','detail'], { pk: 'id', big: true }),
   '重大事件': T('major_events', ['at','account','type','target','summary','snapshot'], { pk: 'id', big: true }),
   '設定': T('settings', ['key','value'], { pk: 'key', autoNum: ['value'] }),
+  '客服訊息': T('chat_messages', ['conv','at','sender','name','body','seen'], { pk: 'id', lazy: true }),
 };
 for (const k of Object.keys(TABLES)) {
   const t = TABLES[k];

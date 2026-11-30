@@ -163,7 +163,7 @@ export async function execute({ fn, args, db, env }) {
   args = Array.isArray(args) ? args : [];
   const after = [];
   const body = await db.withTx(async (tx) => {
-    const { tableData, kv, props: dbProps } = await tx.loadAll({ big: /^(adminLogs|adminLineHistory|adminShipHistory)$/.test(fn) });
+    const { tableData, kv, props: dbProps } = await tx.loadAll({ big: /^(adminLogs|adminLineHistory|adminShipHistory)$/.test(fn), lazy: /^(memberOrders|memberChat|memberChatSend|adminChats|adminChatGet|adminChatSend)$/.test(fn) });
     const props = Object.assign({}, env.props || {}, dbProps);
     const rt = createRuntime({ H: code.H, tableData, kv, props, fetchMap: {} });
     let result, err = null;

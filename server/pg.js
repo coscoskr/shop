@@ -36,8 +36,9 @@ function makeTx(tx, types) {
           return (ty === 'numeric' || ty === 'bigint') ? q(c) + '::text' : q(c);
         }).join(', ');
         if (t.big && !withBig) return "'t" + i + "', '[]'::json";
+        if (t.lazy && !(opt && opt.lazy)) return "'t" + i + "', '[]'::json"; // 客服訊息:只有客服相關功能才讀
         // 每列用陣列(不重複欄位名稱),資料量約少一半
-        const inner = t.big
+        const inner = (t.big || t.lazy)
           ? 'select * from (select json_build_array(' + cols + ') as r, id as __o from ' + q(t.table) + ' order by id desc limit ' + Number(BIG_LIMIT) + ') y order by __o'
           : 'select json_build_array(' + cols + ') as r from ' + q(t.table) + ' order by ' + q(t.orderCol);
         return "'t" + i + "', (select coalesce(json_agg(x.r), '[]'::json) from (" + inner + ') x)';

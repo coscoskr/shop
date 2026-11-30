@@ -30,7 +30,8 @@ var H = {
   '管理員': ['帳號', '顯示名稱', '鹽', '密碼雜湊', '啟用'],
   '操作紀錄': ['時間', '帳號', '動作', '對象', '內容'],
   '重大事件': ['時間', '帳號', '類型', '對象', '摘要', '刪除前資料'],
-  '設定': ['項目', '值']
+  '設定': ['項目', '值'],
+  '客服訊息': ['會話', '時間', '發送者', '姓名', '內容', '已讀']
 };
 
 /* ---------- 入口 ---------- */
@@ -1166,7 +1167,7 @@ function memberOrders(tk) {
     return { id: String(r.訂單ID), nm: String(r.姓名), ph: String(r.電話), at: String(r.下單時間), st: String(r.狀態), sub: Number(r.商品金額), disc: Number(r.優惠折抵), cred: Number(r.購物金折抵), code: String(r.折扣碼 || ''), dname: String(r.優惠名稱 || ''), total: Number(r.總額), items: items[r.訂單ID] || [] };
   });
   var ships = Object.keys(sh).map(function (k) { return sh[k]; }).sort(function (a, b) { return a.id < b.id ? 1 : -1; });
-  return { bank: String(settings_().匯款資訊 || ''), free: Number(settings_().免運門檻) || 0, fee: Number(settings_().宅配運費) || 0, feeCvs: Number(settings_().店到店運費) || 0, me: ctx.lid ? meInfo_(ctx.lid) : null, orders: orders, ships: ships, xmzSub: !!ctx.lid && xmzSubs_().indexOf(ctx.lid) >= 0 };
+  return { bank: String(settings_().匯款資訊 || ''), free: Number(settings_().免運門檻) || 0, fee: Number(settings_().宅配運費) || 0, feeCvs: Number(settings_().店到店運費) || 0, me: ctx.lid ? meInfo_(ctx.lid) : null, orders: orders, ships: ships, xmzSub: !!ctx.lid && xmzSubs_().indexOf(ctx.lid) >= 0, chat: chatUnread_(ctx) };
 }
 /** 會員自己修改基本資料(姓名、電話、Email、預設收件地址);只有 LINE 會員可用 */
 function memberSaveProfile(tk, d) {
@@ -4219,6 +4220,78 @@ function adminMemberGrants(tk, lid) {
   return rows_('購物金').filter(function (g) { return String(g['LINE ID']) === lid; }).reverse().map(function (g) {
     return { seq: String(g.序號), at: String(g.發放時間), amt: Number(g.金額), rem: Number(g.剩餘), exp: String(g.到期日), src: String(g.來源), note: String(g.備註), by: String(g.操作人), oid: String(g.訂單ID), voided: /【已作廢/.test(String(g.備註 || '')) };
   });
+}
+/* ---------- 官網客服對話:客人在官網右下角「官網客服」傳訊息,後台「客服」分頁回覆 ----------
+   會話 = 客人的 LINE ID(LINE 登入)或 P+電話(用電話+訂單編號登入);發送者 = 「客人」或管理員名稱;
+   已讀:客人的訊息 = 後台看過;客服的訊息 = 客人看過。
+   客人傳訊息 → 用官方 LINE 通知已綁定的管理員/確認人員(同一位客人連續傳、還沒人看,10 分鐘內只通知一次);
+   客服回覆 → LINE 登入的客人會收到官方 LINE 通知。 */
+function chatKey_(ctx) { return ctx.lid ? String(ctx.lid) : 'P' + String(ctx.phone || ''); }
+function chatName_(ctx) {
+  if (ctx.lid) { var m = memberRow_(ctx.lid) || {}; return String(m.暱稱 || m.姓名 || 'LINE會員'); }
+  var os = rows_('訂單').filter(function (r) { return nz_(r.電話) === ctx.phone; }), o = os[os.length - 1];
+  return o ? String(o.姓名) : String(ctx.phone || '訪客');
+}
+function chatMsg_(r) { return { at: String(r.時間), mine: String(r.發送者) === '客人', who: String(r.發送者) === '客人' ? String(r.姓名 || '') : String(r.發送者), text: String(r.內容), seen: String(r.已讀) === 'Y' }; }
+function chatUnread_(ctx) { var k = chatKey_(ctx), n = 0; rows_('客服訊息').forEach(function (r) { if (String(r.會話) === k && String(r.發送者) !== '客人' && String(r.已讀) !== 'Y') n++; }); return n; }
+function memberChat(tk) {
+  var ctx = mem_(tk), k = chatKey_(ctx), out = [];
+  var mark = rows_('客服訊息').some(function (r) { return String(r.會話) === k && String(r.發送者) !== '客人' && String(r.已讀) !== 'Y'; });
+  if (mark) lk_(function () { rows_('客服訊息').forEach(function (r) { if (String(r.會話) === k && String(r.發送者) !== '客人' && String(r.已讀) !== 'Y') { var n = cp_(r); n.已讀 = 'Y'; put_('客服訊息', r._r, n); } }); });
+  rows_('客服訊息').forEach(function (r) { if (String(r.會話) === k) out.push(chatMsg_(r)); });
+  return { msgs: out.slice(-100) };
+}
+function memberChatSend(tk, text) {
+  var ctx = mem_(tk), k = chatKey_(ctx), t = String(text == null ? '' : text).replace(/\r\n/g, '\n').trim(), tell = false, name = '';
+  if (!t) throw new Error('請輸入訊息');
+  if (t.length > 1000) throw new Error('訊息最多 1000 字');
+  lk_(function () {
+    var mine = rows_('客服訊息').filter(function (r) { return String(r.會話) === k; }), cs = mine.filter(function (r) { return String(r.發送者) === '客人'; });
+    var tenAgo = Utilities.formatDate(new Date(Date.now() - 600000), TZ, 'yyyy-MM-dd HH:mm:ss');
+    if (cs.filter(function (r) { return String(r.時間) > tenAgo; }).length >= 20) throw new Error('訊息傳太多了,請稍後再試');
+    var last = cs[cs.length - 1];
+    tell = !last || String(last.已讀) === 'Y' || String(last.時間) <= tenAgo; // 上一則還沒人看、10 分鐘內 → 不重複通知
+    name = chatName_(ctx);
+    put_('客服訊息', 0, { '會話': k, '時間': now_(), '發送者': '客人', '姓名': name, '內容': t, '已讀': '' });
+  });
+  if (tell) cbTell_('💬 官網客服有新訊息\n' + name + ':' + t.slice(0, 300) + '\n\n請到後台「客服」分頁回覆');
+  return memberChat(tk);
+}
+function adminChats(tk) {
+  me_(tk);
+  var m = {};
+  rows_('客服訊息').forEach(function (r) {
+    var k = String(r.會話), c = m[k] || (m[k] = { k: k, name: '', last: '', at: '', unread: 0, line: /^U/.test(k) });
+    if (String(r.發送者) === '客人') { c.name = String(r.姓名 || c.name); if (String(r.已讀) !== 'Y') c.unread++; }
+    c.last = (String(r.發送者) === '客人' ? '' : '客服:') + String(r.內容).slice(0, 60); c.at = String(r.時間);
+  });
+  var list = Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
+  return { convs: list, unread: list.reduce(function (s, c) { return s + c.unread; }, 0) };
+}
+function adminChatGet(tk, k) {
+  me_(tk); k = String(k || '');
+  var mark = rows_('客服訊息').some(function (r) { return String(r.會話) === k && String(r.發送者) === '客人' && String(r.已讀) !== 'Y'; });
+  if (mark) lk_(function () { rows_('客服訊息').forEach(function (r) { if (String(r.會話) === k && String(r.發送者) === '客人' && String(r.已讀) !== 'Y') { var n = cp_(r); n.已讀 = 'Y'; put_('客服訊息', r._r, n); } }); });
+  var msgs = [], name = '';
+  rows_('客服訊息').forEach(function (r) { if (String(r.會話) === k) { msgs.push(chatMsg_(r)); if (String(r.發送者) === '客人') name = String(r.姓名 || name); } });
+  var mb = /^U/.test(k) ? memberRow_(k) : null;
+  var r = adminChats(tk); r.cur = { k: k, name: name || (mb ? String(mb.暱稱) : k), msgs: msgs.slice(-200), line: !!mb, friend: !!mb && mb.已加好友 === 'Y', phone: /^P/.test(k) ? k.slice(1) : '' };
+  return r;
+}
+function adminChatSend(tk, k, text) {
+  var u = me_(tk), t = String(text == null ? '' : text).replace(/\r\n/g, '\n').trim(), name = '', pushed = null;
+  k = String(k || '');
+  if (!t) throw new Error('請輸入訊息');
+  if (t.length > 1000) throw new Error('訊息最多 1000 字');
+  lk_(function () {
+    var has = rows_('客服訊息').filter(function (r) { return String(r.會話) === k; });
+    if (!has.length) throw new Error('找不到這個對話');
+    has.forEach(function (r) { if (String(r.發送者) === '客人') name = String(r.姓名 || name); });
+    put_('客服訊息', 0, { '會話': k, '時間': now_(), '發送者': u.name || u.acc, '姓名': name, '內容': t, '已讀': '' });
+    log_(u.acc, '官網客服回覆', name || k, t.slice(0, 200));
+  });
+  if (/^U/.test(k)) pushed = pushLine_(k, (String(settings_().店名 || 'coscos') + ' 客服回覆你在官網的訊息:\n' + t + '\n\n要繼續對話,可以到官網右下角「官網客服」回覆我們:' + appUrl_()).slice(0, 4900));
+  var r = adminChatGet(tk, k); r.pushed = pushed; return r;
 }
 /** 後台傳 LINE 文字訊息給指定會員(用官方帳號推播)。對方沒加好友時 LINE 會拒收,回傳錯誤原因 */
 function adminPushText(tk, lid, text) {
