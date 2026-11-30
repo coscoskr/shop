@@ -946,7 +946,7 @@ function canChangePay(o) { var f = FL0[o.pay] || []; return f[0] === o.st && !o.
 var FL0 = { '刷卡': ['待刷卡'], '匯款': ['待匯款'], '賣貨便': ['待出貨'], '付現金': ['待自取通知'] };
 function payChangeHtml(o) {
   return '<h2>更改付款方式</h2><p class="ds">出貨單 ' + esc(o.id) + '(' + esc(o.pay === '賣貨便' && !logiOn() ? '賣貨便' : { '店到店': '超商店到店', '宅配': '宅配到府', '自取': '到店自取' }[o.method] || o.method || '') + ')</p>' +
-    '<form id="cpf" data-id="' + esc(o.id) + '" data-m="' + esc(o.method || '') + '"><fieldset class="payf"><legend>選擇新的付款方式</legend><div class="payg">' + payCards() + '</div></fieldset>' +
+    '<form id="cpf" data-id="' + esc(o.id) + '" data-m="' + esc(o.method || '') + '"><fieldset class="payf"><legend>選擇新的付款方式</legend><div class="payg">' + payCards() + '</div>' + limNote() + '</fieldset>' +
     '<p class="ds">更改後應付金額會重新計算(賣貨便與店到店運費不同)。' + (logiOn() ? '' : '<br>選賣貨便付款,配送方式會一起改成賣貨便(只能 7-11);原本是賣貨便改成其他付款方式,配送方式會改成超商店到店。') + '</p><div class="cta"><button class="btn a">確定更改</button><button type="button" class="btn l" data-a="sd" data-id="' + esc(o.id) + '">← 返回出貨單</button></div></form>';
 }
 function cpInit(o) {
@@ -1002,7 +1002,7 @@ function shipForm() {
     picked.map(function (i) { var spc = sp(i.pid); return '<tr><td>' + esc(i.name) + (spc ? '<br><small>' + esc(spc) + '</small>' : '') + '</td><td class="n">' + i.qty + '</td><td class="n">' + i.unit + '</td><td class="n">' + i.sub + '</td></tr>'; }).join('') + '</tbody></table>' +
     '<div id="sq" class="ds" style="margin-top:8px">計算金額中…</div></div>' +
     '<form id="sf"><fieldset class="payf"><legend>配送方式' + (MD.free ? ' <small class="ds" style="font-weight:400">滿 ' + money(MD.free) + ' 免運</small>' : '') + '</legend><div class="payg">' +
-      shipCard('店到店', ICO.store, '超商店到店', '7-11/全家門市取貨 · ' + money(MD.feeCvs), true) + (logiOn() || !mhOk() ? '' : shipCard('賣貨便', ICO.store, '賣貨便', '7-11 取貨付款(付款方式會自動選賣貨便)')) + shipCard('宅配', ICO.truck, '宅配到府', '送到指定地址 · ' + money(MD.fee)) + shipCard('自取', ICO.home, '到店自取', '台中門市自取 · 免運') + '</div></fieldset>' +
+      shipCard('店到店', ICO.store, '超商店到店', '7-11/全家門市取貨 · ' + money(MD.feeCvs), true) + (logiOn() || !mhOk() || payLim() ? '' : shipCard('賣貨便', ICO.store, '賣貨便', '7-11 取貨付款(付款方式會自動選賣貨便)')) + shipCard('宅配', ICO.truck, '宅配到府', '送到指定地址 · ' + money(MD.fee)) + (payLim() ? '' : shipCard('自取', ICO.home, '到店自取', '台中門市自取 · 免運')) + '</div></fieldset>' +
     '<label>收件人姓名(請填本名)<input name="rname" required maxlength="30" placeholder="與證件相同,例如:王小明" value="' + esc((MD.me && MD.me.pname) || o0.nm || '') + '"><small class="ds" style="color:var(--acc)">超商取貨需核對證件,請填寫本名,不可填暱稱</small></label>' +
     '<label>聯絡電話<input name="phone" required inputmode="tel" value="' + esc((MD.me && MD.me.phone) || o0.ph || '') + '"></label>' +
     (true ? '<div id="mcvs"><label>超商<select name="cvs"><option>7-11</option><option>全家</option></select></label><input type="hidden" name="store"><input type="hidden" name="cvsid"><div class="cvsp"><div id="cvsn" class="ds">尚未選擇門市</div><button type="button" class="btn l" data-a="map">選擇門市(開啟超商地圖)</button></div><small class="ds" id="mfh" hidden></small></div>'
@@ -1010,7 +1010,7 @@ function shipForm() {
     '<p id="mhs" class="ds" hidden style="background:var(--soft);padding:10px 12px;border-radius:10px;margin:8px 0">賣貨便不用選門市:出貨單成立後,我們會傳賣貨便下單連結給你,取貨門市在賣貨便下單時填寫即可。</p>' +
     '<div id="mhome" hidden><label>收件地址<input name="addr" maxlength="150" value="' + esc((MD.me && MD.me.addr) || '') + '"></label></div>' +
     (bal > 0 ? '<label>使用購物金(餘額 ' + money(bal) + ')<input name="credit" type="number" min="0" step="1" value="0" inputmode="numeric"></label><small class="ds" id="crh"></small>' + credNote() : '') +
-    '<fieldset class="payf"><legend>付款方式</legend><small class="ds" id="mhh" hidden style="color:var(--acc);display:block;margin-bottom:6px">配送方式選了賣貨便,付款方式固定為賣貨便(要改請先換配送方式)</small><div class="payg">' + payCards() + '</div>' + mhNote() + '</fieldset>' +
+    '<fieldset class="payf"><legend>付款方式</legend><small class="ds" id="mhh" hidden style="color:var(--acc);display:block;margin-bottom:6px">配送方式選了賣貨便,付款方式固定為賣貨便(要改請先換配送方式)</small><div class="payg">' + payCards() + '</div>' + (payLim() ? limNote() : mhNote()) + '</fieldset>' +
     '<label>備註<textarea name="note" rows="2" maxlength="200"></textarea></label>' +
     '<p id="sfe" class="tg" role="alert"></p><button class="btn a">確認出貨</button> <button type="button" class="btn l" data-a="mb">返回</button></form>';
 }
@@ -1171,8 +1171,12 @@ function payCards() {
     c('刷卡', 'Credit', ICO.card, '信用卡一次付清', on ? '線上刷卡,付款完成自動確認' : '即將開放', false, !on) +
     c('刷卡', 'Installment', ICO.cal, '信用卡分期', ins ? '3～24 期,依發卡銀行核准' : '即將開放', false, !ins) +
     c('刷卡', 'BNPL', ICO.phone, '無卡分期', bn2 ? '免信用卡,線上申請審核' : '即將開放', false, !bn2) +
-    (logiOn() ? c('賣貨便', '', ICO.store, '超商取貨付款', '7-11/全家門市取貨時付款') : mhOk() ? c('賣貨便', '', ICO.store, '賣貨便', '7-11 取貨付款,僅店到店') : c('賣貨便', '', ICO.store, '賣貨便', '需 LINE 登入並加入官方帳號好友', false, true)) +
-    c('付現金', '', ICO.cash, '付現金', '到店自取時當面付款');
+    (payLim() ? '' : (logiOn() ? c('賣貨便', '', ICO.store, '超商取貨付款', '7-11/全家門市取貨時付款') : mhOk() ? c('賣貨便', '', ICO.store, '賣貨便', '7-11 取貨付款,僅店到店') : c('賣貨便', '', ICO.store, '賣貨便', '需 LINE 登入並加入官方帳號好友', false, true)) +
+    c('付現金', '', ICO.cash, '付現金', '到店自取時當面付款'));
+}
+/* 會員有付款限制:只能店到店/宅配,付款只能匯款/刷卡(後台會員設定) */
+function payLim() { return !!(window.MD && MD.me && MD.me.lim); }
+function limNote() { return payLim() ? '<p class="ds" style="margin:6px 0 0">您的帳號出貨只提供超商店到店或宅配,付款方式限匯款或信用卡。</p>' : '';
 }
 function instOn() { return !!(window.D && D.instLive) || testOn(); }
 function bnplOn() { return !!(window.D && D.bnplLive) || testOn(); }
