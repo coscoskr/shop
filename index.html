@@ -55,7 +55,7 @@ nav button{white-space:nowrap;border:1px solid var(--line);background:none;borde
 nav button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 main{padding:0 16px 48px;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:24px 16px}
 .c{cursor:pointer}
-.im{aspect-ratio:4/5;background:var(--soft);border-radius:14px;display:grid;place-items:center;color:var(--mute);font-size:28px;overflow:hidden;position:relative}.im img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}.im.xf{background:#FBF3EF}.im.xf img{clip-path:url(#xfcp)}.im.xf .xfr{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.im.xf .xbw{position:absolute;top:2.5%;left:50%;width:24%;transform:translateX(-50%);pointer-events:none;filter:drop-shadow(0 0 1px rgba(255,255,255,.9))}
+.im{aspect-ratio:4/5;background:var(--soft);border-radius:14px;display:grid;place-items:center;color:var(--mute);font-size:28px;overflow:hidden;position:relative}.im img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}.im.xf{background:repeating-linear-gradient(90deg,#FCE6E7 0 9px,#FFF8F2 9px 16px,#F2B3B5 16px 17px,#FFF8F2 17px 22px)}.im.xf img{inset:4.6% 5.2%;width:89.6%;height:90.8%;border-radius:6px}.im.xf .xfr{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.im.xf .xbw{position:absolute;width:17%;pointer-events:none;filter:drop-shadow(0 1px 1px rgba(120,20,20,.25))}.im.xf .xbw.tl{top:1.5%;left:1%;transform:rotate(-24deg)}.im.xf .xbw.br{bottom:1.5%;right:1%;transform:rotate(156deg)}
 .c .nm{margin:8px 0 2px;font-size:15px}
 .pr{font-weight:700}.tg{font-size:13px;color:var(--acc)}.so{opacity:.5}
 dialog{border:0;border-radius:16px;padding:20px;width:min(560px,94vw);max-height:90vh;background:var(--paper);color:var(--ink)}
@@ -497,32 +497,27 @@ function listAll() {
   else if (SORT === 'nm') l = l.slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'zh-Hant'); });
   return l;
 }
-/* 聖誕專區商品圖的邊框(原創):奶油底、波浪花邊框(酒紅外線＋粉色內線),上緣中間一個小小的深酒紅蝴蝶結(稍微超出框) */
+/* 聖誕專區商品圖的邊框(原創):粉色直條紋底,照片四周留白,一條紅色緞帶沿著邊緣彎彎繞一圈,左上、右下各一個小蝴蝶結 */
 var XMF = '';
-function xmScallop(off, k) { // viewBox 100x125 的圓角花邊框;off = 往外(+)/往內(-)位移;k = 1 → 0..1 座標(給裁切用)
-  var cx = 50, cy = 64, A = 42, B = 54, n = 5, pts = [], i, t, c, s0, M = 720, L = 0, seg = [0];
-  for (i = 0; i < M; i++) { t = i / M * Math.PI * 2; c = Math.cos(t); s0 = Math.sin(t);
-    pts.push([cx + A * (c < 0 ? -1 : 1) * Math.pow(Math.abs(c), 2 / n), cy + B * (s0 < 0 ? -1 : 1) * Math.pow(Math.abs(s0), 2 / n)]); }
-  for (i = 1; i <= M; i++) { var p = pts[i % M], q = pts[i - 1]; L += Math.hypot(p[0] - q[0], p[1] - q[1]); seg.push(L); }
-  var N = 30, d = '';
-  for (i = 0; i < M; i++) {
-    var p0 = pts[(i + M - 1) % M], p1 = pts[(i + 1) % M], dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
-    var nx = dy / l, ny = -dx / l, w = 1.9 * Math.abs(Math.sin(Math.PI * N * seg[i] / L)) + off;
-    var x = pts[i][0] + nx * w, y = pts[i][1] + ny * w;
-    d += (i ? 'L' : 'M') + (k ? (x / 100).toFixed(4) + ' ' + (y / 125).toFixed(4) : x.toFixed(2) + ' ' + y.toFixed(2));
-  }
-  return d + 'Z';
-}
 function xmFrame() {
   if (XMF) return XMF;
-  if (!document.getElementById('xfcp')) { var dv = document.createElement('div'); dv.innerHTML = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><clipPath id="xfcp" clipPathUnits="objectBoundingBox"><path d="' + xmScallop(-0.6, 1) + '"/></clipPath></svg>'; document.body.appendChild(dv.firstChild); }
-  XMF = '<svg class="xfr" viewBox="0 0 100 125" preserveAspectRatio="none" aria-hidden="true">' +
-    '<path d="' + xmScallop(-1.2, 0) + '" fill="none" stroke="#F3C9C9" stroke-width="3" vector-effect="non-scaling-stroke"/>' +
-    '<path d="' + xmScallop(0, 0) + '" fill="none" stroke="#7E1E3E" stroke-width="2.6" vector-effect="non-scaling-stroke"/></svg>' +
-    '<svg class="xbw" viewBox="0 0 60 50" aria-hidden="true"><g fill="none" stroke="#3E0D14" stroke-linecap="round" stroke-linejoin="round">' +
-    '<path d="M29 14 C22 3 7 2 5 9 C4 15 18 16 29 14Z" stroke-width="3"/><path d="M31 14 C38 3 53 2 55 9 C56 15 42 16 31 14Z" stroke-width="3"/>' +
-    '<path d="M28.5 15.5 C26 24 21 33 19 45" stroke-width="3.6"/><path d="M31.5 15.5 C35 23 41 29 45 31 C44 34 43 35 42 36" stroke-width="3.6"/></g>' +
-    '<ellipse cx="30" cy="14.5" rx="3.8" ry="3.2" fill="#3E0D14"/></svg>';
+  var x0 = 3.2, x1 = 96.8, y0 = 3.2, y1 = 121.8, d = '', N = 60, i, t;
+  function pt(x, y) { d += (d ? 'L' : 'M') + x.toFixed(2) + ' ' + y.toFixed(2); }
+  // 四邊緞帶:不規則的大波浪(幾個波疊起來,看起來像手畫)
+  function w(t, k) { return Math.sin(t * Math.PI) * (1.6 * Math.sin(t * Math.PI * 2 * (1.5 + k)) + 0.6 * Math.sin(t * Math.PI * 2 * (3 + k) + 1.3)); } // 角落收在 0,轉角才接得順
+  for (i = 0; i <= N; i++) { t = i / N; pt(x0 + (x1 - x0) * t, y0 + w(t, 0)); }
+  for (i = 1; i <= N; i++) { t = i / N; pt(x1 + w(t, 1), y0 + (y1 - y0) * t); }
+  for (i = 1; i <= N; i++) { t = i / N; pt(x1 - (x1 - x0) * t, y1 + w(t, 0.5)); }
+  for (i = 1; i <= N; i++) { t = i / N; pt(x0 + w(t, 1.5), y1 - (y1 - y0) * t); }
+  var bow = function (cls) { return '<svg class="xbw ' + cls + '" viewBox="0 0 60 50" aria-hidden="true"><g fill="#D8262B">' +
+    '<path d="M30 20 C22 6 6 4 4 12 C2 20 18 24 30 22Z"/><path d="M30 20 C38 6 54 4 56 12 C58 20 42 24 30 22Z"/>' +
+    '<path d="M28 22 L18 44 L23 42 L25 47 L32 24Z"/><path d="M32 22 L42 44 L37 42 L35 47 L28 24Z"/><ellipse cx="30" cy="21" rx="4.5" ry="4"/></g>' +
+    '<path d="M27 19 C21 11 11 9 9 13" fill="none" stroke="#F07A75" stroke-width="1.6" stroke-linecap="round" opacity=".7"/></svg>'; };
+  XMF = '<svg class="xfr" viewBox="0 0 100 125" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#D8262B" stroke-linecap="round" vector-effect="non-scaling-stroke">' +
+    '<path d="' + d + 'Z" stroke-width="2.6" vector-effect="non-scaling-stroke"/>' +
+    '<path d="M3 40 C8 41 8.5 47 5 48 C2 49 1 45 3.4 44" stroke-width="2.2" vector-effect="non-scaling-stroke"/>' +
+    '<path d="M97 86 C92 85 91.5 79 95 78 C98 77 99 81 96.6 82" stroke-width="2.2" vector-effect="non-scaling-stroke"/></g></svg>' +
+    bow('tl') + bow('br');
   return XMF;
 }
 function grid() {
