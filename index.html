@@ -1462,25 +1462,39 @@ function xmas(d) {
     '@media(max-width:699px){body.xm .hero .xms{height:74px;right:2px;bottom:22px}body.xm .hero .xmb{height:50px;left:2px;bottom:22px}body.xm .hero .xmwk{left:66px;right:60px;bottom:20px;height:26px}.xwc{width:36px;animation-duration:12s}.xwc1{animation-delay:2.4s}.xwc2{animation-delay:4.8s}body.xm .hero .wm{font-size:26px}body.xm .hero .mkw{height:44px}}' +
     'body.xm #cb .xmh{position:absolute;top:4px;left:50%;width:20px;height:15px;transform:translateX(-62%) rotate(-12deg);pointer-events:none}' +
     '#xmsnow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:40}' +
-    'body.xm .c .im{position:relative}';
+    'body.xm .c .im{position:relative}' +
+    '.xsw{transform-box:fill-box;transform-origin:20% 100%;animation:xswv 2.4s ease-in-out infinite}@keyframes xswv{0%,60%,100%{transform:rotate(0)}70%{transform:rotate(-12deg)}80%{transform:rotate(8deg)}90%{transform:rotate(-6deg)}}@media (prefers-reduced-motion:reduce){.xsw{animation:none}}';
   document.head.appendChild(css);
   document.body.classList.add('xm');
   var hero = document.querySelector('.hero');
   if (hero) {
     var t = hero.querySelector('.wm'); if (t && !hero.querySelector('.xmmc')) { var m = document.createElement('span'); m.className = 'xmmc'; m.textContent = 'Merry Christmas'; t.parentNode.appendChild(m); }
-    // 聖誕老公公(原創插圖)
+    // 聖誕老公公(原創插圖):圓圓紅鼻子、蓬蓬大鬍子、揮手打招呼
     hero.insertAdjacentHTML('beforeend',
       '<svg class="xms" viewBox="0 0 120 140" aria-hidden="true">' +
-        '<path d="M30 58 Q36 14 74 10 Q100 10 104 36 L92 40 Q86 26 72 28 Q50 32 46 58 Z" fill="#D8403A"/>' +
-        '<circle cx="104" cy="38" r="9" fill="#FFFDF8"/>' +
-        '<rect x="24" y="54" width="70" height="14" rx="7" fill="#FFFDF8"/>' +
-        '<circle cx="59" cy="82" r="24" fill="#F6C9AE"/>' +
-        '<path d="M30 84 Q30 132 59 134 Q88 132 88 84 Q82 104 59 104 Q36 104 30 84 Z" fill="#FFFDF8"/>' +
-        '<path d="M44 98 Q52 92 59 98 Q66 92 74 98 Q66 104 59 101 Q52 104 44 98 Z" fill="#F2EEE6"/>' +
-        '<circle cx="50" cy="80" r="2.6" fill="#4B3B37"/><circle cx="68" cy="80" r="2.6" fill="#4B3B37"/>' +
-        '<path d="M45 73 Q50 70 55 73 M63 73 Q68 70 73 73" stroke="#FFFDF8" stroke-width="3" fill="none" stroke-linecap="round"/>' +
-        '<circle cx="59" cy="88" r="4.6" fill="#E89A86"/>' +
-        '<circle cx="44" cy="89" r="4" fill="#F2A99A" opacity=".55"/><circle cx="74" cy="89" r="4" fill="#F2A99A" opacity=".55"/>' +
+        '<defs><filter id="xsg" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="1" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .10 0" result="g"/><feComposite in="g" in2="SourceGraphic" operator="in" result="gg"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="gg"/></feMerge></filter></defs>' +
+        '<g filter="url(#xsg)">' +
+        '<path d="M14 140 Q16 112 40 106 L80 106 Q104 112 106 140Z" fill="#D63C36"/>' +
+        '<path d="M56 108 L64 108 L64 140 L56 140Z" fill="#FFF8F0"/>' +
+        '<g class="xsw"><path d="M96 112 Q102 96 104 84" stroke="#D63C36" stroke-width="13" stroke-linecap="round" fill="none"/>' +
+        '<ellipse cx="104" cy="92" rx="9" ry="4.5" fill="#FFF8F0"/>' +
+        '<path d="M97 82 Q95 70 103 68 Q107 60 112 66 Q117 70 113 80 Q110 86 104 86 Q99 86 97 82Z" fill="#B8262A"/>' +
+        '<path d="M98 78 Q93 74 95 70 Q98 68 101 73Z" fill="#B8262A"/></g>' +
+        '<path d="M24 60 C26 20 50 8 70 12 C88 15 101 30 99 50 C98 55 92 56 90 52 C89 42 85 35 79 32 C83 42 88 52 90 60 Z" fill="#D63C36"/>' +
+        '<path d="M68 17 Q86 16 95 30" stroke="#E86A5E" stroke-width="3" fill="none" stroke-linecap="round" opacity=".6"/>' +
+        '<circle cx="60" cy="74" r="25" fill="#F7CDB4"/>' +
+        '<g fill="#FFF8F0"><circle cx="34" cy="86" r="10"/><circle cx="38" cy="100" r="11"/><circle cx="46" cy="112" r="11"/><circle cx="60" cy="118" r="12"/><circle cx="74" cy="112" r="11"/><circle cx="82" cy="100" r="11"/><circle cx="86" cy="86" r="10"/><path d="M36 84 Q60 98 84 84 L84 104 L36 104Z"/></g>' +
+        '<g fill="#FFF8F0"><circle cx="28" cy="58" r="8"/><circle cx="40" cy="55" r="8.5"/><circle cx="53" cy="54" r="8.5"/><circle cx="66" cy="54" r="8.5"/><circle cx="79" cy="55" r="8.5"/><circle cx="90" cy="58" r="8"/></g>' +
+        '<circle cx="99" cy="56" r="8.5" fill="#FFF8F0"/>' +
+        '<path d="M46 66 Q51 62 56 66" stroke="#FFF8F0" stroke-width="4.5" fill="none" stroke-linecap="round"/>' +
+        '<path d="M64 66 Q69 62 74 66" stroke="#FFF8F0" stroke-width="4.5" fill="none" stroke-linecap="round"/>' +
+        '<ellipse cx="51" cy="73" rx="2.6" ry="3.4" fill="#3B2A26"/><ellipse cx="69" cy="73" rx="2.6" ry="3.4" fill="#3B2A26"/>' +
+        '<circle cx="52" cy="72" r=".9" fill="#fff"/><circle cx="70" cy="72" r=".9" fill="#fff"/>' +
+        '<ellipse cx="42" cy="81" rx="5.5" ry="3.8" fill="#F29C93" opacity=".6"/><ellipse cx="78" cy="81" rx="5.5" ry="3.8" fill="#F29C93" opacity=".6"/>' +
+        '<path d="M60 86 Q50 82 42 88 Q46 94 54 92 Q58 90 60 88 Q62 90 66 92 Q74 94 78 88 Q70 82 60 86Z" fill="#FFFDF9" stroke="#EDE2D8" stroke-width=".8"/>' +
+        '<circle cx="60" cy="82" r="6.5" fill="#E2453F"/><circle cx="58" cy="80" r="2" fill="#F7A49A" opacity=".9"/>' +
+        '<path d="M55 95 Q60 99 65 95" stroke="#8A3B32" stroke-width="2" fill="none" stroke-linecap="round"/>' +
+        '</g>' +
       '</svg>' +
       // 禮物+聖誕貓咪(原創插圖)
       xmGift('xmb') +
