@@ -5,7 +5,7 @@ const INT = new Set(['stock','qty','used','usage_limit','item_count','valid_days
 const DB = {}; Object.keys(TABLES).forEach(n => DB[n] = []); let NEXT = 1; const KV = new Map(); let txCount = 0;
 const tname = (tbl) => Object.keys(TABLES).find(k => TABLES[k].table === tbl);
 const fakeDb = { async withTx(fn) { txCount++; return fn({
-  async loadAll() { const td = {}; for (const n in TABLES) { const t = TABLES[n]; td[n] = DB[n].map(r => { const o = {}; for (const k in r) { const v = r[k]; o[k] = (v !== null && typeof v === 'number' && t.numSet.has(k) && !INT.has(k)) ? String(v) : v; } return o; }); } return { tableData: td, kv: KV, props: {} }; },
+  async loadAll() { const td = {}; for (const n in TABLES) { const t = TABLES[n]; td[n] = DB[n].map(r => { const o = {}; for (const k in r) { const v = r[k]; o[k] = (v !== null && typeof v === 'number' && t.numSet.has(k) && !INT.has(k)) ? String(v) : v; } return o; }); } return { tableData: td, kv: KV, props: globalThis.PROPS || {} }; },
   async commit(ops) { for (const o of ops) { const n = tname(o.table), t = TABLES[n], rows = DB[n];
     if (o.kind === 'delete') { const i = rows.findIndex(r => String(r[o.pkcol]) === String(o.pk)); if (i >= 0) rows.splice(i, 1); }
     else if (o.kind === 'update') Object.assign(rows.find(r => String(r[o.pkcol]) === String(o.pk)), o.rec);
@@ -56,5 +56,14 @@ S('S1').status = '已出貨'; r = await cb('2074'); ok(r === '1|OK' && S('S1').s
 r = await handleEcpayLogi({ rawBody: 'MerchantID=' + cfg.mid + '&AllPayLogisticsID=1&CheckMacValue=BAD', db: fakeDb, env: {} }); ok(r.startsWith('0|'), 'bad mac');
 const html = await handleEcpayMap({ rawBody: 'LogisticsSubType=FAMIC2C&CVSStoreID=F012&CVSStoreName=' + encodeURIComponent('全家台中店') + '&CVSAddress=x', db: fakeDb, env: {} });
 ok(/^https:.*#cvs=/.test(html) && /F012/.test(decodeURIComponent(html)), 'map redirect');
+// 切換成超商取貨付款(ECPAY_LOGI_FROM):切換前建立的賣貨便出貨單照舊賣貨便、不能建綠界物流單;切換後的會代收貨款
+globalThis.PROPS = { ECPAY_LOGI_FROM: '2000-01-01 00:00:00' };
+S('S3').created_at = '1999-12-31 10:00:00';
+r = await call('adminLogiCreate', tk, 'S3'); ok(!r.ok && /賣貨便後台/.test(r.error), 'legacy 賣貨便 still blocked after switch: ' + r.error);
+r = await call('adminOrders', tk); ok(r.ok && r.result.logiLive === true, 'logi live after FROM');
+DB['出貨單'].push({ ship_id: 'S9', order_id: 'O1', status: '待出貨', name: '王', phone: '0912345678', pay_method: '賣貨便', receiver: '【店到店】7-11 新店(店號 222222)｜收件人 王小明', ship_method: '店到店', subtotal: 500, promo_discount: 0, credit_used: 0, shipping: 60, total: 560, line_id: 'U1', logistics_id: '', created_at: '2026-12-01 01:00:00' });
+globalThis.fetch = async (url, init) => { sent = { url, body: Object.fromEntries(new URLSearchParams(init.body)) }; return { status: 200, text: async () => '1|AllPayLogisticsID=99&CVSPaymentNo=C1&CVSValidationNo=1&CheckMacValue=X' }; };
+r = await call('adminLogiCreate', tk, 'S9'); ok(r.ok && sent.body.IsCollection === 'Y' && sent.body.CollectionAmount === '560' && sent.body.GoodsAmount === '560', 'new COD → collection 560 ' + (r.error || JSON.stringify(sent && sent.body).slice(0, 120)));
+globalThis.PROPS = {};
 console.log(DB['操作紀錄'].slice(-4).map(x => x.action + ' ' + x.detail));
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

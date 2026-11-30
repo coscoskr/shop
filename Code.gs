@@ -364,7 +364,7 @@ function getShop() {
 function getShopPreview(tk) { me_(tk); XMZPV_ = true; try { var r = shopData_(); r.products = rows_('商品').filter(onSale0_).map(pub_); r.preview = true; return r; } finally { XMZPV_ = false; } }
 function shopData_() {
   var st = settings_(); RDYC_ = null; LIMS_ = st;
-  return { payLive: prop_('ECPAY_PAY_LIVE') === '1', logiLive: prop_('ECPAY_LOGI_LIVE') === '1', instLive: prop_('ECPAY_INST_LIVE') === '1', bnplLive: prop_('ECPAY_BNPL_LIVE') === '1',
+  return { payLive: prop_('ECPAY_PAY_LIVE') === '1', logiLive: logiOn_(), instLive: prop_('ECPAY_INST_LIVE') === '1', bnplLive: prop_('ECPAY_BNPL_LIVE') === '1',
     store: st.店名 || '', notice: st.公告 || '', deco: String(st.節慶裝飾 || ''), creditNote: st.購物金注意事項 === undefined ? defSet_('購物金注意事項') : String(st.購物金注意事項 || ''), free: Number(st.免運門檻) || 0, fee: Number(st.宅配運費) || 0, feeCvs: Number(st.店到店運費) || 0,
     line: { on: lineOn_(), liff: prop_('LIFF_ID'), friend: String(st.加好友連結 || ''), community: String(st.LINE社群連結 || '') },
     biz: { name: String(st.公司名稱 || ''), addr: String(st.公司地址 || ''), tax: /^\d+$/.test(String(st.統一編號 || '')) ? ('00000000' + st.統一編號).slice(-8) : String(st.統一編號 || ''), ig: String(st.IG連結 || '') },
@@ -1187,7 +1187,7 @@ function shipObj_(r) {
   return { id: String(r.出貨單ID), oids: String(r.訂單ID).split(','), st: String(r.狀態), pay: String(r.付款方式), co: String(r.物流 || ''), no: String(r.物流單號 || ''), it: String(r.品項 || ''),
     cr: String(r.建立時間 || ''), at: String(r.出貨時間 || ''), name: String(r.姓名 || ''), phone: String(r.電話 || ''), ship: String(r.收件資訊 || ''), note: String(r.備註 || ''), inv: String(r.發票號碼 || ''), invd: String(r.發票日期 || ''), kind: String(r.付款類型 || ''), lgid: String(r.綠界物流ID || ''),
     sub: Number(r.商品金額), disc: Number(r.優惠折抵), cred: Number(r.購物金折抵), fee: Number(r.運費), total: Number(r.總額),
-    link: /^https:\/\//.test(String(r.付款連結)) ? String(r.付款連結) : '', last5: String(r.匯款後五碼 || ''), rdate: String(r.匯款日期 || ''), rparts: rparts_(r.匯款明細), bank: String(r.收款帳號 || ''), pr: String(r.列印時間 || ''), img: String(r.出貨單圖片 || ''), method: String(r.配送方式 || ''), trk: shortTrack_(r) };
+    link: /^https:\/\//.test(String(r.付款連結)) ? String(r.付款連結) : '', last5: String(r.匯款後五碼 || ''), rdate: String(r.匯款日期 || ''), rparts: rparts_(r.匯款明細), bank: String(r.收款帳號 || ''), pr: String(r.列印時間 || ''), img: String(r.出貨單圖片 || ''), method: String(r.配送方式 || ''), trk: shortTrack_(r), mh: shipMh_(r) };
 }
 function memberOrders(tk) {
   var ctx = mem_(tk), lm = lineMeta_(false), items = {}, sh = {};
@@ -1230,6 +1230,7 @@ function memberChangePay(tk, sid, d) {
     if (String(s.發票號碼 || '') || String(s.綠界物流ID || '')) throw new Error('這張出貨單已經在處理中,不能再改付款方式,請聯繫客服');
     var m = String(s.配送方式 || ''), c = cvsOf_(s);
     if (payLim_(ctx) && (pay === '賣貨便' || pay === '付現金')) throw new Error(PAYLIM_MSG);
+    if (pay === '賣貨便' && String(s.付款方式) !== '賣貨便' && logiOn_() && logiFrom_() && String(s.建立時間 || '') < logiFrom_()) throw new Error('這張出貨單是超商取貨付款開放前建立的,不能改成取貨付款,請改選其他付款方式或聯繫客服');
     if (pay === '賣貨便' && String(s.付款方式) !== '賣貨便' && !mhFriendOk_(ctx, d)) throw new Error(MH_FRIEND_MSG);
     if (pay === '賣貨便' && m !== '店到店') throw new Error((logiOn_(d) ? '超商取貨付款' : '賣貨便') + '只能搭配超商店到店');
     if (pay === '賣貨便' && !logiOn_(d) && c && c.cvs !== '7-11') throw new Error('賣貨便只能寄 7-11,你的取貨門市是 ' + c.cvs + ',請改選其他付款方式');
@@ -2586,7 +2587,7 @@ function kindOk_(d) {
   if (k === 'BNPL' && prop_('ECPAY_BNPL_LIVE') !== '1' && !d.paytest) throw new Error('無卡分期即將開放,請先選擇其他付款方式');
   return k;
 }
-function payLabel_(p) { return String(p) === '賣貨便' && logiOn_() ? '超商取貨付款' : String(p || ''); }
+function payLabel_(p, s) { return String(p) === '賣貨便' && logiOn_() && !(s && shipMh_(s)) ? '超商取貨付款' : String(p || ''); }
 /* 賣貨便要用 LINE 傳下單連結:只有 LINE 登入、而且是官方帳號好友的會員才能選(綠界物流上線後不限) */
 var MH_FRIEND_MSG = '賣貨便需要用 LINE 登入並加入我們的官方帳號好友(我們會用 LINE 傳賣貨便下單連結給你)。加好友後請重新整理頁面再選,或改選其他付款方式';
 function mhFriendOk_(ctx, d) { if (logiOn_(d)) return true; var m = ctx && ctx.lid ? memberRow_(ctx.lid) : null; return !!(m && m.已加好友 === 'Y'); }
@@ -2597,7 +2598,11 @@ function specImgSave_(m, imgStr) {
   if (m && typeof m === 'object') Object.keys(m).forEach(function (k) { var kk = String(k).trim().slice(0, 60), u = String(m[k] || ''); if (kk && u && im.indexOf(u) >= 0 && n < 200) { r[kk] = u; n++; } });
   return n ? JSON.stringify(r) : '';
 }
-function logiOn_(d) { return prop_('ECPAY_LOGI_LIVE') === '1' || !!(d && d.paytest); }
+/* 超商取貨付款(綠界)切換:ECPAY_LOGI_LIVE=1 或到了 ECPAY_LOGI_FROM 的時間就啟用。
+   ECPAY_LOGI_FROM 之前建立的「賣貨便」出貨單是客人在賣貨便下的單 → 照舊標示賣貨便、不能建綠界物流單(避免重複寄) */
+function logiFrom_() { return String(prop_('ECPAY_LOGI_FROM') || '').trim(); }
+function logiOn_(d) { var f = logiFrom_(); return prop_('ECPAY_LOGI_LIVE') === '1' || (!!f && now_() >= f) || !!(d && d.paytest); }
+function shipMh_(s) { if (String(s.付款方式) !== '賣貨便') return false; if (!logiOn_()) return true; var f = logiFrom_(); return !!f && String(s.建立時間 || '') < f; }
 function cvsOf_(s) {
   var m = String(s.收件資訊 || '').match(/^【店到店】(7-11|全家)\s*(.*?)｜收件人\s*(.*)$/); if (!m) return null;
   var id = (m[2].match(/店號\s*([A-Za-z0-9]+)/) || [])[1] || '';
@@ -2610,7 +2615,7 @@ function logiPrep_(tk, sid) {
   if (!s) throw new Error('找不到出貨單');
   if (String(s.配送方式) !== '店到店') throw new Error('只有店到店的出貨單可以建立超商物流單');
   if (String(s.綠界物流ID || '')) throw new Error('這張出貨單已經建立過綠界物流單');
-  if (String(s.付款方式) === '賣貨便' && !logiOn_()) throw new Error('賣貨便的出貨單請到賣貨便後台建立寄件單(門市由客人在賣貨便填寫)');
+  if (shipMh_(s)) throw new Error('賣貨便的出貨單請到賣貨便後台建立寄件單(門市由客人在賣貨便填寫)');
   var c = cvsOf_(s); if (!c) throw new Error('收件資訊格式不正確,請先在「配送 / 收件資訊」重新填寫');
   if (!c.id) throw new Error('門市沒有店號。請在取貨門市後面加上「(店號 xxxxxx)」,或請客人重新用地圖選門市');
   var st = settings_(), sn = String(st.寄件人姓名 || '').trim(), sp = nz_(st.寄件人手機);
@@ -3086,8 +3091,8 @@ function shipFlex_(s, alt, shipImg) {
     body.push({ type: 'box', layout: 'vertical', backgroundColor: PO_.zebra, paddingAll: '12px', margin: 'md', cornerRadius: '6px', contents: [
       flexRow_('🚚 ' + md + ' 已出貨', co, { lc: PO_.ink, rc: PO_.mute, margin: 'none' }),
       T(no ? no.replace(/(.{4})(?=.)/g, '$1 ') : '(尚未提供物流單號)', { size: no ? 'xxl' : 'sm', weight: 'bold', color: PO_.ink, adjustMode: 'shrink-to-fit', margin: 'sm' })] });
-    body.push(poGrid_([['收件人', String(s.姓名 || '')], ['電話', String(s.電話 || '')], ['付款方式', payLabel_(s.付款方式)], ['運送方式', String(s.配送方式 || '')],
-      ['訂單編號', String(s.訂單ID || '').split(',').join('、')], ['建立時間', String(s.建立時間 || '').slice(0, 16)], ['配送 / 收件資訊', String(s.收件資訊 || '') + (String(s.付款方式) === '賣貨便' && !logiOn_() ? '\n(賣貨便以實際下單超商為主)' : '')]]));
+    body.push(poGrid_([['收件人', String(s.姓名 || '')], ['電話', String(s.電話 || '')], ['付款方式', payLabel_(s.付款方式, s)], ['運送方式', String(s.配送方式 || '')],
+      ['訂單編號', String(s.訂單ID || '').split(',').join('、')], ['建立時間', String(s.建立時間 || '').slice(0, 16)], ['配送 / 收件資訊', String(s.收件資訊 || '') + (shipMh_(s) ? '\n(賣貨便以實際下單超商為主)' : '')]]));
     body.push(poTable_(ls.slice(0, 20).map(function (l) { return { name: String(l.品名), spec: String(l.規格 || ''), qty: l.數量, sub: Number(l.小計 || 0) }; })));
     if (ls.length > 20) body.push(T('…其他 ' + (ls.length - 20) + ' 項', { size: 'xxs', color: PO_.mute, margin: 'sm' }));
     var sum = [['共 ' + ls.length + ' 項 / ' + qty + ' 件', ''], ['商品合計', money_(s.商品金額)]];

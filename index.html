@@ -970,7 +970,7 @@ function memList() {
   } else if (MTAB === 's') {
     h += MD.ships.length ? MD.ships.map(function (s) {
       return '<button class="oc" data-a="sd" data-id="' + esc(s.id) + '"><div class="ln" style="border:0;padding:0"><b>' + esc(s.id) + '</b><span class="chip">' + esc(s.st) + '</span></div>' +
-        '<small>' + esc(s.pay === '賣貨便' && logiOn() ? '超商取貨付款' : s.pay === '刷卡' ? (PAYK[s.kind] || '信用卡') : s.pay) + ',應付 ' + money(s.total) + '</small><br><small>' + esc(s.it) + '</small></button>';
+        '<small>' + esc(s.pay === '賣貨便' && logiOn() && !s.mh ? '超商取貨付款' : s.pay === '刷卡' ? (PAYK[s.kind] || '信用卡') : s.pay) + ',應付 ' + money(s.total) + '</small><br><small>' + esc(s.it) + '</small></button>';
     }).join('') : '<p class="ds">在「訂單明細」勾選已到貨的商品並按「確定出貨」後,出貨單會顯示在這裡。</p>';
   } else {
     var m = MD.me, f = MD.orders[0] || {};
@@ -1004,7 +1004,7 @@ function l5Form(o, btn, cls) {
 function canChangePay(o) { var f = FL0[o.pay] || []; return f[0] === o.st && !o.last5 && !o.inv && !o.lgid && !(o.pay === '賣貨便' && /門市在賣貨便下單時填寫/.test(o.ship || '')); }
 var FL0 = { '刷卡': ['待刷卡'], '匯款': ['待匯款'], '賣貨便': ['待出貨'], '付現金': ['待自取通知'] };
 function payChangeHtml(o) {
-  return '<h2>更改付款方式</h2><p class="ds">出貨單 ' + esc(o.id) + '(' + esc(o.pay === '賣貨便' && !logiOn() ? '賣貨便' : { '店到店': '超商店到店', '宅配': '宅配到府', '自取': '到店自取' }[o.method] || o.method || '') + ')</p>' +
+  return '<h2>更改付款方式</h2><p class="ds">出貨單 ' + esc(o.id) + '(' + esc(o.pay === '賣貨便' && (!logiOn() || o.mh) ? '賣貨便' : { '店到店': '超商店到店', '宅配': '宅配到府', '自取': '到店自取' }[o.method] || o.method || '') + ')</p>' +
     '<form id="cpf" data-id="' + esc(o.id) + '" data-m="' + esc(o.method || '') + '"><fieldset class="payf"><legend>選擇新的付款方式</legend><div class="payg">' + payCards() + '</div>' + limNote() + '</fieldset>' +
     '<p class="ds">更改後應付金額會重新計算(賣貨便與店到店運費不同)。' + (logiOn() ? '' : '<br>選賣貨便付款,配送方式會一起改成賣貨便(只能 7-11);原本是賣貨便改成其他付款方式,配送方式會改成超商店到店。') + '</p><div class="cta"><button class="btn a">確定更改</button><button type="button" class="btn l" data-a="sd" data-id="' + esc(o.id) + '">← 返回出貨單</button></div></form>';
 }
@@ -1033,7 +1033,7 @@ function memAct0(o) {
       (o.last5 ? '<p class="tg" style="margin:4px 0">已回報後五碼 ' + esc(o.last5) + ',等待我們核對。</p>' : '') + l5Form(o, '回報已匯款', 'a');
   if (o.st === '可自取') return '<p class="tg">商品已經可以到店自取囉' + (o.pay === '付現金' ? ',取貨時當面付現金即可' : '') + '。</p>';
   if (o.pay === '付現金' && o.st === '待自取通知') return '<p class="ds">請到店自取並當面付現金,商品可以取貨時我們會再通知你。</p>';
-  if (o.pay === '賣貨便' && o.st === '待出貨') return '<p class="ds">' + (logiOn() ? '超商取貨付款:商品寄出後會通知您,到門市取貨時再付款即可。' : '我們會安排賣貨便出貨,出貨後這裡會更新物流資訊。') + '</p>';
+  if (o.pay === '賣貨便' && o.st === '待出貨') return '<p class="ds">' + (logiOn() && !o.mh ? '超商取貨付款:商品寄出後會通知您,到門市取貨時再付款即可。' : '我們會安排賣貨便出貨,出貨後這裡會更新物流資訊。') + '</p>';
   if (/待出貨/.test(o.st)) return '<p class="ds">已收到款項,我們會盡快安排出貨。</p>';
   if (o.st === '已退回') return '<p class="ds">這張出貨單因為太久沒取貨已退回,如果還需要請聯繫我們重新安排出貨。</p>';
   if (/待送達|待收貨/.test(o.st)) return '<p class="ds">包裹已寄出,物流資訊請看下方。</p>';
