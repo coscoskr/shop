@@ -254,7 +254,7 @@ function sp(k) { return String(k).split('~')[1] || ''; }
 function baseQty(id, except) { var n = 0; for (var k in cart) if (bp(k) === id && k !== except) n += cart[k]; return n; }
 function room(p) { return maxQ(p) - baseQty(p.id); }
 function specRoom(p, sp) { var q = sp && p.specQty ? p.specQty[sp] : null; return q == null ? 99 : q - (cart[p.id + '~' + sp] || 0); }
-function maxQ(p) { return p.stock === null ? 99 : Math.min(99, p.stock); }
+function maxQ(p) { return Math.min(p.stock === null ? 99 : Math.min(99, p.stock), p.limit > 0 ? p.limit : 99); }
 /* 預購商品的現貨件數(到貨時多出來的數量):sp 有給=該規格,沒給=全部規格合計 */
 function rdyN(p, sp) { var r = p && p.ready, n = 0; if (!r) return 0; if (sp !== undefined) return r[sp] || 0; for (var k in r) n += r[k]; return n; }
 function rdyNote(n) { return n ? '有現貨 <b>' + n + '</b> 件,可直接出貨;超過 ' + n + ' 件的數量為預購' : ''; }
@@ -673,7 +673,7 @@ function detail(p) {
   SPC = ''; SPZ = ''; VIEWP = p.id; RETP = p.id; VIEWH = true; setTimeout(saveView, 0);
   var t = p.tiers.map(function (x) { return '買 ' + x.min + ' 件以上,每件 ' + money(x.price); }).join('<br>');
   return '<div class="tb">' + (!LT && D.line && D.line.on ? '<button type="button" class="lgb" data-a="lgd">LINE 登入</button>' : '') + '<button type="button" class="xb" data-a="x" aria-label="關閉">✕</button></div><h2>' + bn(p) + '</h2>' + (p.imgs && p.imgs.length ? '<img class="big" id="bigimg" src="' + esc(p.imgs[0]) + '" alt="點圖片可放大" data-a="zoom" data-i="0" referrerpolicy="no-referrer"><div class="zh">點圖片可放大</div>' + (p.imgs.length > 1 ? '<div class="th">' + p.imgs.map(function (u, k) { return '<img src="' + esc(u) + '" referrerpolicy="no-referrer" alt="商品圖片 ' + (k + 1) + '" data-a="bigimg" data-i="' + k + '" data-u="' + esc(u) + '" class=""' + (k ? '' : 'on') + '">'; }).join('') + '</div>' : '') : '') +
-    '<p><span class="pr">' + money(p.price) + '</span> <span class="tg">' + tag(p) + '</span></p>' + (clTxt(p) ? '<p class="tg" style="color:#d64545;font-weight:700">' + clTxt(p) + ',關團後就不能下單了</p>' : '') + (t ? '<p class="tg">' + t + '</p>' : '') +
+    '<p><span class="pr">' + money(p.price) + '</span> <span class="tg">' + tag(p) + '</span></p>' + (clTxt(p) ? '<p class="tg" style="color:#d64545;font-weight:700">' + clTxt(p) + ',關團後就不能下單了</p>' : '') + (p.limit > 0 ? '<p class="tg" style="color:#d64545;font-weight:700">每人限購 ' + p.limit + ' 件</p>' : '') + (t ? '<p class="tg">' + t + '</p>' : '') +
     (p.stock === 0 ? '<p>這項商品已售完。</p><p><button class="btn l shb" data-a="shr">分享給朋友</button></p>' : (p.specs && p.specs.length ? '<input type="hidden" id="spsel" value=""><div id="spw">' + specPick(p) + '</div><p id="spn" class="m" style="margin:4px 0">請選擇規格查看剩餘數量</p>' : (p.stock !== null ? '<p class="m" style="margin:4px 0">剩餘數量:<b>' + p.stock + '</b> 件</p>' : '') + (rdyN(p, '') ? '<p class="m" style="margin:4px 0">' + rdyNote(rdyN(p, '')) + '</p>' : '')) + '<p id="dte" class="tg" role="alert"></p><div class="r"><button class="btn l" data-a="dn">−</button><b id="qn">1</b><button class="btn l" data-a="up">+</button><button class="btn a" data-a="add">加入購物車</button><button type="button" class="btn l shb" data-a="shr">分享給朋友</button></div>') +
     // 商品說明放在規格/購買按鈕下方,整段展開(跟著整個視窗一起捲動,不單獨捲動)
     (String(p.desc || '').trim() ? '<div class="dsx"><div class="dsh">商品說明</div><p class="ds">' + esc(p.desc) + '</p></div>' : '') +
@@ -811,13 +811,13 @@ document.addEventListener('click', function (e) {
   else if (a === 'open') { cur = byId(id); dq = 1; show(detail(cur)); }
   else if (a === 'zoom') { if (cur && cur.imgs && cur.imgs.length) lbOpen(cur.imgs, +b.dataset.i || 0); }
   else if (a === 'bigimg') { $('#bigimg').src = b.dataset.u; $('#bigimg').dataset.i = b.dataset.i || 0; [].slice.call(document.querySelectorAll('.th img')).forEach(function (n) { n.classList.toggle('on', n === b); }); }
-  else if (a === 'up') { var sv = $('#spsel') ? $('#spsel').value : '', lim = Math.min(room(cur), sv ? specRoom(cur, sv) : 99); if (dq < lim) dq++; else $('#dte').textContent = '最多只能買 ' + Math.max(lim, 0) + ' 件(庫存上限)'; $('#qn').textContent = dq; }
+  else if (a === 'up') { var sv = $('#spsel') ? $('#spsel').value : '', lim = Math.min(room(cur), sv ? specRoom(cur, sv) : 99); if (dq < lim) dq++; else $('#dte').textContent = '最多只能買 ' + Math.max(lim, 0) + ' 件(' + (cur.limit > 0 && room(cur) === lim && cur.limit - baseQty(cur.id) <= (cur.stock === null ? 99 : cur.stock) - baseQty(cur.id) ? '每人限購 ' + cur.limit + ' 件' : '庫存上限') + ')'; $('#qn').textContent = dq; }
   else if (a === 'dn') { if (dq > 1) dq--; $('#qn').textContent = dq; }
   else if (a === 'add') {
     var spv = ''; if (cur.specs && cur.specs.length) { spv = $('#spsel').value; if (!spv) { $('#dte').textContent = '請先選擇規格'; return; } }
     var key = spv ? cur.id + '~' + spv : cur.id, rm = Math.min(room(cur), spv ? specRoom(cur, spv) : 99);
-    if (rm < 1) { $('#dte').textContent = '已達可購買數量上限'; return; }
-    if (dq > rm) { dq = rm; $('#dte').textContent = '庫存只剩 ' + rm + ' 件,已幫你調整數量'; $('#qn').textContent = dq; return; }
+    if (rm < 1) { $('#dte').textContent = cur.limit > 0 && baseQty(cur.id) >= cur.limit ? '每人限購 ' + cur.limit + ' 件,購物車裡已經有了' : '已達可購買數量上限'; return; }
+    if (dq > rm) { dq = rm; $('#dte').textContent = (cur.limit > 0 && rm === cur.limit - baseQty(cur.id) ? '每人限購 ' + cur.limit + ' 件' : '庫存只剩 ' + rm + ' 件') + ',已幫你調整數量'; $('#qn').textContent = dq; return; }
     cart[key] = (cart[key] || 0) + dq; count(); $('#dlg').close(); toast('🎉 已加入購物車!', true);
   }
   else if (a === 'cart') show(cartHtml());

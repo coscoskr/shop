@@ -298,6 +298,23 @@ function adjStock_(p, sp, delta) {
   if (p.數量 !== '') { p.數量 = Math.max(0, Number(p.數量) + delta); sh_('商品').getRange(p._r, H['商品'].indexOf('數量') + 1).setValue(p.數量); }
 }
 var RDYC_ = null; // 這次組前台資料用的現貨表
+var LIMS_ = null; // 這次組前台資料用的設定(每人限購)
+/** 每人限購:設定「限購 P###」= 件數(空白或 0 = 不限)。同一位客人(LINE 會員看 LINE ID、遊客看電話)所有訂單累計件數不能超過 */
+var LIM_ = '限購 ';
+function limOf_(pid, st) { var n = Math.floor(Number((st || settings_())[LIM_ + pid] || 0)); return n > 0 ? n : 0; }
+function limCheck_(want, ctx, phone) {
+  var st = settings_(), need = {};
+  Object.keys(want).forEach(function (id) { var b = bp_(id); if (limOf_(b, st)) need[b] = (need[b] || 0) + Number(want[id] || 0); });
+  var ids = Object.keys(need); if (!ids.length) return;
+  var lid = ctx && ctx.lid ? String(ctx.lid) : '', ph = nz_(phone), mine = {}, had = {}, by = {};
+  rows_('訂單').forEach(function (o) { if ((lid && String(o['LINE ID'] || '') === lid) || (ph.length >= 8 && nz_(o.電話) === ph)) mine[String(o.訂單ID)] = 1; });
+  rows_('訂單明細').forEach(function (l) { if (!mine[String(l.訂單ID)]) return; var b = bp_(String(l.商品ID)); if (need[b]) had[b] = (had[b] || 0) + Number(l.數量 || 0); });
+  rows_('商品').forEach(function (p) { by[String(p.商品ID)] = p; });
+  ids.forEach(function (b) {
+    var n = limOf_(b, st), h = had[b] || 0;
+    if (h + need[b] > n) throw new Error('「' + (by[b] ? by[b].名稱 : b) + '」每人限購 ' + n + ' 件' + (h ? ',你已經訂過 ' + h + ' 件' + (h >= n ? ',無法再訂' : ',最多只能再訂 ' + (n - h) + ' 件') : ''));
+  });
+}
 function imgs_(v) { return String(v || '').split('|').map(img_).filter(Boolean); }
 /** 到貨日期可以是:日期(yyyy-MM-dd)、排隊中、下單後N週(N=1~52) */
 function etaOk_(v) { v = String(v || ''); return v === '排隊中' || /^\d{4}-\d{2}-\d{2}$/.test(v) || (/^下單後([1-9]\d?)週$/.test(v) && +/\d+/.exec(v)[0] <= 52); }
@@ -319,7 +336,7 @@ function pub_(p) {
   return {
     id: p.商品ID, name: p.名稱, cats: cs_(p.類別), type: p.銷售型態, price: Number(p.單價),
     stock: p.數量 === '' ? null : (rd && Number(p.數量) === 0 ? Object.keys(rd).reduce(function (a, k) { return a + rd[k]; }, 0) : Number(p.數量)), arrival: p.到貨日期, desc: p.說明, // 只賣現貨(預購名額 0):剩餘數量＝現貨件數
-    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
+    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
   };
 }
 function getShop() {
@@ -330,7 +347,7 @@ function getShop() {
   return r;
 }
 function shopData_() {
-  var st = settings_(); RDYC_ = null;
+  var st = settings_(); RDYC_ = null; LIMS_ = st;
   return { payLive: prop_('ECPAY_PAY_LIVE') === '1', logiLive: prop_('ECPAY_LOGI_LIVE') === '1', instLive: prop_('ECPAY_INST_LIVE') === '1', bnplLive: prop_('ECPAY_BNPL_LIVE') === '1',
     store: st.店名 || '', notice: st.公告 || '', deco: String(st.節慶裝飾 || ''), creditNote: st.購物金注意事項 === undefined ? defSet_('購物金注意事項') : String(st.購物金注意事項 || ''), free: Number(st.免運門檻) || 0, fee: Number(st.宅配運費) || 0, feeCvs: Number(st.店到店運費) || 0,
     line: { on: lineOn_(), liff: prop_('LIFF_ID'), friend: String(st.加好友連結 || ''), community: String(st.LINE社群連結 || '') },
@@ -378,6 +395,7 @@ function placeCore_(want, ctx, o, name, phone, email, who, notePre) {
   var ship = '', pay = '';
   var res;
   lk_(function () {
+    if (!/代客下單/.test(String(who || ''))) limCheck_(want, ctx, phone); // 每人限購(後台代客下單不受限,由管理員自行判斷)
     var c = calc_(want, ctx, o.useCredit ? 1e9 : 0, o.code);
     if (String(o.code || '').trim() && !c.codeOk) throw new Error(c.codeMin ? '此折扣碼需商品金額滿 NT$ ' + c.codeMin + ' 才能使用' : '折扣碼不正確或已失效');
     if (c.codeOk && c.discount > 0 && /^折扣碼 /.test(c.dname)) codeUsed_(c.codeName);
@@ -529,6 +547,7 @@ function me_(tk) {
 function adminProducts_() {
   var inn = {};
   rows_('商品_內部').forEach(function (r) { inn[r.商品ID] = r; });
+  LIMS_ = settings_();
   return rows_('商品').map(function (p) {
     var i = inn[p.商品ID] || {};
     return {
@@ -536,7 +555,7 @@ function adminProducts_() {
       stock: p.數量 === '' ? '' : Number(p.數量), arrival: p.到貨日期, desc: p.說明, tiers: String(p.階梯價 || ''),
       img: String(p.圖片 || ''), on: p.上架 === 'Y', close: String(p.關團日期 || ''), closed: closed_(p), xmzWait: p.上架 === 'Y' && xmzHide_(p), brand: String(p.品牌 || ''), vendor: String(i.廠商 || ''),
       cost: (i.成本 === undefined || i.成本 === '') ? '' : Number(i.成本), taxIncl: i.成本含稅 === 'Y',
-      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p)
+      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), limit: limOf_(p.商品ID, LIMS_)
     };
   });
 }
@@ -839,7 +858,10 @@ function adminSaveProduct(tk, d) {
     var row = { '商品ID': id, '名稱': name, '類別': (d.cats || []).join(','), '銷售型態': d.type, '單價': price, '數量': stock, '到貨日期': d.arrival || '', '說明': t_(d.desc, 1000), '階梯價': String(d.tiers || '').trim(), '圖片': imgList_(d.img), '上架': d.on ? 'Y' : 'N', '規格': specs.join('|'), '規格圖片': specImgSave_(d.specImg, imgList_(d.img)), '品牌': brandResolve_(u, d), '關團日期': cl };
     put_('商品', old ? old._r : 0, row);
     put_('商品_內部', oi ? oi._r : 0, inn);
-    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn)].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增');
+    var lim0 = limOf_(id), lim1 = (d.limit === '' || d.limit == null) ? 0 : Math.floor(Number(d.limit));
+    if (!(lim1 >= 0) || lim1 > 999) throw new Error('每人限購件數不正確');
+    if (lim1 !== lim0) setSet_(LIM_ + id, lim1 ? String(lim1) : '');
+    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : ''].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
     [].concat(d.cb || []).slice(0, 20).forEach(function (x) { if (x && x.proid) cbBindDo_(u, id, x); }); // 同一次儲存一起綁定酷柏商品(可一次綁多個顏色;規格不對會整筆不存,畫面會顯示原因)
     return adminProducts_();
   } finally { L.releaseLock(); }
