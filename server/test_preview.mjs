@@ -25,4 +25,10 @@ const lg = await call('adminLogin', 'admin', 'Passw0rd!'); const tk = lg.result.
 r = await call('getShopPreview', tk); ok(r.ok && r.result.preview && r.result.products.some(p => p.id === 'P9') && r.result.products.some(p => p.id === 'P8'), 'admin preview sees xmas item');
 r = await call('placeOrder', { email: 'a@b.co', name: '王', phone: '0912345678', items: [{ id: 'P9', qty: 1 }] }); ok(!r.ok, 'cannot order hidden item: ' + r.error);
 r = await call('getShop'); ok(!r.result.products.some(p => p.id === 'P9'), 'customer still hidden after preview');
+DB['商品'].push({ id: 'P7', name: '吊飾', categories: '玩偶/三麗鷗,聖誕專區/500元以下專區', sale_type: '現貨', price: 300, stock: 3, arrival: '', on_sale: 'Y', specs: '' });
+for (const k of [...KV.keys()]) if (String(k).includes('shop1')) KV.delete(k); r = await call('getShop'); let p7 = r.result.products.find(p => p.id === 'P7'); ok(p7 && p7.cats.join() === '玩偶/三麗鷗', 'mixed item still sold, xmas cat hidden: ' + (p7 && p7.cats));
+r = await call('getShopPreview', tk); p7 = r.result.products.find(p => p.id === 'P7'); ok(p7 && p7.cats.includes('聖誕專區/500元以下專區'), 'preview shows xmas cat');
+r = await call('placeOrder', { email: 'x@b.co', name: '陳', phone: '0911111111', items: [{ id: 'P7', qty: 1 }] }); ok(r.ok, 'mixed item orderable: ' + (r.error || ''));
+DB['設定'].push({ key: '聖誕專區上線通知', value: '2026-12-01 10:00' });
+for (const k of [...KV.keys()]) if (String(k).includes('shop1')) KV.delete(k); r = await call('getShop'); p7 = r.result.products.find(p => p.id === 'P7'); ok(p7 && p7.cats.includes('聖誕專區/500元以下專區') && r.result.products.some(p => p.id === 'P9'), 'after launch: xmas cats + xmas-only items shown');
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

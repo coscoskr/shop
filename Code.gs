@@ -330,11 +330,16 @@ function closed_(p) { var t = closeAt_(p && p.關團日期); return !!t && Date.
 function onSale0_(p) { return !!p && p.上架 === 'Y' && !closed_(p); }
 // 前台看得到、可以下單:上架中、沒關團;聖誕專區的商品要等後台按「開放聖誕專區＋通知客人」後才出現
 function onSale_(p) { return onSale0_(p) && !xmzHide_(p); }
-function xmzHide_(p) { return cs_(p.類別).some(function (c) { return c === '聖誕專區' || c.indexOf('聖誕專區/') === 0; }) && !String(settings_()['聖誕專區上線通知'] || ''); }
+function isXz_(c) { return c === '聖誕專區' || c.indexOf('聖誕專區/') === 0; }
+var XMZPV_ = false; // 管理員預覽中:聖誕專區的分類照常顯示
+function xmzOff_() { return !String(settings_()['聖誕專區上線通知'] || ''); }
+// 只放在聖誕專區的商品,開放前整個藏起來;同時也在一般分類的商品(例如 500 元以下專區)照常賣,只是開放前不顯示聖誕專區的分類
+function xmzHide_(p) { var c = cs_(p.類別); return c.length > 0 && c.every(isXz_) && xmzOff_(); }
+function xmzCats_(p) { var c = cs_(p.類別); return !XMZPV_ && c.some(isXz_) && xmzOff_() ? c.filter(function (x) { return !isXz_(x); }) : c; }
 function pub_(p) {
   var rd = rdyIs_(p) ? (RDYC_ || (RDYC_ = rdyAll_()))[String(p.商品ID)] : null;
   return {
-    id: p.商品ID, name: p.名稱, cats: cs_(p.類別), type: p.銷售型態, price: Number(p.單價),
+    id: p.商品ID, name: p.名稱, cats: xmzCats_(p), type: p.銷售型態, price: Number(p.單價),
     stock: p.數量 === '' ? null : (rd && Number(p.數量) === 0 ? Object.keys(rd).reduce(function (a, k) { return a + rd[k]; }, 0) : Number(p.數量)), arrival: p.到貨日期, desc: p.說明, // 只賣現貨(預購名額 0):剩餘數量＝現貨件數
     tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
   };
@@ -347,7 +352,7 @@ function getShop() {
   return r;
 }
 /** 管理員預覽前台:登入的管理員看得到「已上架但還沒對客人開放」的商品(例如聖誕專區開放前);客人一樣看不到,也不能下單 */
-function getShopPreview(tk) { me_(tk); var r = shopData_(); r.products = rows_('商品').filter(onSale0_).map(pub_); r.preview = true; return r; }
+function getShopPreview(tk) { me_(tk); XMZPV_ = true; try { var r = shopData_(); r.products = rows_('商品').filter(onSale0_).map(pub_); r.preview = true; return r; } finally { XMZPV_ = false; } }
 function shopData_() {
   var st = settings_(); RDYC_ = null; LIMS_ = st;
   return { payLive: prop_('ECPAY_PAY_LIVE') === '1', logiLive: prop_('ECPAY_LOGI_LIVE') === '1', instLive: prop_('ECPAY_INST_LIVE') === '1', bnplLive: prop_('ECPAY_BNPL_LIVE') === '1',
