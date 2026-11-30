@@ -13,6 +13,17 @@ function withRt(rt, fn) {
 const LINE_TOKEN_URL = 'https://api.line.me/oauth2/v2.1/token';
 const LINE_VERIFY_URL = 'https://api.line.me/oauth2/v2.1/verify';
 const LINE_FRIEND_URL = 'https://api.line.me/friendship/v1/status';
+const LINE_PROFILE_URL = 'https://api.line.me/v2/bot/profile/';
+// 商業邏輯是同步執行的,要用到的 LINE 查詢先在這裡真的打一次,把結果(含真正的狀態碼)放進 fetchMap
+async function grab(url, headers) {
+  try { const r = await fetch(url, { headers }); return { body: await r.text(), code: r.status }; }
+  catch (e) { return { body: '{}', code: 599 }; } // 連線失敗:當成「查不到」,不改好友狀態
+}
+async function prefetchFriend(rt, props, uid, accessToken) {
+  if (uid && props.LINE_MSG_TOKEN && /^U[0-9a-f]{32}$/i.test(uid)) rt.fetchMap[LINE_PROFILE_URL + encodeURIComponent(uid)] = await grab(LINE_PROFILE_URL + encodeURIComponent(uid), { Authorization: 'Bearer ' + props.LINE_MSG_TOKEN });
+  if (accessToken) rt.fetchMap[LINE_FRIEND_URL] = await grab(LINE_FRIEND_URL, { Authorization: 'Bearer ' + accessToken });
+}
+const subOf = (vT) => { try { return String(JSON.parse(vT).sub || ''); } catch (e) { return ''; } };
 
 // 需要非同步(網路、檔案)的功能,在這裡處理;其餘全部交給原本的函式
 const SPECIAL = {
@@ -106,10 +117,7 @@ const SPECIAL = {
     if (tr.id_token) {
       const vT = await post(LINE_VERIFY_URL, { id_token: tr.id_token, client_id: lineId });
       map[LINE_VERIFY_URL] = { body: vT, code: 200 };
-      try {
-        const fT = await (await fetch(LINE_FRIEND_URL, { headers: { Authorization: 'Bearer ' + tr.access_token } })).text();
-        map[LINE_FRIEND_URL] = { body: fT, code: 200 };
-      } catch (e) { map[LINE_FRIEND_URL] = { body: '{}', code: 200 }; }
+      await prefetchFriend(rt, props, subOf(vT), tr.access_token);
     }
     return withRt(rt, () => code.INTERNAL.lineCallback_({ code: codeStr, state }));
   },
@@ -121,12 +129,17 @@ const SPECIAL = {
       const lineId = withRt(rt, () => code.INTERNAL.lineId_());
       const vT = await (await fetch(LINE_VERIFY_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ id_token: String(idToken), client_id: lineId }).toString() })).text();
       rt.fetchMap[LINE_VERIFY_URL] = { body: vT, code: 200 };
-      if (accessToken) {
-        try { rt.fetchMap[LINE_FRIEND_URL] = { body: await (await fetch(LINE_FRIEND_URL, { headers: { Authorization: 'Bearer ' + accessToken } })).text(), code: 200 }; }
-        catch (e) { rt.fetchMap[LINE_FRIEND_URL] = { body: '{}', code: 200 }; }
-      }
+      await prefetchFriend(rt, props, subOf(vT), accessToken);
     }
     return withRt(rt, () => code.INTERNAL.lineLiff(idToken, accessToken));
+  },
+
+  // 前台:客人加好友回來或按「我已加入」時,重新查一次有沒有加官方 LINE 好友
+  async memberFriend({ rt, args, props }) {
+    const [tk] = args;
+    const ctx = withRt(rt, () => code.INTERNAL.mem_(tk));
+    if (ctx && ctx.lid) await prefetchFriend(rt, props, ctx.lid, '');
+    return withRt(rt, () => code.API.memberFriend(tk));
   },
 
   // 商品圖片上傳:改存到 Supabase Storage(公開的 product-images 資料夾)
