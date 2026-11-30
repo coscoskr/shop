@@ -55,7 +55,7 @@ nav button{white-space:nowrap;border:1px solid var(--line);background:none;borde
 nav button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 main{padding:0 16px 48px;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:24px 16px}
 .c{cursor:pointer}
-.im{aspect-ratio:4/5;background:var(--soft);border-radius:14px;display:grid;place-items:center;color:var(--mute);font-size:28px;overflow:hidden;position:relative}.im img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.im{aspect-ratio:4/5;background:var(--soft);border-radius:14px;display:grid;place-items:center;color:var(--mute);font-size:28px;overflow:hidden;position:relative}.im img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}.im.xf{background:#FBF6EE}.im.xf .xfr{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;filter:drop-shadow(0 0 1.5px rgba(255,255,255,.9))}.im.xf .xbw{position:absolute;top:0;right:0;width:34%;pointer-events:none;transform:rotate(14deg);filter:drop-shadow(0 1px 2px rgba(80,20,20,.3))}
 .c .nm{margin:8px 0 2px;font-size:15px}
 .pr{font-weight:700}.tg{font-size:13px;color:var(--acc)}.so{opacity:.5}
 dialog{border:0;border-radius:16px;padding:20px;width:min(560px,94vw);max-height:90vh;background:var(--paper);color:var(--ink)}
@@ -495,12 +495,36 @@ function listAll() {
   else if (SORT === 'nm') l = l.slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'zh-Hant'); });
   return l;
 }
+/* 聖誕專區商品圖的邊框(原創):酒紅雙波浪線框 + 右上角水彩感紅色蝴蝶結 */
+var XMF = '';
+function xmFrame() {
+  if (XMF) return XMF;
+  function wave(m, a, n1, n2) { // 矩形 (m..100-m, m..125-m) 四邊各畫 n 個波
+    var x0 = m, x1 = 100 - m, y0 = m, y1 = 125 - m, d = '', i, t, N = 48;
+    function pt(x, y) { d += (d ? 'L' : 'M') + x.toFixed(2) + ' ' + y.toFixed(2); }
+    for (i = 0; i <= N; i++) { t = i / N; pt(x0 + (x1 - x0) * t, y0 + a * Math.sin(t * Math.PI * 2 * n1)); }
+    for (i = 1; i <= N; i++) { t = i / N; pt(x1 - a * Math.sin(t * Math.PI * 2 * n2), y0 + (y1 - y0) * t); }
+    for (i = 1; i <= N; i++) { t = i / N; pt(x1 - (x1 - x0) * t, y1 - a * Math.sin(t * Math.PI * 2 * n1)); }
+    for (i = 1; i <= N; i++) { t = i / N; pt(x0 + a * Math.sin(t * Math.PI * 2 * n2), y1 - (y1 - y0) * t); }
+    return d + 'Z';
+  }
+  XMF = '<svg class="xfr" viewBox="0 0 100 125" preserveAspectRatio="none" aria-hidden="true">' +
+    '<path d="' + wave(5, 1.6, 4, 5) + '" fill="none" stroke="#8E1B1F" stroke-width="2" vector-effect="non-scaling-stroke"/>' +
+    '<path d="' + wave(6.4, 1.3, 4, 5) + '" fill="none" stroke="#8E1B1F" stroke-width="1.4" vector-effect="non-scaling-stroke" opacity=".85"/></svg>' +
+    '<svg class="xbw" viewBox="0 0 120 100" aria-hidden="true">' +
+    '<path d="M60 48 C40 20 12 14 8 30 C4 46 30 56 60 52Z" fill="#C8322F"/><path d="M60 48 C80 20 108 14 112 30 C116 46 90 56 60 52Z" fill="#C8322F"/>' +
+    '<path d="M58 48 C42 30 22 24 16 32 C26 30 44 38 58 50Z" fill="#E86A5E" opacity=".55"/><path d="M62 48 C78 30 98 24 104 32 C94 30 76 38 62 50Z" fill="#E86A5E" opacity=".55"/>' +
+    '<path d="M56 54 C48 66 40 82 30 94 L38 96 L42 88 L46 92 C52 80 58 66 62 56Z" fill="#B42A28"/><path d="M64 54 C72 66 80 82 90 94 L82 96 L78 88 L74 92 C68 80 62 66 58 56Z" fill="#B42A28"/>' +
+    '<ellipse cx="60" cy="51" rx="9" ry="8" fill="#A61F22"/><ellipse cx="58" cy="48" rx="3.5" ry="2.5" fill="#E8857A" opacity=".7"/></svg>';
+  return XMF;
+}
 function grid() {
   var all = listAll(), pages = Math.max(1, Math.ceil(all.length / PER)); if (PAGE > pages) PAGE = pages;
   var l = all.slice((PAGE - 1) * PER, PAGE * PER);
+  var xf = cat === '聖誕專區' || cat.indexOf('聖誕專區/') === 0; // 聖誕專區:每個商品加聖誕邊框
   $('#grid').innerHTML = l.length ? l.map(function (p) {
     var so = p.stock === 0;
-    return '<div class="c ' + (so ? 'so' : '') + '" data-a="open" data-id="' + esc(p.id) + '"><div class="im">' + (p.img ? '<img src="' + esc(p.img) + '" alt="' + esc(p.name) + '" referrerpolicy="no-referrer" decoding="async" onerror="this.remove()">' : '🛍') + '</div>' +
+    return '<div class="c ' + (so ? 'so' : '') + '" data-a="open" data-id="' + esc(p.id) + '"><div class="im' + (xf ? ' xf' : '') + '">' + (p.img ? '<img src="' + esc(p.img) + '" alt="' + esc(p.name) + '" referrerpolicy="no-referrer" decoding="async" onerror="this.remove()">' : '🛍') + (xf ? xmFrame() : '') + '</div>' +
       '<div class="nm">' + bn(p) + '</div><div><span class="pr">' + money(p.price) + '</span></div><div class="tg">' + (so ? '已售完' : tag(p)) + '</div>' + (clTxt(p) && !so ? '<div class="tg" style="color:#d64545">' + clTxt(p) + '</div>' : '') +
       (p.tiers.length ? '<div class="tg">' + p.tiers[0].min + ' 件起 ' + money(p.tiers[0].price) + '/件</div>' : '') + '</div>';
   }).join('') : '<p>找不到符合的商品,換個關鍵字或篩選條件試試。</p>';
