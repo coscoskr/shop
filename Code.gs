@@ -960,6 +960,28 @@ function adminXmasNotify(tk, go) {
     return { subs: n, items: its.map(function (p) { return String(p.名稱); }), sent: sent };
   });
 }
+/* 預約上線:設定「聖誕專區預約上線」= yyyy-MM-dd HH:mm(台灣時間)。資料庫排程每分鐘檢查,時間到了呼叫 xmzTick 開放並通知。
+   xmzTick 不需要登入:時間沒到、沒有預約、已經開放過都不會做任何事,所以誰呼叫都一樣安全 */
+var XMZ_AT_ = '聖誕專區預約上線';
+function xmzTick() {
+  var t = closeAt_(String(settings_()[XMZ_AT_] || ''));
+  if (!t || Date.now() < t) return { done: false };
+  return lk_(function () {
+    if (!String(settings_()['聖誕專區上線通知'] || '')) xmzLaunch_('預約上線');
+    return { done: !!String(settings_()['聖誕專區上線通知'] || '') };
+  });
+}
+function adminXmasSchedule(tk, at) {
+  var u = me_(tk); at = String(at || '').trim().replace('T', ' ');
+  if (at && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(at)) throw new Error('預約時間格式不正確');
+  if (at && closeAt_(at) <= Date.now()) throw new Error('預約時間已經過了');
+  lk_(function () {
+    if (String(settings_()['聖誕專區上線通知'] || '')) throw new Error('聖誕專區已經開放了');
+    var old = String(settings_()[XMZ_AT_] || ''); setSet_(XMZ_AT_, at);
+    log_(u.acc, '預約聖誕專區上線', '', (old || '無') + '→' + (at || '取消預約'));
+  });
+  return { at: at };
+}
 /** 由 adminXmasNotify 呼叫(已在鎖裡):通知所有登記的客人,只發一次 */
 function xmzLaunch_(who) {
   if (String(settings_()['聖誕專區上線通知'] || '')) return;
@@ -4483,7 +4505,7 @@ function defSet_(k) { var r = DEFAULT_SETTINGS.filter(function (x) { return x[0]
 function adminSettings(tk) {
   me_(tk); var s = settings_(), o = {};
   SET_KEYS.forEach(function (k) { o[k] = s[k] === undefined ? defSet_(k) : s[k]; });
-  return { values: o, line: { login: lineOn_(), msg: !!prop_('LINE_MSG_TOKEN'), url: appUrl_() }, arr: { bound: !!String(s.到貨管理員LINE || ''), ai: !!prop_('ANTHROPIC_API_KEY'), cb: !!prop_('COOLBAU_ARR_SECRET'), cbPend: cbPend_().length, cf: arrConfirmers_() }, xmz: { subs: xmzSubs_().length, items: xmzItems_().length, sent: String(s['聖誕專區上線通知'] || '') } };
+  return { values: o, line: { login: lineOn_(), msg: !!prop_('LINE_MSG_TOKEN'), url: appUrl_() }, arr: { bound: !!String(s.到貨管理員LINE || ''), ai: !!prop_('ANTHROPIC_API_KEY'), cb: !!prop_('COOLBAU_ARR_SECRET'), cbPend: cbPend_().length, cf: arrConfirmers_() }, xmz: { subs: xmzSubs_().length, items: xmzItems_().length, sent: String(s['聖誕專區上線通知'] || '') , at: String(s[XMZ_AT_] || '')} };
 }
 function adminSaveSettings(tk, v) {
   var u = me_(tk);
