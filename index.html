@@ -228,7 +228,7 @@ if (BOOT.token) { LT = BOOT.token; try { localStorage.setItem('lt', LT); } catch
 var $ = function (s) { return document.querySelector(s); };
 /* 管理員預覽:後台「商品 → 👀 預覽前台」打開,看得到已上架但還沒對客人開放的商品;?preview=0 離開 */
 var PVT = '';
-try { if (/[?&]preview=0/.test(location.search)) { localStorage.removeItem('pvt'); sessionStorage.removeItem('pv'); } else { if (/[?&]preview=1/.test(location.search)) sessionStorage.setItem('pv', '1'); if (sessionStorage.getItem('pv') === '1') PVT = localStorage.getItem('pvt') || ''; } } catch (e) {}
+try { if (/[?&]preview=0/.test(location.search)) { localStorage.removeItem('pvt'); sessionStorage.removeItem('pv'); } else { if (/[?&]preview=1/.test(location.search)) sessionStorage.setItem('pv', '1'); if (sessionStorage.getItem('pv') === '1') PVT = localStorage.getItem('pvt') || localStorage.getItem('rt') || ''; } } catch (e) {}
 function shopCall(r) { return PVT ? r.getShopPreview(PVT) : r.getShop(); }
 function pvBar() { if (!PVT || $('#pvbar')) return; var b = document.createElement('div'); b.id = 'pvbar'; b.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:50;background:#2F6B4F;color:#fff;font:600 13px/1.4 sans-serif;padding:8px 12px;text-align:center'; b.innerHTML = '👀 管理員預覽模式:看得到還沒開放的商品(客人看不到,也不能下單) <a href="?preview=0" style="color:#F3D38A;margin-left:8px">離開預覽</a>'; document.body.appendChild(b); }
 var BUSY = 0, BT = 0;
