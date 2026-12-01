@@ -311,6 +311,7 @@ var RDYC_ = null; // 這次組前台資料用的現貨表
 var LIMS_ = null; // 這次組前台資料用的設定(每人限購)
 /** 每人限購:設定「限購 P###」= 件數(空白或 0 = 不限)。同一位客人(LINE 會員看 LINE ID、遊客看電話)所有訂單累計件數不能超過 */
 var LIM_ = '限購 ';
+var WISH_ = '許願 '; // 商品下單許願/備註欄的提示文字(有設定才會在商品頁顯示輸入框)
 function limOf_(pid, st) { var n = Math.floor(Number((st || settings_())[LIM_ + pid] || 0)); return n > 0 ? n : 0; }
 function limCheck_(want, ctx, phone) {
   var st = settings_(), need = {};
@@ -351,7 +352,7 @@ function pub_(p) {
   return {
     id: p.商品ID, name: p.名稱, cats: xmzCats_(p), type: p.銷售型態, price: Number(p.單價),
     stock: p.數量 === '' ? null : (rd && Number(p.數量) === 0 ? Object.keys(rd).reduce(function (a, k) { return a + rd[k]; }, 0) : Number(p.數量)), arrival: p.到貨日期, desc: p.說明, // 只賣現貨(預購名額 0):剩餘數量＝現貨件數
-    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
+    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), wish: String((LIMS_ || (LIMS_ = settings_()))[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
   };
 }
 function getShop() {
@@ -405,7 +406,15 @@ function placeOrder0_(o) {
     if (n >= 1 && n <= 99) want[i.id] = (want[i.id] || 0) + n;
   });
   if (!Object.keys(want).length) throw new Error('購物車是空的');
-  return placeCore_(want, ctx, o, name, phone, email, '客人 ' + name, '');
+  // 商品許願/備註(例如聖誕大禮包):只收有開許願欄、而且這次有買的商品,寫在訂單備註最前面
+  var st0 = settings_(), wp = '', ws = o.wishes && typeof o.wishes === 'object' ? o.wishes : {};
+  Object.keys(ws).slice(0, 10).forEach(function (pid) {
+    var w = t_(ws[pid], 150); if (!w || !String(st0[WISH_ + pid] || '')) return;
+    if (!Object.keys(want).some(function (k) { return String(k).split('~')[0] === pid; })) return;
+    var p = rows_('商品').filter(function (r) { return String(r.商品ID) === pid; })[0]; if (!p) return;
+    wp += '🎁' + String(p.名稱) + ' 許願:' + w + '\n';
+  });
+  return placeCore_(want, ctx, o, name, phone, email, '客人 ' + name, wp);
 }
 /** 建立訂單的共用流程(客人自己下單、後台代客下單都走這裡)。who=寫進操作紀錄的人;notePre=備註前綴 */
 function placeCore_(want, ctx, o, name, phone, email, who, notePre) {
@@ -436,7 +445,7 @@ function placeCore_(want, ctx, o, name, phone, email, who, notePre) {
       if (pre > 0) { adjStock_(p, sp0, -pre); mk(rq > 0 ? String(p.商品ID) + '~' + sp0 + '~2' : lpid, pre, null); }
     });
     var detail = c.credit > 0 ? spend_(ctx.lid, c.credit) : {};
-    put_('訂單', 0, { '訂單ID': oid, '下單時間': now_(), '姓名': name, '電話': phone, '付款方式': '', '狀態': '已下訂', '商品金額': c.sub, '運費': c.fee, '總額': c.total, '收件資訊': ship, '備註': t_((notePre || '') + (o.note || ''), 200),
+    put_('訂單', 0, { '訂單ID': oid, '下單時間': now_(), '姓名': name, '電話': phone, '付款方式': '', '狀態': '已下訂', '商品金額': c.sub, '運費': c.fee, '總額': c.total, '收件資訊': ship, '備註': t_((notePre || '') + (o.note || ''), notePre ? 500 : 200),
       'LINE ID': ctx ? ctx.lid : '', '電子郵件': email, '折扣碼': c.codeOk ? String(o.code).trim() : '', '會員等級': (ctx || c.codeOk) ? c.level : '', '優惠名稱': c.dname, '優惠折抵': c.discount, '購物金折抵': c.credit, '購物金明細': JSON.stringify(detail) });
     log_(who, '下單', oid, '合計 ' + c.total + ',' + pay + (c.discount ? ',優惠 ' + c.dname + ' -' + c.discount : '') + (c.credit ? ',購物金 -' + c.credit : ''));
     // 下單成功:用官方 LINE 傳訊息給客人(只有 LINE 登入的會員;沒加好友會自動失敗,不影響下單)
@@ -572,7 +581,7 @@ function adminProducts_() {
       stock: p.數量 === '' ? '' : Number(p.數量), arrival: p.到貨日期, desc: p.說明, tiers: String(p.階梯價 || ''),
       img: String(p.圖片 || ''), on: p.上架 === 'Y', close: String(p.關團日期 || ''), closed: closed_(p), xmzWait: p.上架 === 'Y' && xmzHide_(p), brand: String(p.品牌 || ''), vendor: String(i.廠商 || ''),
       cost: (i.成本 === undefined || i.成本 === '') ? '' : Number(i.成本), taxIncl: i.成本含稅 === 'Y',
-      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), limit: limOf_(p.商品ID, LIMS_)
+      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), wish: String(LIMS_[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_)
     };
   });
 }
@@ -899,7 +908,9 @@ function adminSaveProduct(tk, d) {
     var lim0 = limOf_(id), lim1 = (d.limit === '' || d.limit == null) ? 0 : Math.floor(Number(d.limit));
     if (!(lim1 >= 0) || lim1 > 999) throw new Error('每人限購件數不正確');
     if (lim1 !== lim0) setSet_(LIM_ + id, lim1 ? String(lim1) : '');
-    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', rdyMv].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
+    var wi0 = String(settings_()[WISH_ + id] || ''), wi1 = d.wish === undefined ? wi0 : t_(d.wish, 60);
+    if (wi1 !== wi0) setSet_(WISH_ + id, wi1);
+    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', rdyMv].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
     [].concat(d.cb || []).slice(0, 20).forEach(function (x) { if (x && x.proid) cbBindDo_(u, id, x); }); // 同一次儲存一起綁定酷柏商品(可一次綁多個顏色;規格不對會整筆不存,畫面會顯示原因)
     return adminProducts_();
   } finally { L.releaseLock(); }

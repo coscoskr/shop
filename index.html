@@ -177,7 +177,7 @@ dialog{padding:14px 16px}dialog h2{font-size:17px;margin:0 0 8px}#dlg p{margin:6
 #lbx .lx{top:max(12px,env(safe-area-inset-top));right:12px}#lbx .lp{left:10px;top:50%;margin-top:-22px}#lbx .ln{right:10px;top:50%;margin-top:-22px}
 @media(max-width:699px){#lbx .lx{top:max(96px,env(safe-area-inset-top))}}
 #lbx .lc{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#fff;font-size:13px;opacity:.85;pointer-events:none}
-</style>
+.wishb{display:block;margin:10px 0 4px}.wishb b{display:block;font-size:14px;margin-bottom:4px;color:#b03a3a}.wishb textarea{width:100%;box-sizing:border-box;border:1px solid #e3cfc6;border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;background:#fffaf7;resize:vertical}.wishb.wc{margin:-2px 0 10px}</style>
 </head>
 <body>
 <header>
@@ -607,6 +607,9 @@ document.addEventListener('change', function (e) {
     var ev = new Event('cancel', { cancelable: true }); d.dispatchEvent(ev); if (!ev.defaultPrevented) d.close();
   });
 })();
+var WISH = (function () { try { return JSON.parse(localStorage.getItem('wish1') || '{}') || {}; } catch (x) { return {}; } })(); // 商品許願/備註 {商品ID: 文字}
+function saveWish() { try { localStorage.setItem('wish1', JSON.stringify(WISH)); } catch (x) {} }
+document.addEventListener('input', function (e) { if (e.target.classList && e.target.classList.contains('wishc')) { var v = e.target.value.trim(); if (v) WISH[e.target.dataset.id] = v; else delete WISH[e.target.dataset.id]; saveWish(); } });
 function count() { var n = 0; for (var k in cart) n += cart[k]; $('#cn').hidden = !n; $('#cn').textContent = n; try { localStorage.setItem('cart1', JSON.stringify(cart)); } catch (x) {} }
 function restoreCart() {
   var raw = null; try { raw = JSON.parse(localStorage.getItem('cart1') || 'null'); } catch (x) {}
@@ -704,7 +707,7 @@ function detail(p) {
   var t = p.tiers.map(function (x) { return '買 ' + x.min + ' 件以上,每件 ' + money(x.price); }).join('<br>');
   return '<div class="tb">' + (!LT && D.line && D.line.on ? '<button type="button" class="lgb" data-a="lgd">LINE 登入</button>' : '') + '<button type="button" class="xb" data-a="x" aria-label="關閉">✕</button></div><h2>' + bn(p) + '</h2>' + (p.imgs && p.imgs.length ? '<img class="big" id="bigimg" src="' + esc(p.imgs[0]) + '" alt="點圖片可放大" data-a="zoom" data-i="0" referrerpolicy="no-referrer"><div class="zh">點圖片可放大</div>' + (p.imgs.length > 1 ? '<div class="th">' + p.imgs.map(function (u, k) { return '<img src="' + esc(u) + '" referrerpolicy="no-referrer" alt="商品圖片 ' + (k + 1) + '" data-a="bigimg" data-i="' + k + '" data-u="' + esc(u) + '" class=""' + (k ? '' : 'on') + '">'; }).join('') + '</div>' : '') : '') +
     '<p><span class="pr">' + money(p.price) + '</span> <span class="tg">' + tag(p) + '</span></p>' + (clTxt(p) ? '<p class="tg" style="color:#d64545;font-weight:700">' + clTxt(p) + ',關團後就不能下單了</p>' : '') + (p.limit > 0 ? '<p class="tg" style="color:#d64545;font-weight:700">每人限購 ' + p.limit + ' 件</p>' : '') + (t ? '<p class="tg">' + t + '</p>' : '') +
-    (p.stock === 0 ? '<p>這項商品已售完。</p><p><button class="btn l shb" data-a="shr">分享給朋友</button></p>' : (p.specs && p.specs.length ? '<input type="hidden" id="spsel" value=""><div id="spw">' + specPick(p) + '</div><p id="spn" class="m" style="margin:4px 0">請選擇規格查看剩餘數量</p>' : (p.stock !== null ? '<p class="m" style="margin:4px 0">剩餘數量:<b>' + p.stock + '</b> 件</p>' : '') + (rdyN(p, '') ? '<p class="m" style="margin:4px 0">' + rdyNote(rdyN(p, '')) + '</p>' : '')) + '<p id="dte" class="tg" role="alert"></p><div class="r"><button class="btn l" data-a="dn">−</button><b id="qn">1</b><button class="btn l" data-a="up">+</button><button class="btn a" data-a="add">加入購物車</button><button type="button" class="btn l shb" data-a="shr">分享給朋友</button></div>') +
+    (p.stock === 0 ? '<p>這項商品已售完。</p><p><button class="btn l shb" data-a="shr">分享給朋友</button></p>' : (p.specs && p.specs.length ? '<input type="hidden" id="spsel" value=""><div id="spw">' + specPick(p) + '</div><p id="spn" class="m" style="margin:4px 0">請選擇規格查看剩餘數量</p>' : (p.stock !== null ? '<p class="m" style="margin:4px 0">剩餘數量:<b>' + p.stock + '</b> 件</p>' : '') + (rdyN(p, '') ? '<p class="m" style="margin:4px 0">' + rdyNote(rdyN(p, '')) + '</p>' : '')) + (p.wish ? '<label class="wishb"><b>🎁 許願／備註</b><textarea id="wishv" maxlength="150" rows="2" placeholder="' + esc(p.wish) + '">' + esc(WISH[p.id] || '') + '</textarea></label>' : '') + '<p id="dte" class="tg" role="alert"></p><div class="r"><button class="btn l" data-a="dn">−</button><b id="qn">1</b><button class="btn l" data-a="up">+</button><button class="btn a" data-a="add">加入購物車</button><button type="button" class="btn l shb" data-a="shr">分享給朋友</button></div>') +
     // 商品說明放在規格/購買按鈕下方,整段展開(跟著整個視窗一起捲動,不單獨捲動)
     (String(p.desc || '').trim() ? '<div class="dsx"><div class="dsh">商品說明</div><p class="ds">' + esc(p.desc) + '</p></div>' : '') +
     '';
@@ -754,6 +757,7 @@ function cartHtml(noRefresh) {
   ids.forEach(function (id) {
     var p = byId(bp(id)), n = cart[id]; if (!p) return; var u = unit(p, n); sub += u * n;
     h += itemRow(p, id, u, n, true);
+    if (p.wish && id === p.id) h += '<label class="wishb wc"><b>🎁 ' + esc(p.name) + ' 許願／備註</b><textarea class="wishc" data-id="' + esc(p.id) + '" maxlength="150" rows="2" placeholder="' + esc(p.wish) + '">' + esc(WISH[p.id] || '') + '</textarea></label>';
   });
   h += '</div>';
   var q = QT && QT.ok ? QT : null;
@@ -806,8 +810,9 @@ function nonce_() { return Date.now().toString(36) + Math.random().toString(36).
 function placeNow(o, sb) {
   if (!PNONCE) PNONCE = nonce_(); o.nonce = PNONCE;
   o.token = LT; o.useCredit = false; o.code = CODE; o.items = Object.keys(cart).map(function (id) { return { id: id, qty: cart[id] }; });
+  o.wishes = {}; Object.keys(WISH).forEach(function (pid) { if (Object.keys(cart).some(function (k) { return bp(k) === pid; })) o.wishes[pid] = WISH[pid]; });
   google.script.run.withSuccessHandler(function (r) {
-    PNONCE = ''; cart = {}; count(); QT = null; useCr = false; mt = r.mt || LT;
+    PNONCE = ''; cart = {}; WISH = {}; saveWish(); count(); QT = null; useCr = false; mt = r.mt || LT;
     var oid = r.orderId;
     MTAB = 'o'; MSEL = {}; memLoad(function () { show('<h2>訂單已成立</h2><p>訂單編號 <b>' + esc(oid) + '</b></p><p class="ds">現貨或已到貨的商品,即可勾選結帳並出貨;預購商品到貨後會通知你。</p><button class="btn a" data-a="mt" data-t="o">我知道了,查看訂單明細</button>'); });
     D.products.forEach(function (p) { if (p.stock !== null) { var n = 0; o.items.forEach(function (i) { if (bp(i.id) === p.id) n += i.qty; }); if (n) p.stock = Math.max(0, p.stock - n); } });
@@ -848,6 +853,7 @@ document.addEventListener('click', function (e) {
     var key = spv ? cur.id + '~' + spv : cur.id, rm = Math.min(room(cur), spv ? specRoom(cur, spv) : 99);
     if (rm < 1) { $('#dte').textContent = cur.limit > 0 && baseQty(cur.id) >= cur.limit ? '每人限購 ' + cur.limit + ' 件,購物車裡已經有了' : '已達可購買數量上限'; return; }
     if (dq > rm) { dq = rm; $('#dte').textContent = (cur.limit > 0 && rm === cur.limit - baseQty(cur.id) ? '每人限購 ' + cur.limit + ' 件' : '庫存只剩 ' + rm + ' 件') + ',已幫你調整數量'; $('#qn').textContent = dq; return; }
+    if (cur.wish && $('#wishv')) { var wv = $('#wishv').value.trim(); if (wv) WISH[cur.id] = wv; else delete WISH[cur.id]; saveWish(); }
     cart[key] = (cart[key] || 0) + dq; count(); $('#dlg').close(); toast('🎉 已加入購物車!', true);
   }
   else if (a === 'cart') show(cartHtml());
