@@ -311,7 +311,8 @@ var RDYC_ = null; // 這次組前台資料用的現貨表
 var LIMS_ = null; // 這次組前台資料用的設定(每人限購)
 /** 每人限購:設定「限購 P###」= 件數(空白或 0 = 不限)。同一位客人(LINE 會員看 LINE ID、遊客看電話)所有訂單累計件數不能超過 */
 var LIM_ = '限購 ';
-var WISH_ = '許願 '; // 商品下單許願/備註欄的提示文字(有設定才會在商品頁顯示輸入框)
+var WISH_ = '許願 ';
+var WAS_ = '原價 '; // 商品「原價」:比現在售價高時,前台用紅線劃掉顯示 // 商品下單許願/備註欄的提示文字(有設定才會在商品頁顯示輸入框)
 function limOf_(pid, st) { var n = Math.floor(Number((st || settings_())[LIM_ + pid] || 0)); return n > 0 ? n : 0; }
 function limCheck_(want, ctx, phone) {
   var st = settings_(), need = {};
@@ -375,7 +376,7 @@ function pub_(p) {
   return {
     id: p.商品ID, name: p.名稱, cats: xmzCats_(p), type: p.銷售型態, price: Number(p.單價),
     stock: p.數量 === '' ? null : (rd && Number(p.數量) === 0 ? Object.keys(rd).reduce(function (a, k) { return a + rd[k]; }, 0) : Number(p.數量)), arrival: p.到貨日期, desc: p.說明, // 只賣現貨(預購名額 0):剩餘數量＝現貨件數
-    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), sale: saleOf_(p), wish: String((LIMS_ || (LIMS_ = settings_()))[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
+    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), sale: saleOf_(p), was: Number((LIMS_ || (LIMS_ = settings_()))[WAS_ + p.商品ID] || 0) || 0, wish: String((LIMS_ || (LIMS_ = settings_()))[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
   };
 }
 function getShop() {
@@ -604,7 +605,7 @@ function adminProducts_() {
       stock: p.數量 === '' ? '' : Number(p.數量), arrival: p.到貨日期, desc: p.說明, tiers: String(p.階梯價 || ''),
       img: String(p.圖片 || ''), on: p.上架 === 'Y', close: String(p.關團日期 || ''), closed: closed_(p), xmzWait: p.上架 === 'Y' && xmzHide_(p), brand: String(p.品牌 || ''), vendor: String(i.廠商 || ''),
       cost: (i.成本 === undefined || i.成本 === '') ? '' : Number(i.成本), taxIncl: i.成本含稅 === 'Y',
-      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), wish: String(LIMS_[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_)
+      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), wish: String(LIMS_[WISH_ + p.商品ID] || ''), was: Number(LIMS_[WAS_ + p.商品ID] || 0) || 0, limit: limOf_(p.商品ID, LIMS_)
     };
   });
 }
@@ -933,7 +934,10 @@ function adminSaveProduct(tk, d) {
     if (lim1 !== lim0) setSet_(LIM_ + id, lim1 ? String(lim1) : '');
     var wi0 = String(settings_()[WISH_ + id] || ''), wi1 = d.wish === undefined ? wi0 : t_(d.wish, 60);
     if (wi1 !== wi0) setSet_(WISH_ + id, wi1);
-    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', rdyMv].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
+    var wa0 = Number(settings_()[WAS_ + id] || 0) || 0, wa1 = d.was === undefined ? wa0 : (d.was === '' || d.was == null ? 0 : Math.round(Number(d.was)));
+    if (!(wa1 >= 0) || wa1 > 10000000) throw new Error('原價不正確');
+    if (wa1 !== wa0) setSet_(WAS_ + id, wa1 ? String(wa1) : '');
+    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', rdyMv].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
     [].concat(d.cb || []).slice(0, 20).forEach(function (x) { if (x && x.proid) cbBindDo_(u, id, x); }); // 同一次儲存一起綁定酷柏商品(可一次綁多個顏色;規格不對會整筆不存,畫面會顯示原因)
     return adminProducts_();
   } finally { L.releaseLock(); }

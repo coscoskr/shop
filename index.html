@@ -717,8 +717,9 @@ function detail(p) {
 /* 購物車/下單:商品明細列(品牌、品名、規格、單價、數量、小計) */
 /* 有全館/類別折扣活動的商品:顯示原價劃線＋折扣價(實際折扣在結帳時套用) */
 function priceHtml(p) {
-  if (!p.sale || !(p.sale.price < p.price)) return '<span class="pr">' + money(p.price) + '</span>';
-  return '<s class="opr">' + money(p.price) + '</s> <span class="pr spr">' + money(p.sale.price) + '</span>';
+  var now = p.sale && p.sale.price < p.price ? p.sale.price : p.price, was = Math.max(p.was || 0, p.price);
+  if (!(was > now)) return '<span class="pr">' + money(p.price) + '</span>';
+  return '<s class="opr">' + money(was) + '</s> <span class="pr spr">' + money(now) + '</span>';
 }
 function itemRow(p, id, u, n, edit) {
   var orig = p.price > u ? '<s>' + money(p.price) + '</s>' : '';
