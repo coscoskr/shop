@@ -668,14 +668,21 @@ function adminAddBrand(tk, name) {
   });
   return brandList_();
 }
-function adminRenameBrand(tk, oldName, newName) {
+function adminRenameBrand(tk, oldName, newName, merge) {
   var u = me_(tk); oldName = String(oldName || ''); newName = brandName_(newName);
   lk_(function () {
     brandSheet_();
     var r = rows_('品牌').filter(function (x) { return String(x.品牌) === oldName; })[0];
     if (!r) throw new Error('找不到品牌「' + oldName + '」');
     var k = brandKey_(newName), dup = brands_().filter(function (b) { return b !== oldName && brandKey_(b) === k; })[0];
-    if (dup) throw new Error('品牌「' + dup + '」已經存在');
+    if (dup && !merge) throw new Error('品牌「' + dup + '」已經存在');
+    if (dup) { // 合併:商品全部改成已存在的品牌,舊品牌刪掉
+      var hit = 0;
+      rows_('商品').forEach(function (p) { if (String(p.品牌) === oldName) { var pn = cp_(p); pn.品牌 = dup; put_('商品', p._r, pn); hit++; } });
+      sh_('品牌').deleteRow(r._r);
+      log_(u.acc, '合併品牌', oldName, oldName + '→' + dup + '(' + hit + ' 項商品)');
+      return;
+    }
     if (newName === oldName) return;
     var n = cp_(r); n.品牌 = newName; put_('品牌', r._r, n);
     rows_('商品').forEach(function (p) { if (String(p.品牌) === oldName) { var pn = cp_(p); pn.品牌 = newName; put_('商品', p._r, pn); } });

@@ -2095,7 +2095,9 @@ document.addEventListener('click', function (e) {
     var inp = b.closest('tr').querySelector('.bin'), v = inp.value.trim();
     if (!v) { tell('請輸入品牌名稱'); return; }
     if (v === n) { tell('名稱沒有變動'); return; }
-    call('adminRenameBrand', T, n, v).then(brSet).catch(fail2);
+    var dupB = BL.filter(function (x) { return x !== n && String(x).replace(/\s+/g, '').toLowerCase() === v.replace(/\s+/g, '').toLowerCase(); })[0];
+    if (dupB) ask('品牌「' + dupB + '」已經存在,要把「' + n + '」合併進去嗎?「' + n + '」的商品會全部改成「' + dupB + '」,「' + n + '」這個品牌會刪掉。', function () { call('adminRenameBrand', T, n, v, true).then(brSet).catch(fail2); });
+    else call('adminRenameBrand', T, n, v).then(brSet).catch(fail2);
   } else if (t === 'del') {
     ask('刪除品牌「' + n + '」?目前有 ' + (b.dataset.n || 0) + ' 項商品使用,刪除後這些商品會變成「不指定品牌」(商品不會被刪)。', function () { call('adminDeleteBrand', T, n).then(brSet).catch(fail2); });
   }
