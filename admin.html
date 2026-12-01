@@ -394,6 +394,7 @@ function stuckView() {
 function openOrder(id) {
   if (!O || !OT || Date.now() - OT > 120000 || !ordById(id)) { call('adminOrders', T).then(function (d) { setO(d); PVDIRTY = false; openOrder(id); }).catch(function (e) { tell(e.message); }); return; }
   var o = ordById(id); if (!o) return;
+  if (!P && o.items.some(function (i) { return i.bag; })) { call('adminInit', T).then(function (r) { P = r.products; openOrder(id); }).catch(function (e) { tell(e.message); }); return; }
   var d = $('#dlg');
   var h = '<h3>訂單 ' + esc(o.id) + ' <span class="m">' + esc(o.at) + ' · <span class="chip">' + esc(o.st) + '</span></span></h3>' +
     '<form id="of" data-id="' + esc(o.id) + '"><div class="g">' + fld('姓名', 'name', o.name) + fld('電話', 'phone', o.phone) + '<div class="f">' + fld('備註', 'note', o.note) + '</div></div>' +
@@ -413,12 +414,64 @@ function openOrder(id) {
         '<label>到貨狀態<select class="ln_a"' + dis + '>' + opts(['待到貨', '已到貨', '已出貨'], i.arr) + '</select></label><label>到貨日期<input class="ln_e" type="date" value="' + esc(etaD(i.eta)) + '"' + (i.eta && !etaD(i.eta) ? ' disabled' : '') + '><span class="ck" style="display:block;margin-top:3px">或 下單後 <input class="ln_w" type="number" min="1" max="52" step="1" style="width:56px" value="' + etaW(i.eta) + '"' + (i.eta === '排隊中' ? ' disabled' : '') + '> 週</span><span class="ck" style="display:block;margin-top:3px"><input type="checkbox" class="ln_q"' + (i.eta === '排隊中' ? ' checked' : '') + '> 暫不確定,排隊中</span></label></div>' +
         '<div class="r3"><label>廠商<select class="ln_v">' + vopt(i.vendor, '—') + '</select></label><label>成本<input class="ln_c" type="number" min="0" value="' + (i.cost === '' || i.cost == null ? '' : i.cost) + '"></label>' +
         '<label>稅<select class="ln_x">' + opts(['未稅', '含稅'], i.tax ? '含稅' : '未稅') + '</select></label><label>貨源<input class="ln_s" value="' + esc(i.src || '') + '"></label>' +
-        '<label>出貨單<output>' + esc(i.sid || '—') + '</output></label><div class="sv"><button class="btn a" data-a="sl" data-oid="' + esc(o.id) + '" data-pid="' + esc(i.pid) + '">儲存後關閉</button></div></div></div>';
-    }).join('') + '<p class="m">每個品項右下角按「儲存後關閉」。廠商、成本、稅、貨源只記在這一筆訂單明細(到貨日期仍是商品共用)。已記錄付款的品項,廠商/成本/貨源要先到「廠商付款紀錄」刪除付款紀錄才能改。已建立出貨單的品項,數量、單價、到貨狀態不能改。</p>';
+        '<label>出貨單<output>' + esc(i.sid || '—') + '</output></label><div class="sv"><button class="btn a" data-a="sl" data-oid="' + esc(o.id) + '" data-pid="' + esc(i.pid) + '">儲存後關閉</button></div></div></div>' + (i.bag ? bagBox(o, i) : '');
+    }).join('') + (o.items.some(function (i) { return i.bag; }) ? bagList() : '') + '<p class="m">每個品項右下角按「儲存後關閉」。廠商、成本、稅、貨源只記在這一筆訂單明細(到貨日期仍是商品共用)。已記錄付款的品項,廠商/成本/貨源要先到「廠商付款紀錄」刪除付款紀錄才能改。已建立出貨單的品項,數量、單價、到貨狀態不能改。</p>';
   if (o.ships.length) h += '<h4>相關出貨單</h4><table><tbody>' + o.ships.map(function (s) { return '<tr data-a="ship" data-id="' + esc(s.id) + '"><td>' + esc(s.id) + '</td><td>' + esc(shipItTxt(s)) + '</td><td>' + esc(PL(s.pay, s)) + ' ' + money(s.total) + '</td><td>' + stChip(s.st) + '</td></tr>'; }).join('') + '</tbody></table>';
   h += '<p style="margin-top:18px"><button class="btn l" data-a="x">關閉</button> <button class="btn l" data-a="dord" data-id="' + esc(o.id) + '">刪除訂單</button>' + (o.items.some(function (i) { return i.arr === '已到貨' && !i.sid; }) ? ' <button class="btn l" data-a="rearr" data-id="' + esc(o.id) + '">補發到貨通知</button>' : '') + '</p>';
   d.innerHTML = h; if (!d.open) d.showModal();
+  d.querySelectorAll('.bag').forEach(function (bx) { bx.querySelectorAll('.bgr').forEach(function (r) { var p = bagProd(r.querySelector('.bgn').value); if (p) { r.dataset.pid = p.id; r.querySelector('.bgs').placeholder = p.specs && p.specs.length ? p.specs.join('/') : '規格'; } }); bagSum(bx); });
 }
+
+/* ---------- 大禮包內容(實際放了哪些商品、各自成本) ---------- */
+function bagList() { return '<datalist id="bgpl">' + (P || []).filter(function (p) { return !(p.cats || []).some(function (c) { return /(^|\/)大禮包$/.test(c); }); }).map(function (p) { return '<option value="' + esc(p.id + ' ' + p.name) + '">'; }).join('') + '</datalist>'; }
+function bagRow(x) {
+  x = x || {};
+  return '<div class="bgr" style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap"><input class="bgn" list="bgpl" placeholder="打商品編號或名稱挑選,或直接寫品名" value="' + esc(x.pid ? x.pid + ' ' + x.name : (x.name || '')) + '" style="flex:1;min-width:200px">' +
+    '<input class="bgs" placeholder="規格" value="' + esc(x.spec || '') + '" style="width:80px"><input class="bgq" type="number" min="1" max="99" value="' + (x.qty || 1) + '" style="width:60px" title="數量" aria-label="數量">' +
+    '<input class="bgc" type="number" min="0" placeholder="每件成本" value="' + (x.cost === '' || x.cost == null ? '' : x.cost) + '" style="width:90px" aria-label="每件成本"><label class="ck" title="勾選:從這個商品的庫存扣掉"><input type="checkbox" class="bgst"' + (x.st ? ' checked' : '') + '> 扣庫存</label><button type="button" class="btn l" data-a="bgdel" style="padding:4px 8px" aria-label="刪除這項">✕</button></div>';
+}
+function bagBox(o, i) {
+  return '<div class="bag" style="margin:-4px 0 14px;padding:10px 12px;border:1px dashed #e0a3a3;border-radius:10px;background:#fff7f7"><b>🎁 大禮包內容</b> <span class="m" style="font-size:12px">記這份實際放了哪些商品＋每件成本;儲存後合計成本會寫進這筆的「成本」,報表利潤就會算進去。從系統商品挑的可以勾「扣庫存」。</span>' +
+    '<div class="m" style="display:flex;gap:6px;font-size:12px;margin-top:8px"><span style="flex:1;min-width:200px">品項</span><span style="width:80px">規格</span><span style="width:60px">數量</span><span style="width:90px">每件成本</span><span style="width:104px"></span></div>' +
+    '<div class="bgl">' + ((i.bag || []).length ? i.bag.map(bagRow).join('') : bagRow()) + '</div>' +
+    '<div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn l" data-a="bgadd">＋ 新增一項</button><span class="bgsum" style="font-weight:600"></span><span style="flex:1"></span><button type="button" class="btn a" data-a="bgsave" data-oid="' + esc(o.id) + '" data-pid="' + esc(i.pid) + '" data-qty="' + i.qty + '">儲存大禮包內容</button></div></div>';
+}
+function bagProd(v) { var m = /^(P\d+)\s/.exec(String(v || '').trim() + ' '); return m ? (P || []).filter(function (p) { return p.id === m[1]; })[0] : null; }
+function bagSum(box) {
+  if (!box) return; var t = 0, miss = 0, n = 0;
+  box.querySelectorAll('.bgr').forEach(function (r) { if (!r.querySelector('.bgn').value.trim()) return; n++; var c = r.querySelector('.bgc').value; if (c === '') miss++; else t += (+c || 0) * (+r.querySelector('.bgq').value || 0); });
+  var q = +box.querySelector('[data-a=bgsave]').dataset.qty || 1;
+  box.querySelector('.bgsum').textContent = n ? '合計成本 ' + money(t) + (q > 1 ? '(每份 ' + money(Math.round(t / q)) + ')' : '') + (miss ? ' · ' + miss + ' 項沒填成本' : '') : '';
+}
+function bagPick(r) {
+  var p = bagProd(r.querySelector('.bgn').value), s = r.querySelector('.bgs');
+  s.placeholder = p && p.specs && p.specs.length ? p.specs.join('/') : '規格';
+  if (!p || r.dataset.pid === p.id) return;
+  r.dataset.pid = p.id;
+  if (p.cost !== '' && p.cost != null) r.querySelector('.bgc').value = p.cost;
+  r.querySelector('.bgst').checked = true;
+  if (p.specs && p.specs.length === 1) s.value = p.specs[0];
+}
+document.addEventListener('input', function (e) {
+  var r = e.target.closest && e.target.closest('.bgr'); if (!r) return;
+  if (e.target.classList.contains('bgn')) bagPick(r);
+  bagSum(r.closest('.bag'));
+});
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-a=bgadd],[data-a=bgdel],[data-a=bgsave]'); if (!b) return;
+  e.stopPropagation();
+  var box = b.closest('.bag');
+  if (b.dataset.a === 'bgadd') { box.querySelector('.bgl').insertAdjacentHTML('beforeend', bagRow()); box.querySelector('.bgl .bgr:last-child .bgn').focus(); return; }
+  if (b.dataset.a === 'bgdel') { b.closest('.bgr').remove(); if (!box.querySelector('.bgr')) box.querySelector('.bgl').innerHTML = bagRow(); bagSum(box); return; }
+  var items = [];
+  box.querySelectorAll('.bgr').forEach(function (r) {
+    var v = r.querySelector('.bgn').value.trim(); if (!v) return;
+    var p = bagProd(v);
+    items.push({ pid: p ? p.id : '', name: p ? p.name : v, spec: r.querySelector('.bgs').value.trim(), qty: r.querySelector('.bgq').value, cost: r.querySelector('.bgc').value, st: !!p && r.querySelector('.bgst').checked });
+  });
+  b.disabled = true;
+  call('adminSaveBag', T, b.dataset.oid, b.dataset.pid, items).then(function (d) { refreshOpen(d, b.dataset.oid); refreshProducts(); tell(d.msg || '已儲存'); }).catch(function (er) { b.disabled = false; tell(er.message); });
+}, true);
 
 /* ---------- 出貨單 ---------- */
 function shipList() {

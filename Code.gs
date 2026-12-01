@@ -1747,10 +1747,11 @@ function adminOrders(tk) {
   var items = {}, sh = {}, lm = lineMeta_(true);
   var bal = {}, td = today_(); rows_('購物金').forEach(function (g) { var l = String(g['LINE ID'] || ''); if (l && Number(g.剩餘) > 0 && String(g.到期日) >= td) bal[l] = (bal[l] || 0) + Number(g.剩餘); });
   rows_('出貨單').forEach(function (r) { var o = sh[String(r.出貨單ID)] = shipObj_(r); o.lid = String(r['LINE ID'] || ''); o.link = String(r.付款連結 || ''); o.bal = bal[o.lid] || 0; var al = shipAlloc_(r); o.ad = al[0]; o.ac = al[1]; });
-  var ofShip = {};
+  var ofShip = {}, bagSt = settings_(), bagP = {};
+  rows_('商品').forEach(function (p) { if (isBag_(p)) bagP[String(p.商品ID)] = 1; });
   rows_('訂單明細').forEach(function (r) {
     var m = lm(r);
-    (items[r.訂單ID] = items[r.訂單ID] || []).push({ pid: String(r.商品ID), name: r.品名, qty: Number(r.數量), unit: Number(r.單價), sub: Number(r.小計), arr: r.到貨狀態, sid: String(r.出貨單ID || ''), arrAt: String(r.到貨時間 || ''), typ: m.typ, eta: m.eta, vendor: m.vendor, cost: m.cost, tax: m.tax, src: m.src, spec: m.spec, brand: m.brand });
+    (items[r.訂單ID] = items[r.訂單ID] || []).push({ pid: String(r.商品ID), name: r.品名, qty: Number(r.數量), unit: Number(r.單價), sub: Number(r.小計), arr: r.到貨狀態, sid: String(r.出貨單ID || ''), arrAt: String(r.到貨時間 || ''), typ: m.typ, eta: m.eta, vendor: m.vendor, cost: m.cost, tax: m.tax, src: m.src, spec: m.spec, brand: m.brand, bag: bagP[bp_(r.商品ID)] ? bagGet_(String(r.訂單ID), String(r.商品ID), bagSt).items : null });
     if (r.出貨單ID && sh[String(r.出貨單ID)]) { var a = ofShip[r.訂單ID] = ofShip[r.訂單ID] || {}; a[String(r.出貨單ID)] = sh[String(r.出貨單ID)]; }
   });
   return { logiLive: logiOn_(),
@@ -1935,6 +1936,71 @@ function adminEditLineFull(tk, oid, pid, d) {
   return res;
 }
 
+/* --- 大禮包內容:每筆大禮包訂單品項,記實際放了哪些商品、各自成本 ---
+   存在設定表「禮包 <訂單ID>|<品項商品ID>」= {"items":[{pid,name,spec,qty,cost,st}]}(st=1:有從庫存扣,改內容或刪訂單會退回)。
+   儲存時把合計成本寫進這筆品項的成本(每件 = 合計 ÷ 數量),報表利潤就用這個成本。 */
+var BAG_ = '禮包 ';
+function isBag_(p) { return !!p && cs_(p.類別).some(function (c) { return c === '大禮包' || /\/大禮包$/.test(c); }); }
+function bagGet_(oid, lpid, st) { try { var o = JSON.parse(String((st || settings_())[BAG_ + oid + '|' + lpid] || '{}')); return o && Array.isArray(o.items) ? o : { items: [] }; } catch (e) { return { items: [] }; } }
+/** 大禮包內容進出庫存:q>0 退回,q<0 扣(不夠就擋) */
+function bagStock_(p, sp, q, cost) {
+  var id = String(p.商品ID), lab = '「' + p.名稱 + (sp ? ' ' + sp : '') + '」';
+  if (rdyIs_(p)) {
+    if (q > 0) rdyAdd_(id, sp, q, cost);
+    else if (rdyTake_(id, sp, -q) === null) throw new Error(lab + '現貨不足,只剩 ' + rdyQty_(rdyGet_(id), sp) + ' 件');
+    return;
+  }
+  if (q < 0) { var av = availOf_(p, sp); if (av !== null && av < -q) throw new Error(lab + '庫存不足,只剩 ' + av + ' 件'); }
+  adjStock_(p, sp, q);
+}
+/** 退回某筆大禮包品項的內容庫存並清掉紀錄(刪訂單用) */
+function bagUndo_(oid, lpid, ps) {
+  var b = bagGet_(oid, lpid); if (!b.items.length) return;
+  b.items.forEach(function (x) { if (x.st && ps[x.pid]) bagStock_(ps[x.pid], String(x.spec || ''), Number(x.qty), x.cost); });
+  setSet_(BAG_ + oid + '|' + lpid, '');
+}
+/** 後台:編輯大禮包內容。items=[{pid(可空,自由填寫的品項), name, spec, qty, cost, st(從庫存扣)}] */
+function adminSaveBag(tk, oid, lpid, items) {
+  var u = me_(tk), msg = '';
+  oid = String(oid); lpid = String(lpid);
+  lk_(function () {
+    var l = rows_('訂單明細').filter(function (x) { return String(x.訂單ID) === oid && String(x.商品ID) === lpid; })[0];
+    if (!l) throw new Error('找不到這個品項');
+    var ps = {}; rows_('商品').forEach(function (p) { ps[String(p.商品ID)] = p; });
+    if (!isBag_(ps[bp_(lpid)])) throw new Error('這個品項不是大禮包');
+    if (!Array.isArray(items)) items = [];
+    if (items.length > 60) throw new Error('內容最多 60 項');
+    var list = items.map(function (it, i) {
+      it = it || {};
+      var no = '第 ' + (i + 1) + ' 項:', pid = String(it.pid || '').trim(), p = pid ? ps[pid] : null;
+      if (pid && !p) throw new Error(no + '找不到商品 ' + pid);
+      var name = p ? String(p.名稱) : t_(it.name, 80);
+      if (!name) throw new Error(no + '請填品名');
+      var q = Math.floor(Number(it.qty));
+      if (!(q >= 1 && q <= 99)) throw new Error(no + '數量需為 1-99');
+      var c = (it.cost === '' || it.cost == null) ? '' : Number(it.cost);
+      if (c !== '' && !(c >= 0)) throw new Error(no + '成本不正確');
+      var sp = specNorm_(it.spec || ''), st = p && it.st ? 1 : 0;
+      if (st) { var sl = specs_(p); if (sl.length && sl.indexOf(sp) < 0) throw new Error(no + '「' + name + '」要選規格:' + sl.join('、')); if (!sl.length) sp = ''; }
+      return { pid: p ? pid : '', name: name, spec: sp, qty: q, cost: c, st: st };
+    });
+    var old = bagGet_(oid, lpid);
+    old.items.forEach(function (x) { if (x.st && ps[x.pid]) bagStock_(ps[x.pid], String(x.spec || ''), Number(x.qty), x.cost); });
+    list.forEach(function (x) { if (x.st) bagStock_(ps[x.pid], x.spec, -x.qty); });
+    var tot = 0, miss = 0; list.forEach(function (x) { if (x.cost === '') miss++; else tot += x.cost * x.qty; });
+    var unit = list.length ? Math.round(tot / Number(l.數量) * 100) / 100 : '';
+    var n = cp_(l), was = (l.成本 === undefined || l.成本 === '') ? '' : Number(l.成本);
+    if (String(was) !== String(unit) && (list.length || old.items.length)) {
+      if (l.廠商付款ID) throw new Error('此品項已記錄廠商付款(' + l.廠商付款ID + '),請先到「進貨付款」刪除該筆付款紀錄,才能改成本');
+      n.成本 = unit; put_('訂單明細', l._r, n);
+    }
+    setSet_(BAG_ + oid + '|' + lpid, list.length ? JSON.stringify({ items: list, by: u.acc, at: now_() }) : '');
+    log_(u.acc, '修改大禮包內容', oid + ' ' + l.品名, (list.map(function (x) { return x.name + (x.spec ? '(' + x.spec + ')' : '') + '×' + x.qty + ' 成本' + (x.cost === '' ? '未填' : x.cost) + (x.st ? '(扣庫存)' : ''); }).join('、') || '清空') + ';品項成本:' + (was === '' ? '空' : was) + '→' + (unit === '' ? '空' : unit));
+    msg = list.length ? '大禮包內容已儲存,合計成本 $' + tot + (Number(l.數量) > 1 ? '(每件 $' + unit + ')' : '') + (miss ? '\n⚠️ 有 ' + miss + ' 項沒填成本,沒算進去' : '') : '已清空大禮包內容';
+  });
+  var res = adminOrders(tk); res.msg = msg; return res;
+}
+
 function deleteOrder_(u, oid) {
   var o = ord_(oid);
   var lines = rows_('訂單明細').filter(function (x) { return String(x.訂單ID) === oid; });
@@ -1949,6 +2015,7 @@ function deleteOrder_(u, oid) {
     if (String(l.到貨狀態) === '已到貨' && rdyIs_(p) && !rdyLine_(p, l)) { held.push(holdStock_(p, l, u.acc, '刪除訂單 ' + oid + ' 多出來')); return; }
     lineBack_(p, l, String(l.規格 || ''), Number(l.數量));
   });
+  lines.forEach(function (l) { bagUndo_(oid, String(l.商品ID), ps); }); // 大禮包內容放回庫存
   if (held.length) (DELHELD_ = DELHELD_ || []).push.apply(DELHELD_, held);
   refund_(o.購物金明細);
   rows_('購物金').forEach(function (g) { if (String(g.訂單ID) === oid && Number(g.剩餘) > 0) { var gn = cp_(g); gn.剩餘 = 0; put_('購物金', g._r, gn); } });
