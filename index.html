@@ -177,7 +177,7 @@ dialog{padding:14px 16px}dialog h2{font-size:17px;margin:0 0 8px}#dlg p{margin:6
 #lbx .lx{top:max(12px,env(safe-area-inset-top));right:12px}#lbx .lp{left:10px;top:50%;margin-top:-22px}#lbx .ln{right:10px;top:50%;margin-top:-22px}
 @media(max-width:699px){#lbx .lx{top:max(96px,env(safe-area-inset-top))}}
 #lbx .lc{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#fff;font-size:13px;opacity:.85;pointer-events:none}
-.wishb{display:block;margin:10px 0 4px}.wishb b{display:block;font-size:14px;margin-bottom:4px;color:#b03a3a}.wishb textarea{width:100%;box-sizing:border-box;border:1px solid #e3cfc6;border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;background:#fffaf7;resize:vertical}.wishb.wc{margin:-2px 0 10px}</style>
+.wishb{display:block;margin:10px 0 4px}.wishb b{display:block;font-size:14px;margin-bottom:4px;color:#b03a3a}.wishb textarea{width:100%;box-sizing:border-box;border:1px solid #e3cfc6;border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;background:#fffaf7;resize:vertical}.wishb.wc{margin:-2px 0 10px}.opr{color:#a29a95;font-size:.85em;margin-right:2px}.spr{color:#c0392b!important}.sbg{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;background:#c0392b;color:#fff;font-size:11px;font-weight:700;vertical-align:2px}</style>
 </head>
 <body>
 <header>
@@ -526,7 +526,7 @@ function grid() {
   $('#grid').innerHTML = l.length ? l.map(function (p) {
     var so = p.stock === 0, pf = xf && (p.cats || []).indexOf('聖誕專區/大禮包') < 0; // 大禮包本身的圖已經有設計,不加框
     return '<div class="c ' + (so ? 'so' : '') + '" data-a="open" data-id="' + esc(p.id) + '"><div class="im' + (pf ? ' xf' : '') + '">' + (p.img ? '<img src="' + esc(p.img) + '" alt="' + esc(p.name) + '" referrerpolicy="no-referrer" decoding="async" onerror="this.remove()">' : '🛍') + (pf ? xmFrame() : '') + '</div>' +
-      '<div class="nm">' + bn(p) + '</div><div><span class="pr">' + money(p.price) + '</span></div><div class="tg">' + (so ? '已售完' : tag(p)) + '</div>' + (clTxt(p) && !so ? '<div class="tg" style="color:#d64545">' + clTxt(p) + '</div>' : '') +
+      '<div class="nm">' + bn(p) + '</div><div>' + priceHtml(p) + '</div><div class="tg">' + (so ? '已售完' : tag(p)) + '</div>' + (clTxt(p) && !so ? '<div class="tg" style="color:#d64545">' + clTxt(p) + '</div>' : '') +
       (p.tiers.length ? '<div class="tg">' + p.tiers[0].min + ' 件起 ' + money(p.tiers[0].price) + '/件</div>' : '') + '</div>';
   }).join('') : '<p>找不到符合的商品,換個關鍵字或篩選條件試試。</p>';
   drawTl(all.length); drawPg(pages); urlCat(); saveView();
@@ -706,13 +706,19 @@ function detail(p) {
   SPC = ''; SPZ = ''; VIEWP = p.id; RETP = p.id; VIEWH = true; setTimeout(saveView, 0);
   var t = p.tiers.map(function (x) { return '買 ' + x.min + ' 件以上,每件 ' + money(x.price); }).join('<br>');
   return '<div class="tb">' + (!LT && D.line && D.line.on ? '<button type="button" class="lgb" data-a="lgd">LINE 登入</button>' : '') + '<button type="button" class="xb" data-a="x" aria-label="關閉">✕</button></div><h2>' + bn(p) + '</h2>' + (p.imgs && p.imgs.length ? '<img class="big" id="bigimg" src="' + esc(p.imgs[0]) + '" alt="點圖片可放大" data-a="zoom" data-i="0" referrerpolicy="no-referrer"><div class="zh">點圖片可放大</div>' + (p.imgs.length > 1 ? '<div class="th">' + p.imgs.map(function (u, k) { return '<img src="' + esc(u) + '" referrerpolicy="no-referrer" alt="商品圖片 ' + (k + 1) + '" data-a="bigimg" data-i="' + k + '" data-u="' + esc(u) + '" class=""' + (k ? '' : 'on') + '">'; }).join('') + '</div>' : '') : '') +
-    '<p><span class="pr">' + money(p.price) + '</span> <span class="tg">' + tag(p) + '</span></p>' + (clTxt(p) ? '<p class="tg" style="color:#d64545;font-weight:700">' + clTxt(p) + ',關團後就不能下單了</p>' : '') + (p.limit > 0 ? '<p class="tg" style="color:#d64545;font-weight:700">每人限購 ' + p.limit + ' 件</p>' : '') + (t ? '<p class="tg">' + t + '</p>' : '') +
+    '<p>' + priceHtml(p) + ' <span class="tg">' + tag(p) + '</span></p>' + (p.sale ? '<p class="m" style="margin:2px 0;font-size:13px">' + esc(p.sale.name) + ',結帳時自動折扣</p>' : '') + (clTxt(p) ? '<p class="tg" style="color:#d64545;font-weight:700">' + clTxt(p) + ',關團後就不能下單了</p>' : '') + (p.limit > 0 ? '<p class="tg" style="color:#d64545;font-weight:700">每人限購 ' + p.limit + ' 件</p>' : '') + (t ? '<p class="tg">' + t + '</p>' : '') +
     (p.stock === 0 ? '<p>這項商品已售完。</p><p><button class="btn l shb" data-a="shr">分享給朋友</button></p>' : (p.specs && p.specs.length ? '<input type="hidden" id="spsel" value=""><div id="spw">' + specPick(p) + '</div><p id="spn" class="m" style="margin:4px 0">請選擇規格查看剩餘數量</p>' : (p.stock !== null ? '<p class="m" style="margin:4px 0">剩餘數量:<b>' + p.stock + '</b> 件</p>' : '') + (rdyN(p, '') ? '<p class="m" style="margin:4px 0">' + rdyNote(rdyN(p, '')) + '</p>' : '')) + (p.wish ? '<label class="wishb"><b>🎁 許願／備註</b><textarea id="wishv" maxlength="150" rows="2" placeholder="' + esc(p.wish) + '">' + esc(WISH[p.id] || '') + '</textarea></label>' : '') + '<p id="dte" class="tg" role="alert"></p><div class="r"><button class="btn l" data-a="dn">−</button><b id="qn">1</b><button class="btn l" data-a="up">+</button><button class="btn a" data-a="add">加入購物車</button><button type="button" class="btn l shb" data-a="shr">分享給朋友</button></div>') +
     // 商品說明放在規格/購買按鈕下方,整段展開(跟著整個視窗一起捲動,不單獨捲動)
     (String(p.desc || '').trim() ? '<div class="dsx"><div class="dsh">商品說明</div><p class="ds">' + esc(p.desc) + '</p></div>' : '') +
     '';
 }
 /* 購物車/下單:商品明細列(品牌、品名、規格、單價、數量、小計) */
+/* 有全館/類別折扣活動的商品:顯示原價劃線＋折扣價(實際折扣在結帳時套用) */
+function priceHtml(p) {
+  if (!p.sale || !(p.sale.price < p.price)) return '<span class="pr">' + money(p.price) + '</span>';
+  var pc = p.sale.pct % 10 === 0 ? p.sale.pct / 10 : p.sale.pct;
+  return '<s class="opr">' + money(p.price) + '</s> <span class="pr spr">' + money(p.sale.price) + '</span><span class="sbg">' + pc + '折</span>';
+}
 function itemRow(p, id, u, n, edit) {
   var orig = p.price > u ? '<s>' + money(p.price) + '</s>' : '';
   return '<div class="ir"><div class="ip">' + (p.img ? '<img src="' + esc(p.img) + '" alt="" referrerpolicy="no-referrer" loading="lazy">' : '<span class="nop">' + ICO.store + '</span>') +

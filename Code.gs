@@ -345,13 +345,36 @@ var XMZPV_ = false; // 管理員預覽中:聖誕專區的分類照常顯示
 function xmzOff_() { return !String(settings_()['聖誕專區上線通知'] || ''); }
 // 只放在聖誕專區的商品,開放前整個藏起來;同時也在一般分類的商品(例如 500 元以下專區)照常賣,只是開放前不顯示聖誕專區的分類
 function xmzHide_(p) { var c = cs_(p.類別); return c.length > 0 && c.every(isXz_) && xmzOff_(); }
+// 範圍只有聖誕專區分類的活動:聖誕專區開放前不生效(避免同時掛在一般分類的商品提早打折)
+function actXmzWait_(a) { var v = cs_(a.範圍值); return String(a.範圍) === '類別' && v.length > 0 && v.every(isXz_) && xmzOff_(); }
+var SALEA_ = null; // 這次請求可用來「直接顯示折扣價」的活動(全會員、無最低消費、下單觸發的折數活動)
+function saleActs_() {
+  if (SALEA_) return SALEA_;
+  var t = today_();
+  return (SALEA_ = rows_('活動').filter(function (a) {
+    if (a.啟用 !== 'Y' || a.類型 !== '折數' || a.觸發 !== '下單' || Number(a.最低消費 || 0) > 0) return false;
+    if ((a.開始 && String(a.開始) > t) || (a.結束 && String(a.結束) < t)) return false;
+    var lv = cs_(a.適用等級); if (lv.length && lv.indexOf('一般會員') < 0) return false;
+    var v = Number(a.數值); if (!(v > 0 && v < 100)) return false;
+    return XMZPV_ || !actXmzWait_(a); // 管理員預覽:照開放後的樣子顯示折扣價
+  }));
+}
+function saleOf_(p) {
+  var best = null, pc = cs_(p.類別);
+  saleActs_().forEach(function (a) {
+    var ok = a.範圍 === '全館' || (a.範圍 === '類別' && catHit_(pc, cs_(a.範圍值))) || (a.範圍 === '商品' && cs_(a.範圍值).indexOf(String(p.商品ID)) >= 0);
+    if (ok && (!best || Number(a.數值) < best.v)) best = { v: Number(a.數值), name: String(a.名稱) };
+  });
+  if (!best) return null;
+  return { price: Math.round(Number(p.單價) * best.v / 100), pct: best.v, name: best.name };
+}
 function xmzCats_(p) { var c = cs_(p.類別); return !XMZPV_ && c.some(isXz_) && xmzOff_() ? c.filter(function (x) { return !isXz_(x); }) : c; }
 function pub_(p) {
   var rd = rdyIs_(p) ? (RDYC_ || (RDYC_ = rdyAll_()))[String(p.商品ID)] : null;
   return {
     id: p.商品ID, name: p.名稱, cats: xmzCats_(p), type: p.銷售型態, price: Number(p.單價),
     stock: p.數量 === '' ? null : (rd && Number(p.數量) === 0 ? Object.keys(rd).reduce(function (a, k) { return a + rd[k]; }, 0) : Number(p.數量)), arrival: p.到貨日期, desc: p.說明, // 只賣現貨(預購名額 0):剩餘數量＝現貨件數
-    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), wish: String((LIMS_ || (LIMS_ = settings_()))[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
+    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), sale: saleOf_(p), wish: String((LIMS_ || (LIMS_ = settings_()))[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
   };
 }
 function getShop() {
@@ -364,7 +387,7 @@ function getShop() {
 /** 管理員預覽前台:登入的管理員看得到「已上架但還沒對客人開放」的商品(例如聖誕專區開放前);客人一樣看不到,也不能下單 */
 function getShopPreview(tk) { me_(tk); XMZPV_ = true; try { var r = shopData_(); r.products = rows_('商品').filter(onSale0_).map(pub_); r.preview = true; return r; } finally { XMZPV_ = false; } }
 function shopData_() {
-  var st = settings_(); RDYC_ = null; LIMS_ = st;
+  var st = settings_(); RDYC_ = null; LIMS_ = st; SALEA_ = null;
   return { payLive: prop_('ECPAY_PAY_LIVE') === '1', logiLive: logiOn_(), instLive: prop_('ECPAY_INST_LIVE') === '1', bnplLive: prop_('ECPAY_BNPL_LIVE') === '1',
     store: st.店名 || '', notice: st.公告 || '', deco: String(st.節慶裝飾 || ''), creditNote: st.購物金注意事項 === undefined ? defSet_('購物金注意事項') : String(st.購物金注意事項 || ''), free: Number(st.免運門檻) || 0, fee: Number(st.宅配運費) || 0, feeCvs: Number(st.店到店運費) || 0,
     line: { on: lineOn_(), liff: prop_('LIFF_ID'), friend: String(st.加好友連結 || ''), community: String(st.LINE社群連結 || '') },
@@ -4233,6 +4256,7 @@ function calc_(want, ctx, wantCredit, code) {
   rows_('活動').forEach(function (a) {
     if (a.啟用 !== 'Y' || ['折數', '折金額'].indexOf(a.類型) < 0 || a.觸發 !== '下單') return;
     if ((a.開始 && String(a.開始) > t) || (a.結束 && String(a.結束) < t)) return;
+    if (actXmzWait_(a)) return; // 聖誕專區活動:專區開放後才生效
     var lv = cs_(a.適用等級); if (lv.length && lv.indexOf(lvl) < 0) return;
     var el = eligSub_(lines, a.範圍, a.範圍值);
     if (el <= 0 || el < Number(a.最低消費 || 0)) return;
