@@ -177,7 +177,7 @@ dialog{padding:14px 16px}dialog h2{font-size:17px;margin:0 0 8px}#dlg p{margin:6
 #lbx .lx{top:max(12px,env(safe-area-inset-top));right:12px}#lbx .lp{left:10px;top:50%;margin-top:-22px}#lbx .ln{right:10px;top:50%;margin-top:-22px}
 @media(max-width:699px){#lbx .lx{top:max(96px,env(safe-area-inset-top))}}
 #lbx .lc{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#fff;font-size:13px;opacity:.85;pointer-events:none}
-.wishb{display:block;margin:10px 0 4px}.wishb b{display:block;font-size:14px;margin-bottom:4px;color:#b03a3a}.wishb small{display:block;font-size:13px;line-height:1.55;color:#8a7f79;margin:0 0 6px}.wishb textarea{width:100%;box-sizing:border-box;border:1px solid #e3cfc6;border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;background:#fffaf7;resize:vertical}.wishb.wc{margin:-2px 0 10px}.opr{color:#a29a95;font-size:.85em;margin-right:2px}.spr{color:#c0392b!important}.sbg{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;background:#c0392b;color:#fff;font-size:11px;font-weight:700;vertical-align:2px}</style>
+.wishb{display:block;margin:10px 0 4px}.wishb b{display:block;font-size:14px;margin-bottom:4px;color:#b03a3a}.wishb small{display:block;font-size:13px;line-height:1.55;color:#8a7f79;margin:0 0 6px}.wishb textarea{width:100%;box-sizing:border-box;border:1px solid #e3cfc6;border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;background:#fffaf7;resize:vertical}.wishb.wc{margin:-2px 0 10px}.opr{color:#a29a95;font-size:.85em;margin-right:2px}.spr{color:#c0392b!important}.sbg{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;background:#c0392b;color:#fff;font-size:11px;font-weight:700;vertical-align:2px}.mr.xmg{position:relative;color:#fff!important;font-weight:700;border-bottom:0;background:linear-gradient(135deg,#a8262c,#c8423a 60%,#a8262c);background-image:radial-gradient(circle,rgba(255,255,255,.55) 1.2px,transparent 1.6px),linear-gradient(135deg,#a8262c,#c8423a 60%,#a8262c);background-size:18px 18px,auto;background-position:4px 6px,0 0}.mr.xmg small{font:italic 400 12px/1 Georgia,serif;opacity:.85;margin-left:6px;letter-spacing:.5px}.mr.xmg::after{content:'';position:absolute;left:0;right:0;bottom:0;height:5px;background:repeating-linear-gradient(-45deg,#fff 0 6px,#2f6b4f 6px 12px,#fff 12px 18px,#c8423a 18px 24px)}.ms.xms{background:#fbf5ee;border-left:4px solid #2f6b4f;background-image:radial-gradient(circle,rgba(47,107,79,.08) 1.4px,transparent 1.8px);background-size:22px 22px}.ms.xms .mr.xmi{color:#7a2a2a;border-bottom:1px dashed #ead8cc}.ms.xms .mr.xmi i{font-style:normal;display:inline-block;width:26px;text-align:center;margin-right:6px}.ms.xms .mr.xmi.on{color:#a8262c;font-weight:700;background:rgba(200,66,58,.08)}</style>
 </head>
 <body>
 <header>
@@ -588,6 +588,13 @@ function drawMenu() {
     var nm = c.replace('@', ''), sb = m.subs[c] || [];
     if (!sb.length) { h += row(c, nm, cat === c); return; }
     var open = MNX[c] === undefined ? cur === c : MNX[c];
+    if (c === '聖誕專區') { // 聖誕專區:選單裡用聖誕風格(紅底雪花標題、每個分區有小圖示)
+      var ic = function (x) { return /大禮包/.test(x) ? '🎁' : /高級|精品/.test(x) ? '💎' : /500/.test(x) && !/1000|2000/.test(x) ? '🎀' : /1000/.test(x) && !/2000/.test(x) ? '🧦' : /2000/.test(x) ? '⭐' : '🔔'; };
+      var xr = function (x, label, on, icon) { return '<button type="button" class="mr xmi' + (on ? ' on' : '') + '" data-a="cat" data-c="' + esc(x) + '"><span><i>' + icon + '</i>' + esc(label) + '</span></button>'; };
+      h += '<button type="button" class="mr xmg' + (cur === c ? ' on' : '') + '" data-a="mnx" data-g="' + esc(c) + '" aria-expanded="' + open + '"><span>🎄 聖誕專區 <small>Merry Christmas</small></span>' + ch + '</button><div class="ms xms"' + (open ? '' : ' hidden') + '>' + xr(c, '聖誕專區全部', cat === c, '❄️') +
+        sb.map(function (x) { var lb = x.split('/').slice(1).join('/'); return xr(x, lb, cat === x, ic(lb)); }).join('') + '</div>';
+      return;
+    }
     h += '<button type="button" class="mr' + (cur === c ? ' on' : '') + '" data-a="mnx" data-g="' + esc(c) + '" aria-expanded="' + open + '">' + esc(nm) + ch + '</button><div class="ms"' + (open ? '' : ' hidden') + '>' + row(c, nm + '全部', cat === c) +
       sb.map(function (x) { return row(x, x.split('/').slice(1).join('/'), cat === x); }).join('') + '</div>';
   });
