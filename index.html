@@ -589,7 +589,7 @@ function drawMenu() {
     if (!sb.length) { h += row(c, nm, cat === c); return; }
     var open = MNX[c] === undefined ? cur === c : MNX[c];
     if (c === '聖誕專區') { // 聖誕專區:選單裡用聖誕風格(紅底雪花標題、每個分區有小圖示)
-      var ic = function (x) { return /大禮包/.test(x) ? '🎁' : /高級|精品/.test(x) ? '💎' : /500/.test(x) && !/1000|2000/.test(x) ? '🎀' : /1000/.test(x) && !/2000/.test(x) ? '🧸' : /2000/.test(x) ? '⭐' : '🔔'; };
+      var ic = function (x) { return /大禮包/.test(x) ? '🎁' : /限定/.test(x) ? '🎅' : /高級|精品/.test(x) ? '💎' : /500/.test(x) && !/1000|2000/.test(x) ? '🎀' : /1000/.test(x) && !/2000/.test(x) ? '🧸' : /2000/.test(x) ? '⭐' : '🔔'; };
       var xr = function (x, label, on, icon) { return '<button type="button" class="mr xmi' + (on ? ' on' : '') + '" data-a="cat" data-c="' + esc(x) + '"><span><i>' + icon + '</i>' + esc(label) + '</span></button>'; };
       h += '<button type="button" class="mr xmg' + (cur === c ? ' on' : '') + '" data-a="mnx" data-g="' + esc(c) + '" aria-expanded="' + open + '"><span>🎄 聖誕專區 <small>Merry Christmas</small></span>' + ch + '</button><div class="ms xms"' + (open ? '' : ' hidden') + '>' + xr(c, '聖誕專區全部', cat === c, '❄️') +
         sb.map(function (x) { var lb = x.split('/').slice(1).join('/'); return xr(x, lb, cat === x, ic(lb)); }).join('') + '</div>';
