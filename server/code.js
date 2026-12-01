@@ -312,7 +312,8 @@ var LIMS_ = null; // 這次組前台資料用的設定(每人限購)
 /** 每人限購:設定「限購 P###」= 件數(空白或 0 = 不限)。同一位客人(LINE 會員看 LINE ID、遊客看電話)所有訂單累計件數不能超過 */
 var LIM_ = '限購 ';
 var WISH_ = '許願 ';
-var WAS_ = '原價 '; // 商品「原價」:比現在售價高時,前台用紅線劃掉顯示 // 商品下單許願/備註欄的提示文字(有設定才會在商品頁顯示輸入框)
+var WAS_ = '原價 ';
+var CODEX_ = '折扣碼排除 '; // 折扣碼不適用的分類(逗號分隔,例:精品),這些分類的商品不算進折扣 // 商品「原價」:比現在售價高時,前台用紅線劃掉顯示 // 商品下單許願/備註欄的提示文字(有設定才會在商品頁顯示輸入框)
 function limOf_(pid, st) { var n = Math.floor(Number((st || settings_())[LIM_ + pid] || 0)); return n > 0 ? n : 0; }
 function limCheck_(want, ctx, phone) {
   var st = settings_(), need = {};
@@ -1134,7 +1135,7 @@ function codeUsed_(name, delta) {
   if (r) { var n = cp_(r); n.使用次數 = Math.max(0, (Number(r.使用次數) || 0) + (delta === undefined ? 1 : delta)); put_('折扣碼', r._r, n); }
 }
 function codeList_() {
-  return codes_().map(function (r) { return { code: String(r.折扣碼), type: String(r.類型), value: Number(r.數值), on: String(r.啟用) === 'Y', note: String(r.備註 || ''), used: Number(r.使用次數) || 0, limit: Number(r.使用上限) || 0, start: dstr_(r.開始日), end: dstr_(r.截止日), min: Number(r.最低消費) || 0, state: codeState_(r), at: String(r.建立時間 || '').slice(0, 16) }; });
+  return codes_().map(function (r) { var stx = settings_(); return { excl: String(stx[CODEX_ + r.折扣碼] || ''), code: String(r.折扣碼), type: String(r.類型), value: Number(r.數值), on: String(r.啟用) === 'Y', note: String(r.備註 || ''), used: Number(r.使用次數) || 0, limit: Number(r.使用上限) || 0, start: dstr_(r.開始日), end: dstr_(r.截止日), min: Number(r.最低消費) || 0, state: codeState_(r), at: String(r.建立時間 || '').slice(0, 16) }; });
 }
 function adminCodes(tk) { me_(tk); return codeList_(); }
 function adminSaveCode(tk, d) {
@@ -1162,6 +1163,9 @@ function adminSaveCode(tk, d) {
     if (old && !cur) throw new Error('找不到折扣碼「' + old + '」');
     var row = { '折扣碼': code, '類型': type, '數值': v, '啟用': d.on === false ? 'N' : 'Y', '備註': t_(d.note, 100), '使用次數': cur ? cur.使用次數 : 0, '建立時間': cur ? cur.建立時間 : now_(), '使用上限': lim, '開始日': st, '截止日': en, '最低消費': mn };
     sh_('折扣碼'); put_('折扣碼', cur ? cur._r : 0, row);
+    var ex = cs_(String(d.excl || '').replace(/[,、，\s]+/g, ',')).join(',');
+    if (old && old !== code && String(settings_()[CODEX_ + old] || '')) setSet_(CODEX_ + old, '');
+    if (ex !== String(settings_()[CODEX_ + code] || '')) setSet_(CODEX_ + code, ex);
     log_(u.acc, cur ? '修改折扣碼' : '新增折扣碼', code, type + ' ' + v + (lim ? ' 上限' + lim : '') + (st || en ? ' ' + st + '~' + en : '') + (row.啟用 === 'N' ? '(停用)' : ''));
   });
   return codeList_();
@@ -4257,8 +4261,11 @@ function calc_(want, ctx, wantCredit, code) {
   var best = { amt: 0, name: '' };
   function cand(amt, name) { if (amt > best.amt) best = { amt: amt, name: name }; }
   if (codeRow) {
-    var cv = Number(codeRow.數值);
-    cand(String(codeRow.類型) === '百分比' ? Math.round(sub * cv / 100) : Math.min(cv, sub), '折扣碼 ' + codeRow.折扣碼);
+    var cv = Number(codeRow.數值), cx = cs_(st[CODEX_ + codeRow.折扣碼]), csub = sub;
+    if (cx.length) { csub = 0; lines.forEach(function (l) { if (!catHit_(cs_(l[0].類別), cx)) csub += l[1] * l[2]; }); }
+    if (csub <= 0) { codeOk = false; } // 購物車裡都是不適用的分類:這次不能用,也不會占掉折扣碼的使用次數
+    else
+    cand(String(codeRow.類型) === '百分比' ? Math.round(csub * cv / 100) : Math.min(cv, csub), '折扣碼 ' + codeRow.折扣碼);
   }
   var rule = levels_().filter(function (r) { return String(r.等級) === lvl; })[0];
   if ((lid || codeOk) && rule) {

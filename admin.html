@@ -1484,7 +1484,7 @@ document.addEventListener('submit', function (e) {
     if (gn > 1) ask('確定發放 ' + gn + ' 張 ' + f.amt.value + ' 元購物金(共 ' + gn * (+f.amt.value || 0) + ' 元)?', function () { gGo(false); }); else gGo(false);
   } else if (f.id === 'acf') {
     $('#ace').textContent = '';
-    call('adminSaveActivity', T, { id: f.dataset.id, name: f.name.value, from: f.from.value, to: f.to.value, on: f.on.value === '1', scope: f.scope.value, val: f.val.value, lv: f.lv.value, type: f.type.value, num: f.num.value, min: f.min.value, when: f.when.value, days: f.days.value })
+    call('adminSaveActivity', T, { id: f.dataset.id, name: f.name.value, from: f.from.value, to: f.to.value, on: f.on.value === '1', scope: f.scope.value, val: f.val.value, lv: f.lv.value, type: f.type.value, num: f.num.value, min: f.min.value, excl: f.excl ? f.excl.value : '', when: f.when.value, days: f.days.value })
       .then(function (r) { AC = r; $('#dlg').close(); drawActs(); }).catch(fail('#ace'));
   } else if (f.id === 'stf') {
     $('#ste').textContent = '';
@@ -2120,6 +2120,7 @@ function cdForm(cur, edit) {
     '<label>折扣方式<select name="type"><option' + (cur.type === '百分比' ? ' selected' : '') + '>百分比</option><option' + (cur.type === '金額' ? ' selected' : '') + '>金額</option></select></label>' +
     '<label><span class="cdl">' + (cur.type === '金額' ? '折扣金額(元)' : '折扣 %(例:10 = 折抵 10%,打九折)') + '</span><input name="value" type="number" min="1" step="1" value="' + esc(cur.value) + '" inputmode="numeric"></label>' +
     '<label>最低消費門檻(選填,商品金額滿多少才能用;例:5000)<input name="min" type="number" min="1" step="1" inputmode="numeric" value="' + (cur.min || '') + '"></label>' +
+    '<label>不適用的分類(選填,例:精品;多個用逗號分開。這些分類的商品不會被折扣)<input name="excl" value="' + esc(cur.excl || '') + '"></label>' +
     '<label>使用數量上限(選填,空白=不限)<input name="limit" type="number" min="1" step="1" inputmode="numeric" value="' + (cur.limit || '') + '"></label>' +
     '<label>開始日(選填)<input name="start" type="date" value="' + esc(cur.start || '') + '"></label>' +
     '<label>截止日(選填,當天可用到 23:59)<input name="end" type="date" value="' + esc(cur.end || '') + '"></label>' +
