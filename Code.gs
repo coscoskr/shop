@@ -2465,6 +2465,44 @@ function adminDeleteExpense(tk, id, f) {
   return adminExpenses(tk, f || {});
 }
 function staffTotal_(r) { return (Number(r.薪資) || 0) + (Number(r.勞保) || 0) + (Number(r.健保) || 0) + (Number(r.勞退) || 0) + (Number(r.其他) || 0); }
+/** 月結明細(給後台「輸出明細」下載 Excel):算法跟 adminReport / adminMonthly 完全相同,只是逐筆列出 */
+function adminMonthlyDetail(tk, ym) {
+  boss_(tk);
+  ym = /^\d{4}-\d{2}$/.test(String(ym || '')) ? String(ym) : Utilities.formatDate(new Date(), TZ, 'yyyy-MM');
+  var from = ym + '-01', to = ym + '-31', ords = {}, ships = {}, byO = {}, dsc = {}, lnBy = {};
+  rows_('訂單').forEach(function (o) { ords[String(o.訂單ID)] = o; });
+  rows_('出貨單').forEach(function (x) { ships[String(x.出貨單ID)] = x; });
+  var lines = rows_('訂單明細');
+  lines.forEach(function (l) { (byO[String(l.訂單ID)] = byO[String(l.訂單ID)] || []).push(l); if (l.出貨單ID) (lnBy[String(l.出貨單ID)] = lnBy[String(l.出貨單ID)] || []).push(l); });
+  Object.keys(byO).forEach(function (oid) {
+    var o = ords[oid]; if (!o) return;
+    var d = Math.max(0, Number(o.優惠折抵) || 0), tot = byO[oid].reduce(function (t, l) { return t + Number(l.小計); }, 0), used = 0;
+    if (d > tot) d = tot;
+    byO[oid].forEach(function (l) { var x = tot > 0 ? Math.round(d * Number(l.小計) / tot) : 0; dsc[l._r] = x; used += x; });
+    if (byO[oid].length) dsc[byO[oid][0]._r] += d - used;
+  });
+  var lm = lineMeta_(true), sales = [], shipsOut = [];
+  lines.forEach(function (l) {
+    var o = ords[String(l.訂單ID)]; if (!o) return;
+    var od = String(o.下單時間).slice(0, 10); if (od < from || od > to) return;
+    var x = l.出貨單ID ? ships[String(l.出貨單ID)] : null, m = lm(l), qty = Number(l.數量), rev = Number(l.小計) - (dsc[l._r] || 0), has = m.cost !== '';
+    sales.push({ oid: String(l.訂單ID), at: String(o.下單時間), name: String(o.姓名 || ''), pay: String(o.付款方式 || ''), item: String(l.品名), spec: String(l.規格 || ''), qty: qty, price: Number(l.單價) || 0,
+      sub: Number(l.小計) || 0, disc: dsc[l._r] || 0, rev: rev, ucost: has ? m.cost : '', cost: has ? m.cost * qty : '', profit: has ? rev - m.cost * qty : '', sid: String(l.出貨單ID || ''), st: x ? String(x.狀態) : '尚未建立出貨單' });
+  });
+  Object.keys(ships).forEach(function (sid) {
+    var x = ships[sid], sd = String(x.出貨時間 || '').slice(0, 10);
+    if (!sd || sd < from || sd > to) return;
+    if ((FLOW[x.付款方式] || []).indexOf(String(x.狀態)) < si_(x.付款方式) || String(x.狀態) === '已退回') return;
+    var rev = (Number(x.商品金額) || 0) - (Number(x.優惠折抵) || 0), cost = 0, miss = 0;
+    (lnBy[sid] || []).forEach(function (l) { var m = lm(l); if (m.cost === '') miss++; else cost += m.cost * Number(l.數量); });
+    shipsOut.push({ sid: sid, oid: String(x.訂單ID || ''), at: String(x.出貨時間), name: String(x.姓名 || ''), pay: String(x.付款方式 || ''), method: String(x.配送方式 || ''), co: String(x.物流 || ''), st: String(x.狀態),
+      sub: Number(x.商品金額) || 0, disc: Number(x.優惠折抵) || 0, rev: rev, cost: cost, profit: rev - cost, miss: miss, fee: Number(x.運費) || 0, cred: Number(x.購物金折抵) || 0, total: Number(x.總額) || 0, items: String(x.品項 || '') });
+  });
+  sales.sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
+  shipsOut.sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
+  var ex = rows_('支出').filter(function (r) { var d = String(r.日期); return d >= from && d <= to; }).map(expObj_).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  return { sum: adminMonthly(tk, ym), sales: sales, ships: shipsOut, expenses: ex };
+}
 function adminMonthly(tk, ym) {
   boss_(tk);
   ym = /^\d{4}-\d{2}$/.test(String(ym || '')) ? String(ym) : Utilities.formatDate(new Date(), TZ, 'yyyy-MM');
