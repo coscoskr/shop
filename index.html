@@ -350,7 +350,12 @@ function drawFt() {
 }
 function xmasZone() {
   var has = (D.products || []).some(function (p) { return (p.cats || []).some(function (c) { return c === '聖誕專區' || c.indexOf('聖誕專區/') === 0; }) && p.stock !== 0 && p.name.indexOf('【測試】') < 0; });
-  if (has) { location.href = location.pathname + '?c=' + encodeURIComponent('聖誕專區'); return; }
+  if (has) {
+    // 切到聖誕專區;手機版同時打開分類選單並展開聖誕專區,客人可以直接選大禮包、各價位交換禮物
+    cat = '聖誕專區'; q = ''; if ($('#q')) $('#q').value = ''; PAGE = 1; nav(); grid(); window.scrollTo(0, 0);
+    var hb = $('#hb'); if (hb && getComputedStyle(hb).display !== 'none') { MNX['聖誕專區'] = true; drawMenu(); openMn(); }
+    return;
+  }
   var old = $('#wbox'); if (old) old.remove();
   var d = document.createElement('div'); d.id = 'wbox'; d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-modal', 'true');
   d.innerHTML = '<div class="cdb xzb">' + xmCat('xzc0', 120) + '<p style="font:600 13px/1 sans-serif;letter-spacing:2px;color:#B23A3A;margin:10px 0 6px">聖誕專區</p><p style="font-size:19px;font-weight:700;line-height:1.45;margin:0 0 8px">驚喜準備中<br><span style="font-size:15px;font-weight:600;color:#7A4A3E">' + (new Date() < new Date('2026-12-01T00:00:00+08:00') ? '預計 12/1 上線' : '即將上線,敬請期待') + '</span></p><p class="ds" style="margin:0 0 16px;line-height:1.6">交換禮物、聖誕大禮包即將登場<br>按下方按鈕,上線時用 LINE 通知您</p><button type="button" class="btn a" id="wok">🔔 上線通知我</button><p id="xzm" class="ds" style="margin:10px 0 0;font-size:13px" hidden></p></div>';
