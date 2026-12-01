@@ -2481,7 +2481,7 @@ function adminMonthlyDetail(tk, ym) {
     byO[oid].forEach(function (l) { var x = tot > 0 ? Math.round(d * Number(l.小計) / tot) : 0; dsc[l._r] = x; used += x; });
     if (byO[oid].length) dsc[byO[oid][0]._r] += d - used;
   });
-  var lm = lineMeta_(true), sales = [], shipsOut = [];
+  var lm = lineMeta_(true), sales = [], shipsOut = [], RT = moRates_();
   lines.forEach(function (l) {
     var o = ords[String(l.訂單ID)]; if (!o) return;
     var od = String(o.下單時間).slice(0, 10); if (od < from || od > to) return;
@@ -2496,7 +2496,8 @@ function adminMonthlyDetail(tk, ym) {
     var rev = (Number(x.商品金額) || 0) - (Number(x.優惠折抵) || 0), cost = 0, miss = 0;
     (lnBy[sid] || []).forEach(function (l) { var m = lm(l); if (m.cost === '') miss++; else cost += m.cost * Number(l.數量); });
     shipsOut.push({ sid: sid, oid: String(x.訂單ID || ''), at: String(x.出貨時間), name: String(x.姓名 || ''), pay: String(x.付款方式 || ''), method: String(x.配送方式 || ''), co: String(x.物流 || ''), st: String(x.狀態),
-      sub: Number(x.商品金額) || 0, disc: Number(x.優惠折抵) || 0, rev: rev, cost: cost, profit: rev - cost, miss: miss, fee: Number(x.運費) || 0, cred: Number(x.購物金折抵) || 0, total: Number(x.總額) || 0, items: String(x.品項 || '') });
+      sub: Number(x.商品金額) || 0, disc: Number(x.優惠折抵) || 0, rev: rev, cost: cost, profit: rev - cost, miss: miss, fee: Number(x.運費) || 0, cred: Number(x.購物金折抵) || 0, total: Number(x.總額) || 0, items: String(x.品項 || ''),
+      kind: { home: '宅配', cvs: '超商', pick: '自取', other: '其他' }[moKind_(x)], fout: { home: RT.home, cvs: RT.cvs }[moKind_(x)] || 0, pack: RT.pack });
   });
   sales.sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
   shipsOut.sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
@@ -2513,11 +2514,50 @@ function adminMonthly(tk, ym) {
   var fixed = rows_('固定支出').map(function (r) { return { id: String(r.固定ID), name: String(r.名稱), amt: Number(r.金額) || 0, note: String(r.備註 || ''), on: String(r.啟用) !== 'N' }; });
   var staff = rows_('人事').map(function (r) { return { id: String(r.人員ID), name: String(r.姓名), salary: Number(r.薪資) || 0, labor: Number(r.勞保) || 0, health: Number(r.健保) || 0, pension: Number(r.勞退) || 0, other: Number(r.其他) || 0, total: staffTotal_(r), note: String(r.備註 || ''), on: String(r.啟用) !== 'N' }; });
   var sumEx = ex.reduce(function (a, e) { return a + e.amt; }, 0), sumFix = fixed.reduce(function (a, x) { return a + (x.on ? x.amt : 0); }, 0), sumStaff = staff.reduce(function (a, x) { return a + (x.on ? x.total : 0); }, 0);
-  var sx = sumEx + sumFix + sumStaff;
-  // 銷售 = 當月「下單」的訂單;出貨 = 當月「改成已出貨」的出貨單(跟報表同一套算法)
-  return { ym: ym, revenue: rep.revenue, cost: rep.cost, gross: rep.revenue - rep.cost, noCost: rep.noCost, orders: rep.orders,
-    shipRev: rep.shipRev, shipCost: rep.shipCost, shipGross: rep.shipProfit, shipNoCost: rep.shipNoCost, ships: rep.ships, shipNet: rep.shipProfit - sx,
-    expense: sumEx, byCat: byCat, fixed: fixed, sumFixed: sumFix, staff: staff, sumStaff: sumStaff, net: rep.revenue - rep.cost - sx };
+  // 購物金折抵:銷售 = 當月下單的訂單(有明細的);出貨 = 當月出貨的出貨單
+  var hasLn = {}; rows_('訂單明細').forEach(function (l) { hasLn[String(l.訂單ID)] = 1; });
+  var credit = rows_('訂單').reduce(function (t, o) { var d = String(o.下單時間).slice(0, 10); return t + (d >= from && d <= to && hasLn[String(o.訂單ID)] ? Number(o.購物金折抵) || 0 : 0); }, 0);
+  var fr = moFreight_(from, to), R = fr.rates;
+  // 毛利 = 營收 − 成本 − 購物金折抵;利潤 = 毛利 − 包貨人力 − 實際運費支出;淨利 = 利潤 − 固定 − 人事 − 營運支出
+  // 運費、包貨人力都以「當月出貨的包裹」計算(銷售、出貨兩欄共用)
+  var freight = fr.feeOut - fr.feeIn, gross = rep.revenue - rep.cost - credit, sGross = rep.shipRev - rep.shipCost - fr.credit;
+  var profit = gross - fr.packCost - freight, sProfit = sGross - fr.packCost - freight, sx = sumEx + sumFix + sumStaff;
+  return { ym: ym, rates: R,
+    revenue: rep.revenue, cost: rep.cost, credit: credit, gross: gross, profit: profit, net: profit - sx, noCost: rep.noCost, orders: rep.orders,
+    shipRev: rep.shipRev, shipCost: rep.shipCost, shipCredit: fr.credit, shipGross: sGross, shipProfit: sProfit, shipNet: sProfit - sx, shipNoCost: rep.shipNoCost, ships: rep.ships,
+    fr: { home: fr.home, cvs: fr.cvs, pick: fr.pick, other: fr.other, feeIn: fr.feeIn, feeOut: fr.feeOut, homeOut: fr.home * R.home, cvsOut: fr.cvs * R.cvs, freight: freight, pack: fr.pack, packCost: fr.packCost },
+    expense: sumEx, byCat: byCat, fixed: fixed, sumFixed: sumFix, staff: staff, sumStaff: sumStaff };
+}
+/** 月結單價(設定):宅配運費成本、超商運費成本、包貨人力每個包裹 */
+function moRates_() { var st = settings_(), n = function (k, d) { var v = Number(st[k]); return String(st[k] || '') !== '' && v >= 0 ? v : d; }; return { home: n('月結宅配運費', 80), cvs: n('月結超商運費', 70), pack: n('月結包貨人力', 10) }; }
+/** 出貨單的寄送類型:宅配 / 超商 / 自取 / 其他(沒填配送方式的,看物流公司判斷) */
+function moKind_(x) {
+  var m = String(x.配送方式 || ''), c = String(x.物流 || '');
+  if (m === '宅配') return 'home'; if (m === '店到店' || m === '超商') return 'cvs'; if (m === '自取') return 'pick';
+  if (/新竹|黑貓|宅配|郵局|中華郵政|嘉里/.test(c)) return 'home'; if (/7-11|7-ELEVEN|全家|萊爾富|OK/i.test(c)) return 'cvs';
+  return 'other';
+}
+/** 當月出貨的包裹(跟報表出貨統計同一套篩選):數量、運費收入、運費成本、包貨人力 */
+function moFreight_(from, to) {
+  var R = moRates_(), o = { home: 0, cvs: 0, pick: 0, other: 0, feeIn: 0, credit: 0, list: [] };
+  rows_('出貨單').forEach(function (x) {
+    var sd = String(x.出貨時間 || '').slice(0, 10);
+    if (!sd || sd < from || sd > to) return;
+    if ((FLOW[x.付款方式] || []).indexOf(String(x.狀態)) < si_(x.付款方式) || String(x.狀態) === '已退回') return;
+    var k = moKind_(x); o[k]++; o.feeIn += Number(x.運費) || 0; o.credit += Number(x.購物金折抵) || 0; o.list.push({ id: String(x.出貨單ID), kind: k });
+  });
+  o.feeOut = o.home * R.home + o.cvs * R.cvs; o.pack = o.home + o.cvs + o.pick + o.other; o.packCost = o.pack * R.pack; o.rates = R;
+  return o;
+}
+function adminSaveMoRates(tk, d, ym) {
+  var u = boss_(tk); d = d || {};
+  lk_(function () {
+    [['home', '月結宅配運費'], ['cvs', '月結超商運費'], ['pack', '月結包貨人力']].forEach(function (k) {
+      var v = Number(d[k[0]]); if (!(v >= 0) || v > 100000) throw new Error(k[1] + '金額不正確'); setSet_(k[1], String(v));
+    });
+    log_(u.acc, '修改月結單價', '', '宅配 ' + d.home + '、超商 ' + d.cvs + '、包貨 ' + d.pack);
+  });
+  return adminMonthly(tk, ym);
 }
 function adminSaveFixed(tk, d, ym) {
   var u = boss_(tk); d = d || {};

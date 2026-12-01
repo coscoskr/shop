@@ -322,22 +322,29 @@ function xlsxBlob(sheets) {
 function moExport(btn) {
   btn.disabled = true; var t0 = btn.textContent; btn.textContent = '產生中…';
   call('adminMonthlyDetail', T, MYM).then(function (d) {
-    var r = d.sum, sx = r.expense + r.sumFixed + r.sumStaff, n0 = function (v) { return v === '' ? '' : Number(v) || 0; };
-    var sum = { name: '摘要', widths: [26, 16, 16], bold: [0, 3, 13], rows: [
-      ['coscos韓國選物店 ' + r.ym + ' 月結'], ['銷售 = 當月下單的訂單;出貨 = 當月改成已出貨的出貨單。營收已扣優惠折抵、不含運費;利潤 = 營收 − 商品成本。'], [],
+    var r = d.sum, n0 = function (v) { return v === '' ? '' : Number(v) || 0; };
+    var F = r.fr, R = r.rates;
+    var sum = { name: '摘要', widths: [34, 16, 16, 16], bold: [0, 3, 8, 11, 16, 19, 26], rows: [
+      ['coscos韓國選物店 ' + r.ym + ' 月結'], ['銷售 = 當月下單的訂單;出貨 = 當月改成已出貨的出貨單。運費、包貨人力以當月出貨的包裹計算(兩欄相同)。'], [],
       ['項目', '以銷售計', '以出貨計'],
-      ['筆數(單)', r.orders, r.ships], ['營收', r.revenue, r.shipRev], ['商品成本', r.cost, r.shipCost], ['利潤(毛利)', r.gross, r.shipGross],
-      ['當月支出', r.expense, r.expense], ['固定支出', r.sumFixed, r.sumFixed], ['人事支出(公司全額)', r.sumStaff, r.sumStaff], ['支出合計', sx, sx],
-      ['未填成本未計入(項)', r.noCost, r.shipNoCost], ['本月淨利', r.net, r.shipNet], [], ['輸出時間', new Date().toLocaleString('zh-TW', { hour12: false })]] };
+      ['筆數(單)', r.orders, r.ships], ['營收(商品售價 − 優惠折抵)', r.revenue, r.shipRev], ['− 商品成本', r.cost, r.shipCost], ['− 購物金折抵', r.credit, r.shipCredit],
+      ['= 毛利', r.gross, r.shipGross], ['− 包貨人力支出', F.packCost, F.packCost], ['− 實際運費支出', F.freight, F.freight],
+      ['= 利潤', r.profit, r.shipProfit], ['− 固定支出', r.sumFixed, r.sumFixed], ['− 人事支出(公司全額)', r.sumStaff, r.sumStaff], ['− 營運支出', r.expense, r.expense],
+      ['未填成本未計入(項)', r.noCost, r.shipNoCost], ['= 本月淨利', r.net, r.shipNet], [],
+      [], ['運費與包貨', '數量', '單價', '金額'],
+      ['宅配', F.home, R.home, F.homeOut], ['超商', F.cvs, R.cvs, F.cvsOut], ['自取(沒有運費)', F.pick, '', 0], ['其他(沒填配送方式,不計運費)', F.other, '', 0],
+      ['運費支出', F.home + F.cvs, '', F.feeOut], ['運費收入(客人付的運費)', '', '', F.feeIn], ['實際運費支出(支出 − 收入)', '', '', F.freight],
+      ['包貨人力支出', F.pack, R.pack, F.packCost], [], ['輸出時間', new Date().toLocaleString('zh-TW', { hour12: false })]] };
     var S = d.sales, sales = { name: '銷售明細', freeze: 1, bold: [0, S.length + 1], widths: [14, 18, 12, 8, 34, 16, 7, 10, 10, 10, 10, 10, 10, 10, 14, 14],
       rows: [['訂單ID', '下單時間', '姓名', '付款方式', '品名', '規格', '數量', '單價', '小計', '優惠分攤', '營收', '單位成本', '成本', '利潤', '出貨單ID', '出貨狀態']].concat(
         S.map(function (x) { return [x.oid, x.at, x.name, x.pay, x.item, x.spec, x.qty, x.price, x.sub, x.disc, x.rev, n0(x.ucost), n0(x.cost), n0(x.profit), x.sid, x.st]; }),
         [['合計', '', '', '', '', '', S.reduce(function (t, x) { return t + x.qty; }, 0), '', S.reduce(function (t, x) { return t + x.sub; }, 0), S.reduce(function (t, x) { return t + x.disc; }, 0), S.reduce(function (t, x) { return t + x.rev; }, 0), '', S.reduce(function (t, x) { return t + (Number(x.cost) || 0); }, 0), S.reduce(function (t, x) { return t + (Number(x.profit) || 0); }, 0), '', '']]) };
-    var H = d.ships, sh = { name: '出貨明細', freeze: 1, bold: [0, H.length + 1], widths: [14, 14, 18, 12, 8, 10, 10, 12, 10, 10, 10, 10, 10, 12, 8, 10, 10, 50],
-      rows: [['出貨單ID', '訂單ID', '出貨時間', '姓名', '付款方式', '配送方式', '物流', '狀態', '商品金額', '優惠折抵', '營收', '成本', '利潤', '未填成本(項)', '運費', '購物金折抵', '總額', '品項']].concat(
-        H.map(function (x) { return [x.sid, x.oid, x.at, x.name, x.pay, x.method, x.co, x.st, x.sub, x.disc, x.rev, x.cost, x.profit, x.miss, x.fee, x.cred, x.total, x.items]; }),
-        [['合計', '', '', '', '', '', '', '', H.reduce(function (t, x) { return t + x.sub; }, 0), H.reduce(function (t, x) { return t + x.disc; }, 0), H.reduce(function (t, x) { return t + x.rev; }, 0), H.reduce(function (t, x) { return t + x.cost; }, 0), H.reduce(function (t, x) { return t + x.profit; }, 0), H.reduce(function (t, x) { return t + x.miss; }, 0), H.reduce(function (t, x) { return t + x.fee; }, 0), H.reduce(function (t, x) { return t + x.cred; }, 0), H.reduce(function (t, x) { return t + x.total; }, 0), '']]) };
-    var E = d.expenses, fx = r.fixed.filter(function (x) { return x.on; }), st = r.staff.filter(function (x) { return x.on; }), er = [['當月支出'], ['日期', '類別', '項目', '金額', '付款方式', '備註', '建立人']];
+    var H = d.ships, tt = function (k) { return H.reduce(function (t, x) { return t + (Number(x[k]) || 0); }, 0); };
+    var sh = { name: '出貨明細', freeze: 1, bold: [0, H.length + 1], widths: [14, 14, 18, 12, 8, 10, 10, 8, 12, 10, 10, 10, 10, 12, 12, 10, 10, 10, 10, 10, 50],
+      rows: [['出貨單ID', '訂單ID', '出貨時間', '姓名', '付款方式', '配送方式', '物流', '運費類型', '狀態', '商品金額', '優惠折抵', '營收', '成本', '未填成本(項)', '購物金折抵', '運費收入', '運費成本', '包貨人力', '總額', '毛利', '品項']].concat(
+        H.map(function (x) { return [x.sid, x.oid, x.at, x.name, x.pay, x.method, x.co, x.kind, x.st, x.sub, x.disc, x.rev, x.cost, x.miss, x.cred, x.fee, x.fout, x.pack, x.total, x.rev - x.cost - x.cred, x.items]; }),
+        [['合計', '', '', '', '', '', '', '', '', tt('sub'), tt('disc'), tt('rev'), tt('cost'), tt('miss'), tt('cred'), tt('fee'), tt('fout'), tt('pack'), tt('total'), tt('rev') - tt('cost') - tt('cred'), '']]) };
+    var E = d.expenses, fx = r.fixed.filter(function (x) { return x.on; }), st = r.staff.filter(function (x) { return x.on; }), er = [['營運支出'], ['日期', '類別', '項目', '金額', '付款方式', '備註', '建立人']];
     E.forEach(function (x) { er.push([x.date, x.cat, x.item, x.amt, x.pay, x.note, x.by]); }); er.push(['小計', '', '', r.expense]); var b1 = [0, 1, er.length - 1];
     er.push([]); b1.push(er.length); er.push(['固定支出']); b1.push(er.length); er.push(['名稱', '', '', '每月金額', '', '備註']);
     fx.forEach(function (x) { er.push([x.name, '', '', x.amt, '', x.note]); }); b1.push(er.length); er.push(['小計', '', '', r.sumFixed]);
@@ -352,18 +359,32 @@ function moExport(btn) {
 function moDraw() {
   var r = MO, row = function (k, v, b, neg) { return '<tr><td>' + k + '</td><td style="text-align:right' + (b ? ';font-weight:700' : '') + (neg ? ';color:#b33' : '') + '">' + v + '</td></tr>'; };
   var cats = Object.keys(r.byCat).map(function (k) { return k + ' ' + money(r.byCat[k]); }).join('、');
-  var sx = r.expense + r.sumFixed + r.sumStaff, neg = function (v) { return v < 0 ? ' style="color:#b33"' : ''; };
-  var row2 = function (k, a, b, bold, isNeg) { var st = 'text-align:right' + (bold ? ';font-weight:700' : ''); return '<tr><td>' + k + '</td><td style="' + st + (isNeg && a < 0 ? ';color:#b33' : '') + '">' + money(a) + '</td><td style="' + st + (isNeg && b < 0 ? ';color:#b33' : '') + '">' + money(b) + '</td></tr>'; };
-  var h = '<p class="m" style="margin:10px 0 0">銷售 = 這個月<b>下單</b>的訂單;出貨 = 這個月狀態改成<b>已出貨</b>的出貨單。營收都已扣掉優惠折抵、不含運費;利潤 = 營收 − 商品成本。</p>' +
-    '<div class="rp" style="margin-top:10px"><div>銷售營收<b>' + money(r.revenue) + '</b></div><div>銷售利潤<b' + neg(r.gross) + '>' + money(r.gross) + '</b></div><div>銷售筆數<b>' + nf(r.orders) + ' 單</b></div></div>' +
-    '<div class="rp" style="margin-top:8px"><div>出貨營收<b>' + money(r.shipRev) + '</b></div><div>出貨利潤<b' + neg(r.shipGross) + '>' + money(r.shipGross) + '</b></div><div>出貨筆數<b>' + nf(r.ships) + ' 單</b></div></div>' +
-    '<table style="max-width:680px;min-width:0;margin-top:14px"><tr><th></th><th style="text-align:right">以銷售計</th><th style="text-align:right">以出貨計</th></tr>' +
-    row2('營收', r.revenue, r.shipRev) +
+  var F = r.fr, R = r.rates, neg = function (v) { return v < 0 ? ' style="color:#b33"' : ''; };
+  var row2 = function (k, a, b, bold) { var st = 'text-align:right' + (bold ? ';font-weight:700' : ''); return '<tr><td>' + k + '</td><td style="' + st + (bold && a < 0 ? ';color:#b33' : '') + '">' + money(a) + '</td><td style="' + st + (bold && b < 0 ? ';color:#b33' : '') + '">' + money(b) + '</td></tr>'; };
+  var card = function (t, rev, g, p, n, cnt) { return '<div class="rp" style="margin-top:8px"><div>' + t + '營收<b>' + money(rev) + '</b></div><div>毛利<b' + neg(g) + '>' + money(g) + '</b></div><div>利潤<b' + neg(p) + '>' + money(p) + '</b></div><div>淨利<b' + neg(n) + '>' + money(n) + '</b></div><div>筆數<b>' + nf(cnt) + ' 單</b></div></div>'; };
+  var h = '<p class="m" style="margin:10px 0 0">銷售 = 這個月<b>下單</b>的訂單;出貨 = 這個月狀態改成<b>已出貨</b>的出貨單。運費和包貨人力都以這個月<b>出貨的包裹</b>計算,兩欄相同。</p>' +
+    card('銷售', r.revenue, r.gross, r.profit, r.net, r.orders) + card('出貨', r.shipRev, r.shipGross, r.shipProfit, r.shipNet, r.ships) +
+    '<table style="max-width:720px;min-width:0;margin-top:14px"><tr><th></th><th style="text-align:right">以銷售計</th><th style="text-align:right">以出貨計</th></tr>' +
+    row2('營收<span class="m">(商品售價 − 優惠折抵)</span>', r.revenue, r.shipRev) +
     row2('− 商品成本' + ((r.noCost || r.shipNoCost) ? '<br><span class="m">未填成本未計入:銷售 ' + nf(r.noCost) + ' 項、出貨 ' + nf(r.shipNoCost) + ' 項</span>' : ''), r.cost, r.shipCost) +
-    row2('= 利潤(毛利)', r.gross, r.shipGross, true, true) +
-    row2('− 當月支出' + (cats ? '<br><span class="m">' + esc(cats) + '</span>' : ''), r.expense, r.expense) +
+    row2('− 購物金折抵', r.credit, r.shipCredit) +
+    row2('= 毛利', r.gross, r.shipGross, true) +
+    row2('− 包貨人力支出<span class="m">(' + nf(F.pack) + ' 個包裹 × ' + money(R.pack) + ')</span>', F.packCost, F.packCost) +
+    row2('− 實際運費支出<span class="m">(運費支出 − 運費收入)</span>', F.freight, F.freight) +
+    row2('= 利潤', r.profit, r.shipProfit, true) +
     row2('− 固定支出', r.sumFixed, r.sumFixed) + row2('− 人事支出(公司全額)', r.sumStaff, r.sumStaff) +
-    row2('= 本月淨利', r.net, r.shipNet, true, true) + '</table>';
+    row2('− 營運支出' + (cats ? '<br><span class="m">' + esc(cats) + '</span>' : ''), r.expense, r.expense) +
+    row2('= 本月淨利', r.net, r.shipNet, true) + '</table>';
+  var fr = function (k, n, a, b) { return '<tr><td>' + k + '</td><td style="text-align:right">' + n + '</td><td style="text-align:right">' + a + '</td><td style="text-align:right' + (b ? ';font-weight:700' : '') + '">' + b + '</td></tr>'; };
+  h += '<h3 style="margin-top:28px">運費與包貨</h3><p class="m">這個月出貨的包裹。運費收入 = 出貨單上客人付的運費。</p>' +
+    '<table style="max-width:620px;min-width:0"><tr><th>項目</th><th style="text-align:right">數量</th><th style="text-align:right">單價</th><th style="text-align:right">金額</th></tr>' +
+    fr('宅配', nf(F.home) + ' 個', money(R.home), money(F.homeOut)) + fr('超商', nf(F.cvs) + ' 個', money(R.cvs), money(F.cvsOut)) +
+    (F.pick ? fr('<span class="m">自取(沒有運費)</span>', nf(F.pick) + ' 個', '', money(0)) : '') +
+    (F.other ? fr('<span class="m">其他(沒填配送方式,不計運費)</span>', nf(F.other) + ' 個', '', money(0)) : '') +
+    fr('<b>運費支出</b>', nf(F.home + F.cvs) + ' 個', '', money(F.feeOut)) + fr('<b>運費收入</b>', '', '', money(F.feeIn)) +
+    '<tr><td><b>實際運費支出</b><span class="m">(支出 − 收入)</span></td><td></td><td></td><td style="text-align:right;font-weight:700' + (F.freight > 0 ? ';color:#b33' : '') + '">' + money(F.freight) + '</td></tr>' +
+    fr('<b>包貨人力支出</b>', nf(F.pack) + ' 個', money(R.pack), money(F.packCost)) + '</table>' +
+    '<form id="morate" class="fb" style="align-items:flex-end;margin-top:10px;gap:8px"><label>宅配運費成本<input name="home" type="number" min="0" value="' + R.home + '" style="width:90px"></label><label>超商運費成本<input name="cvs" type="number" min="0" value="' + R.cvs + '" style="width:90px"></label><label>包貨人力/個<input name="pack" type="number" min="0" value="' + R.pack + '" style="width:90px"></label><button class="btn l">儲存單價</button><span class="m" style="flex-basis:100%">單價改了會套用到每個月的月結。</span></form>';
   h += '<h3 style="margin-top:28px">固定支出 <button class="btn a" data-moe="fixed:">新增</button></h3><p class="m">每個月固定要付的費用(房租、網路、軟體月費…),停用的不計入。</p><div id="mof-fixed"></div>' +
     '<table style="max-width:760px;min-width:0"><tr><th>名稱</th><th style="text-align:right">每月金額</th><th>備註</th><th>狀態</th><th></th></tr>' +
     (r.fixed.map(function (x) { return '<tr' + (x.on ? '' : ' class="m"') + '><td>' + esc(x.name) + '</td><td style="text-align:right">' + money(x.amt) + '</td><td>' + esc(x.note) + '</td><td>' + (x.on ? '計入' : '停用') + '</td><td style="white-space:nowrap"><button class="btn l" data-moe="fixed:' + esc(x.id) + '">修改</button> <button class="btn l" data-mod="fixed:' + esc(x.id) + '">刪除</button></td></tr>'; }).join('') || '<tr><td colspan="5" class="m">尚未設定</td></tr>') +
@@ -374,6 +395,10 @@ function moDraw() {
     '<tr><td><b>合計</b></td><td colspan="5"></td><td style="text-align:right"><b>' + money(r.sumStaff) + '</b></td><td colspan="3"></td></tr></table>' +
     '<p class="m" style="margin-top:16px">固定支出與人事支出用的是目前的設定;調薪或停用後,查看過去月份也會用新的數字。</p>';
   $('#mob').innerHTML = h;
+  var mf = $('#morate'); if (mf) mf.onsubmit = function (e) {
+    e.preventDefault(); var b = mf.querySelector('button'); b.disabled = true;
+    call('adminSaveMoRates', T, { home: mf.home.value, cvs: mf.cvs.value, pack: mf.pack.value }, MYM).then(function (r) { MO = r; moDraw(); }).catch(function (x) { b.disabled = false; alert(x.message); });
+  };
 }
 function moForm(kind, x) {
   document.querySelectorAll('[id^="mof-"]').forEach(function (e) { e.innerHTML = ''; });
