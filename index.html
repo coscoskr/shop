@@ -252,6 +252,8 @@ function etaAdd(at, w) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(at || ''
 function clTxt(p) { if (!p || !p.close) return ''; var t = String(p.close).match(/[ T](\d{1,2}):(\d{2})$/); return md(p.close) + ' ' + (t ? ('0' + t[1]).slice(-2) + ':' + t[2] : '14:00') + ' 關團'; }
 function md(s) { return s ? (+s.slice(5, 7)) + '/' + (+s.slice(8, 10)) : ''; }
 function byId(id) { return D.products.filter(function (p) { return p.id === id; })[0]; }
+/* 多件優惠價:有折扣活動時一起打折(結帳時是先算多件價再套活動折扣) */
+function tierP(p, x) { return p.sale && p.sale.pct ? Math.round(x.price * p.sale.pct / 100) : x.price; }
 function unit(p, n) { n = baseQty(p.id) || n; var u = p.price; p.tiers.forEach(function (t) { if (n >= t.min) u = t.price; }); return u; }
 function bn(p) { return (p.brand ? '<b class="bd">' + esc(p.brand) + '</b> ' : '') + esc(p.name); }
 function bp(k) { return String(k).split('~')[0]; }
@@ -527,7 +529,7 @@ function grid() {
     var so = p.stock === 0, pf = xf && (p.cats || []).indexOf('聖誕專區/大禮包') < 0; // 大禮包本身的圖已經有設計,不加框
     return '<div class="c ' + (so ? 'so' : '') + '" data-a="open" data-id="' + esc(p.id) + '"><div class="im' + (pf ? ' xf' : '') + '">' + (p.img ? '<img src="' + esc(p.img) + '" alt="' + esc(p.name) + '" referrerpolicy="no-referrer" decoding="async" onerror="this.remove()">' : '🛍') + (pf ? xmFrame() : '') + '</div>' +
       '<div class="nm">' + bn(p) + '</div><div>' + priceHtml(p) + '</div><div class="tg">' + (so ? '已售完' : tag(p)) + '</div>' + (clTxt(p) && !so ? '<div class="tg" style="color:#d64545">' + clTxt(p) + '</div>' : '') +
-      (p.tiers.length ? '<div class="tg">' + p.tiers[0].min + ' 件起 ' + money(p.tiers[0].price) + '/件</div>' : '') + '</div>';
+      (p.tiers.length ? '<div class="tg">' + p.tiers[0].min + ' 件起 ' + money(tierP(p, p.tiers[0])) + '/件</div>' : '') + '</div>';
   }).join('') : '<p>找不到符合的商品,換個關鍵字或篩選條件試試。</p>';
   drawTl(all.length); drawPg(pages); urlCat(); saveView();
 }
@@ -704,7 +706,7 @@ function spImg(p, u) {
 document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.sgb'); if (b && !b.disabled) spSet(b.dataset.sg, b.dataset.v); });
 function detail(p) {
   SPC = ''; SPZ = ''; VIEWP = p.id; RETP = p.id; VIEWH = true; setTimeout(saveView, 0);
-  var t = p.tiers.map(function (x) { return '買 ' + x.min + ' 件以上,每件 ' + money(x.price); }).join('<br>');
+  var t = p.tiers.map(function (x) { return '買 ' + x.min + ' 件以上,每件 ' + money(tierP(p, x)); }).join('<br>');
   return '<div class="tb">' + (!LT && D.line && D.line.on ? '<button type="button" class="lgb" data-a="lgd">LINE 登入</button>' : '') + '<button type="button" class="xb" data-a="x" aria-label="關閉">✕</button></div><h2>' + bn(p) + '</h2>' + (p.imgs && p.imgs.length ? '<img class="big" id="bigimg" src="' + esc(p.imgs[0]) + '" alt="點圖片可放大" data-a="zoom" data-i="0" referrerpolicy="no-referrer"><div class="zh">點圖片可放大</div>' + (p.imgs.length > 1 ? '<div class="th">' + p.imgs.map(function (u, k) { return '<img src="' + esc(u) + '" referrerpolicy="no-referrer" alt="商品圖片 ' + (k + 1) + '" data-a="bigimg" data-i="' + k + '" data-u="' + esc(u) + '" class=""' + (k ? '' : 'on') + '">'; }).join('') + '</div>' : '') : '') +
     '<p>' + priceHtml(p) + ' <span class="tg">' + tag(p) + '</span></p>' + (p.sale ? '<p class="m" style="margin:2px 0;font-size:13px">優惠價,結帳時自動折扣</p>' : '') + (clTxt(p) ? '<p class="tg" style="color:#d64545;font-weight:700">' + clTxt(p) + ',關團後就不能下單了</p>' : '') + (p.limit > 0 ? '<p class="tg" style="color:#d64545;font-weight:700">每人限購 ' + p.limit + ' 件</p>' : '') + (t ? '<p class="tg">' + t + '</p>' : '') +
     (p.stock === 0 ? '<p>這項商品已售完。</p><p><button class="btn l shb" data-a="shr">分享給朋友</button></p>' : (p.specs && p.specs.length ? '<input type="hidden" id="spsel" value=""><div id="spw">' + specPick(p) + '</div><p id="spn" class="m" style="margin:4px 0">請選擇規格查看剩餘數量</p>' : (p.stock !== null ? '<p class="m" style="margin:4px 0">剩餘數量:<b>' + p.stock + '</b> 件</p>' : '') + (rdyN(p, '') ? '<p class="m" style="margin:4px 0">' + rdyNote(rdyN(p, '')) + '</p>' : '')) + (p.wish ? '<label class="wishb"><b>🎁 許願／備註</b><textarea id="wishv" maxlength="150" rows="2" placeholder="' + esc(p.wish) + '">' + esc(WISH[p.id] || '') + '</textarea></label>' : '') + '<p id="dte" class="tg" role="alert"></p><div class="r"><button class="btn l" data-a="dn">−</button><b id="qn">1</b><button class="btn l" data-a="up">+</button><button class="btn a" data-a="add">加入購物車</button><button type="button" class="btn l shb" data-a="shr">分享給朋友</button></div>') +
