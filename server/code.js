@@ -2527,7 +2527,7 @@ function adminMonthly(tk, ym) {
     revenue: rep.revenue, cost: rep.cost, credit: credit, gross: gross, profit: profit, net: profit - sx, noCost: rep.noCost, orders: rep.orders,
     shipRev: rep.shipRev, shipCost: rep.shipCost, shipCredit: fr.credit, shipGross: sGross, shipProfit: sProfit, shipNet: sProfit - sx, shipNoCost: rep.shipNoCost, ships: rep.ships,
     fr: { home: fr.home, cvs: fr.cvs, pick: fr.pick, other: fr.other, feeIn: fr.feeIn, feeOut: fr.feeOut, homeOut: fr.home * R.home, cvsOut: fr.cvs * R.cvs, freight: freight, pack: fr.pack, packCost: fr.packCost },
-    expense: sumEx, byCat: byCat, fixed: fixed, sumFixed: sumFix, staff: staff, sumStaff: sumStaff };
+    expense: sumEx, byCat: byCat, exList: ex.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }), fixed: fixed, sumFixed: sumFix, staff: staff, sumStaff: sumStaff };
 }
 /** 月結單價(設定):宅配運費成本、超商運費成本、包貨人力每個包裹 */
 function moRates_() { var st = settings_(), n = function (k, d) { var v = Number(st[k]); return String(st[k] || '') !== '' && v >= 0 ? v : d; }; return { home: n('月結宅配運費', 80), cvs: n('月結超商運費', 70), pack: n('月結包貨人力', 10) }; }

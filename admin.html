@@ -28,7 +28,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 #side .tab{text-align:left;border:0;border-left:3px solid transparent;padding:10px 12px;font-size:15px}
 #side .tab.on{border-left-color:var(--acc);background:#fff;font-weight:700}
 #side #out{margin-top:auto}
-#tabs{display:flex;flex-direction:column;gap:8px}.tg[hidden]{display:none!important}.tgh{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:700;letter-spacing:.12em;cursor:pointer;color:#fff;background:var(--acc)}.tg2 .tgh{background:#9C8A83}.tg3 .tgh{background:#5E4B45}.tgh .tgi{transition:transform .2s}.tg.cl .tgh .tgi{transform:rotate(-90deg)}.tgb{display:flex;flex-direction:column;gap:2px;padding-left:14px;margin-top:4px}.tg.cl .tgb{display:none}
+/* 月結帳本式表格 */.lgw{margin-top:18px;border:1px solid #E6E1DE;border-radius:8px;background:#fff;padding:14px 16px 16px}.lgt{font-size:13px;color:var(--mute);margin-bottom:8px}.lg{width:100%;min-width:0;border-collapse:collapse;table-layout:fixed;font-size:15px}.lg th,.lg td{border:1px solid #E3E0DE;padding:9px 12px;vertical-align:middle;word-break:break-word;white-space:normal}.lg th{font-weight:400;font-size:14px;color:var(--mute);text-align:left;border-bottom:2px solid #CFCAC7;background:#fff}.lg .n{text-align:right;font-variant-numeric:tabular-nums}.lg tr.lgg td{background:#E2E2E6;font-size:16px;border-color:#D5D5DA}.lg tr.lgsum td{background:#D9D3CF;font-weight:700}.lg tr.m td{color:var(--mute)}.lg .ops{white-space:nowrap;text-align:center}.lg .ops a{color:var(--mute);margin:0 8px}.lg tr.lga td{padding:6px 12px}.lg tr.lga a{color:#C0392B}.lg tr.lgf td{padding:0;border-left:0;border-right:0}.lg tr.lgf td:empty{display:none}.lg tr.lgf .fb{padding:4px 12px}.lg tr.lgf div:not(:empty){padding:8px 12px}@media(max-width:699px){.lg{font-size:13px}.lg th,.lg td{padding:7px 6px}.lgw{padding:10px 8px}}#tabs{display:flex;flex-direction:column;gap:8px}.tg[hidden]{display:none!important}.tgh{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:700;letter-spacing:.12em;cursor:pointer;color:#fff;background:var(--acc)}.tg2 .tgh{background:#9C8A83}.tg3 .tgh{background:#5E4B45}.tgh .tgi{transition:transform .2s}.tg.cl .tgh .tgi{transform:rotate(-90deg)}.tgb{display:flex;flex-direction:column;gap:2px;padding-left:14px;margin-top:4px}.tg.cl .tgb{display:none}
 .w{padding:24px 32px;overflow-x:auto;min-width:0}
 .fb{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px}
 .fb label{margin:0;display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute)}
@@ -268,6 +268,7 @@ document.addEventListener('submit', function (ev) {
 });
 document.addEventListener('click', function (ev) {
   var b = ev.target.closest('#exgo,#excx,[data-exe],[data-exd],[data-mo],[data-mod],[data-moe]'); if (!b) return;
+  if (b.tagName === 'A') ev.preventDefault();
   if (b.id === 'exgo') { EXF.from = $('#exfr').value; EXF.to = $('#exto').value; expView(); return; }
   if (b.id === 'excx') { expDraw(); return; }
   if (b.dataset.exe) { expEdit(EX.list.filter(function (x) { return x.id === b.dataset.exe; })[0]); return; }
@@ -362,48 +363,51 @@ function moExport(btn) {
   }).catch(function (e) { btn.disabled = false; btn.textContent = t0; alert(e.message); });
 }
 function moDraw() {
-  var r = MO, row = function (k, v, b, neg) { return '<tr><td>' + k + '</td><td style="text-align:right' + (b ? ';font-weight:700' : '') + (neg ? ';color:#b33' : '') + '">' + v + '</td></tr>'; };
-  var cats = Object.keys(r.byCat).map(function (k) { return k + ' ' + money(r.byCat[k]); }).join('、');
-  var F = r.fr, R = r.rates, neg = function (v) { return v < 0 ? ' style="color:#b33"' : ''; };
-  var row2 = function (k, a, b, bold) { var st = 'text-align:right' + (bold ? ';font-weight:700' : ''); return '<tr><td>' + k + '</td><td style="' + st + (bold && a < 0 ? ';color:#b33' : '') + '">' + money(a) + '</td><td style="' + st + (bold && b < 0 ? ';color:#b33' : '') + '">' + money(b) + '</td><td></td><td></td></tr>'; };
-  var card = function (t, rev, g, p, n, cnt) { return '<div class="rp" style="margin-top:8px"><div>' + t + '營收<b>' + money(rev) + '</b></div><div>毛利<b' + neg(g) + '>' + money(g) + '</b></div><div>利潤<b' + neg(p) + '>' + money(p) + '</b></div><div>淨利<b' + neg(n) + '>' + money(n) + '</b></div><div>筆數<b>' + nf(cnt) + ' 單</b></div></div>'; };
-  var h = '<p class="m" style="margin:10px 0 0">銷售 = 這個月<b>下單</b>的訂單;出貨 = 這個月狀態改成<b>已出貨</b>的出貨單。運費和包貨人力都以這個月<b>出貨的包裹</b>計算,兩欄相同。</p>' +
-    card('銷售', r.revenue, r.gross, r.profit, r.net, r.orders) + card('出貨', r.shipRev, r.shipGross, r.shipProfit, r.shipNet, r.ships) +
-    '<table class="mot" style="width:100%;max-width:800px;min-width:0;table-layout:fixed;margin-top:14px"><colgroup><col style="width:40%"><col style="width:17%"><col style="width:17%"><col><col></colgroup><tr><th>項目</th><th style="text-align:right">以銷售計</th><th style="text-align:right">以出貨計</th><th></th><th></th></tr>' +
-    row2('營收<span class="m">(商品售價 − 優惠折抵)</span>', r.revenue, r.shipRev) +
-    row2('− 商品成本' + ((r.noCost || r.shipNoCost) ? '<br><span class="m">未填成本未計入:銷售 ' + nf(r.noCost) + ' 項、出貨 ' + nf(r.shipNoCost) + ' 項</span>' : ''), r.cost, r.shipCost) +
-    row2('− 購物金折抵', r.credit, r.shipCredit) +
-    row2('= 毛利', r.gross, r.shipGross, true) +
-    row2('− 包貨人力支出<span class="m">(' + nf(F.pack) + ' 個包裹 × ' + money(R.pack) + ')</span>', F.packCost, F.packCost) +
-    row2('− 實際運費支出<span class="m">(運費支出 − 運費收入)</span>', F.freight, F.freight) +
-    row2('= 利潤', r.profit, r.shipProfit, true) +
-    row2('− 固定支出', r.sumFixed, r.sumFixed) + row2('− 人事支出(公司全額)', r.sumStaff, r.sumStaff) +
-    row2('− 營運支出' + (cats ? '<br><span class="m">' + esc(cats) + '</span>' : ''), r.expense, r.expense) +
-    row2('= 本月淨利', r.net, r.shipNet, true) + '</table>';
-  var fr = function (k, n, a, b) { return '<tr><td>' + k + '</td><td style="text-align:right' + (b ? ';font-weight:700' : '') + '">' + b + '</td><td style="text-align:right">' + n + '</td><td style="text-align:right">' + a + '</td><td></td></tr>'; };
-  h += '<h3 style="margin-top:28px">運費與包貨</h3><p class="m">這個月出貨的包裹。運費收入 = 出貨單上客人付的運費。</p>' +
-    '<table class="mot" style="width:100%;max-width:800px;min-width:0;table-layout:fixed"><colgroup><col style="width:40%"><col style="width:17%"><col style="width:17%"><col><col></colgroup><tr><th>項目</th><th style="text-align:right">金額</th><th style="text-align:right">數量</th><th style="text-align:right">單價</th><th></th></tr>' +
-    fr('宅配', nf(F.home) + ' 個', money(R.home), money(F.homeOut)) + fr('超商', nf(F.cvs) + ' 個', money(R.cvs), money(F.cvsOut)) +
-    (F.pick ? fr('<span class="m">自取(沒有運費)</span>', nf(F.pick) + ' 個', '', money(0)) : '') +
-    (F.other ? fr('<span class="m">其他(沒填配送方式,不計運費)</span>', nf(F.other) + ' 個', '', money(0)) : '') +
-    fr('<b>運費支出</b>', nf(F.home + F.cvs) + ' 個', '', money(F.feeOut)) + fr('<b>運費收入</b>', '', '', money(F.feeIn)) +
-    '<tr><td><b>實際運費支出</b><span class="m">(支出 − 收入)</span></td><td style="text-align:right;font-weight:700' + (F.freight > 0 ? ';color:#b33' : '') + '">' + money(F.freight) + '</td><td></td><td></td><td></td></tr>' +
-    fr('<b>包貨人力支出</b>', nf(F.pack) + ' 個', money(R.pack), money(F.packCost)) + '</table>' +
-    '<form id="morate" class="fb" style="align-items:flex-end;margin-top:10px;gap:8px"><label>宅配運費成本<input name="home" type="number" min="0" value="' + R.home + '" style="width:90px"></label><label>超商運費成本<input name="cvs" type="number" min="0" value="' + R.cvs + '" style="width:90px"></label><label>包貨人力/個<input name="pack" type="number" min="0" value="' + R.pack + '" style="width:90px"></label><button class="btn l">儲存單價</button><span class="m" style="flex-basis:100%">單價改了會套用到每個月的月結。</span></form>';
-  h += '<h3 style="margin-top:28px">固定支出 <button class="btn a" data-moe="fixed:">新增</button></h3><p class="m">每個月固定要付的費用(房租、網路、軟體月費…),停用的不計入。</p><div id="mof-fixed"></div>' +
-    '<table class="mot" style="width:100%;max-width:800px;min-width:0;table-layout:fixed"><colgroup><col style="width:40%"><col style="width:17%"><col><col style="width:9%"><col style="width:20%"></colgroup><tr><th>名稱</th><th style="text-align:right">每月金額</th><th>備註</th><th>狀態</th><th></th></tr>' +
-    (r.fixed.map(function (x) { return '<tr' + (x.on ? '' : ' class="m"') + '><td>' + esc(x.name) + '</td><td style="text-align:right">' + money(x.amt) + '</td><td>' + esc(x.note) + '</td><td>' + (x.on ? '計入' : '停用') + '</td><td style="white-space:nowrap"><button class="btn l" data-moe="fixed:' + esc(x.id) + '">修改</button> <button class="btn l" data-mod="fixed:' + esc(x.id) + '">刪除</button></td></tr>'; }).join('') || '<tr><td colspan="5" class="m">尚未設定</td></tr>') +
-    '<tr><td><b>合計</b></td><td style="text-align:right"><b>' + money(r.sumFixed) + '</b></td><td colspan="3"></td></tr></table>';
-  h += '<h3 style="margin-top:28px">人事支出 <button class="btn a" data-moe="staff:">新增</button></h3><p class="m">勞保、健保、勞退請填「公司負擔」的金額;公司全額支出 = 薪資 + 勞保 + 健保 + 勞退 + 其他。</p><div id="mof-staff"></div>' +
-    '<table><tr><th>姓名</th><th style="text-align:right">薪資</th><th style="text-align:right">勞保</th><th style="text-align:right">健保</th><th style="text-align:right">勞退</th><th style="text-align:right">其他</th><th style="text-align:right">公司全額支出</th><th>備註</th><th>狀態</th><th></th></tr>' +
-    (r.staff.map(function (x) { return '<tr' + (x.on ? '' : ' class="m"') + '><td>' + esc(x.name) + '</td><td style="text-align:right">' + nf(x.salary) + '</td><td style="text-align:right">' + nf(x.labor) + '</td><td style="text-align:right">' + nf(x.health) + '</td><td style="text-align:right">' + nf(x.pension) + '</td><td style="text-align:right">' + nf(x.other) + '</td><td style="text-align:right"><b>' + money(x.total) + '</b></td><td>' + esc(x.note) + '</td><td>' + (x.on ? '計入' : '停用') + '</td><td style="white-space:nowrap"><button class="btn l" data-moe="staff:' + esc(x.id) + '">修改</button> <button class="btn l" data-mod="staff:' + esc(x.id) + '">刪除</button></td></tr>'; }).join('') || '<tr><td colspan="10" class="m">尚未設定</td></tr>') +
-    '<tr><td><b>合計</b></td><td colspan="5"></td><td style="text-align:right"><b>' + money(r.sumStaff) + '</b></td><td colspan="3"></td></tr></table>' +
-    '<p class="m" style="margin-top:16px">固定支出與人事支出用的是目前的設定;調薪或停用後,查看過去月份也會用新的數字。</p>';
+  var r = MO, F = r.fr, R = r.rates, A = function (v) { return '<span' + (v < 0 ? ' style="color:#b33"' : '') + '>' + nf(v) + '</span>'; };
+  // 帳本式表格:灰底大類別列(名稱+小計),底下逐項;欄:日期 / 項目 / 金額 / 備註 / 操作
+  var G = function (name, sub, sub2) { return '<tr class="lgg"><td></td><td>' + name + '</td><td class="n">' + (sub === '' ? '' : A(sub)) + '</td>' + (sub2 !== undefined ? '<td class="n">' + (sub2 === '' ? '' : A(sub2)) + '</td>' : '') + '<td colspan="2"></td></tr>'; };
+  var L = function (date, item, amt, note, ops, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + (date || '') + '</td><td>' + item + '</td><td class="n">' + (amt === '' ? '' : A(amt)) + '</td><td>' + (note || '') + '</td><td class="ops">' + (ops || '') + '</td></tr>'; };
+  var L2 = function (item, a, b, note, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td></td><td>' + item + '</td><td class="n">' + A(a) + '</td><td class="n">' + A(b) + '</td><td colspan="2">' + (note || '') + '</td></tr>'; };
+  var OPS = function (k, id) { return '<a href="#" data-moe="' + k + ':' + esc(id) + '">編輯</a><a href="#" data-mod="' + k + ':' + esc(id) + '">刪除</a>'; };
+  var ADD = function (k, t) { return '<tr class="lga"><td></td><td colspan="4"><a href="#" data-moe="' + k + ':">' + (t || '新增一列') + '</a></td></tr><tr class="lgf"><td colspan="5"><div id="mof-' + k + '"></div></td></tr>'; };
+  var h = '<p class="m" style="margin:10px 0 0">銷售 = 這個月<b>下單</b>的訂單;出貨 = 這個月狀態改成<b>已出貨</b>的出貨單。運費、包貨人力以這個月<b>出貨的包裹</b>計算。</p>';
+  // ---- 損益表 ----
+  h += '<div class="lgw"><div class="lgt">損益表</div><table class="lg"><colgroup><col style="width:9%"><col style="width:31%"><col style="width:14%"><col style="width:14%"><col><col style="width:1px"></colgroup>' +
+    '<tr><th></th><th>項目</th><th class="n">以銷售計</th><th class="n">以出貨計</th><th colspan="2">說明</th></tr>' +
+    G('營收', r.revenue, r.shipRev) +
+    L2('筆數', r.orders, r.ships, '單') +
+    L2('商品售價 − 優惠折抵', r.revenue, r.shipRev) +
+    G('毛利', r.gross, r.shipGross) +
+    L2('營收', r.revenue, r.shipRev) + L2('商品成本', -r.cost, -r.shipCost, (r.noCost || r.shipNoCost) ? '未填成本未計入:銷售 ' + nf(r.noCost) + ' 項、出貨 ' + nf(r.shipNoCost) + ' 項' : '') + L2('購物金折抵', -r.credit, -r.shipCredit) +
+    G('利潤', r.profit, r.shipProfit) +
+    L2('毛利', r.gross, r.shipGross) + L2('包貨人力支出', -F.packCost, -F.packCost, nf(F.pack) + ' 個包裹 × ' + nf(R.pack)) + L2('實際運費支出', -F.freight, -F.freight, '運費支出 ' + nf(F.feeOut) + ' − 運費收入 ' + nf(F.feeIn)) +
+    G('本月淨利', r.net, r.shipNet) +
+    L2('利潤', r.profit, r.shipProfit) + L2('固定支出', -r.sumFixed, -r.sumFixed) + L2('人事支出(公司全額)', -r.sumStaff, -r.sumStaff) + L2('營運支出', -r.expense, -r.expense) +
+    '</table></div>';
+  // ---- 支出明細 ----
+  var staffNote = function (x) { return ['薪資 ' + nf(x.salary), '勞保 ' + nf(x.labor), '健保 ' + nf(x.health), '勞退 ' + nf(x.pension)].concat(x.other ? ['其他 ' + nf(x.other)] : []).join(' + ') + (x.note ? '<br><span class="m">' + esc(x.note) + '</span>' : ''); };
+  h += '<div class="lgw"><div class="lgt">支出明細</div><table class="lg"><colgroup><col style="width:9%"><col style="width:31%"><col style="width:14%"><col><col style="width:110px"></colgroup>' +
+    '<tr><th>日期</th><th>項目</th><th class="n">金額</th><th>備註</th><th></th></tr>' +
+    G('運費與包貨', F.freight + F.packCost) +
+    L('', '宅配運費', F.homeOut, nf(F.home) + ' 個 × ' + nf(R.home)) + L('', '超商運費', F.cvsOut, nf(F.cvs) + ' 個 × ' + nf(R.cvs)) +
+    (F.pick ? L('', '<span class="m">自取</span>', 0, nf(F.pick) + ' 個,沒有運費') : '') + (F.other ? L('', '<span class="m">其他(沒填配送方式)</span>', 0, nf(F.other) + ' 個,不計運費') : '') +
+    L('', '運費收入(客人付的運費)', -F.feeIn, '') + L('', '包貨人力', F.packCost, nf(F.pack) + ' 個包裹 × ' + nf(R.pack)) +
+    '<tr class="lgf"><td colspan="5"><form id="morate" class="fb" style="align-items:flex-end;gap:8px;margin:6px 0"><label>宅配運費成本<input name="home" type="number" min="0" value="' + R.home + '" style="width:80px"></label><label>超商運費成本<input name="cvs" type="number" min="0" value="' + R.cvs + '" style="width:80px"></label><label>包貨人力/個<input name="pack" type="number" min="0" value="' + R.pack + '" style="width:80px"></label><button class="btn l">儲存單價</button><span class="m">改了會套用到每個月</span></form></td></tr>' +
+    G('固定支出', r.sumFixed) +
+    r.fixed.map(function (x) { return L('', esc(x.name) + (x.on ? '' : ' <span class="m">(停用,不計入)</span>'), x.amt, esc(x.note), OPS('fixed', x.id), x.on ? '' : 'm'); }).join('') + ADD('fixed') +
+    G('人事支出', r.sumStaff) +
+    r.staff.map(function (x) { return L('', esc(x.name) + (x.on ? '' : ' <span class="m">(停用,不計入)</span>'), x.total, staffNote(x), OPS('staff', x.id), x.on ? '' : 'm'); }).join('') + ADD('staff') +
+    G('營運支出', r.expense) +
+    (r.exList || []).map(function (x) { return L(esc(String(x.date).slice(5).replace('-', '/')), (x.cat ? '<span class="m">' + esc(x.cat) + '|</span>' : '') + esc(x.item), x.amt, esc(x.note || '')); }).join('') +
+    '<tr class="lga"><td></td><td colspan="4"><a href="#" data-gotab="e">到「支出」頁新增或修改</a></td></tr>' +
+    '<tr class="lgg lgsum"><td></td><td>支出合計</td><td class="n">' + A(F.freight + F.packCost + r.sumFixed + r.sumStaff + r.expense) + '</td><td colspan="2"></td></tr>' +
+    '</table></div><p class="m" style="margin-top:10px">勞保、健保、勞退請填「公司負擔」的金額。固定支出與人事支出用的是目前的設定;調薪或停用後,查看過去月份也會用新的數字。</p>';
   $('#mob').innerHTML = h;
   var mf = $('#morate'); if (mf) mf.onsubmit = function (e) {
     e.preventDefault(); var b = mf.querySelector('button'); b.disabled = true;
     call('adminSaveMoRates', T, { home: mf.home.value, cvs: mf.cvs.value, pack: mf.pack.value }, MYM).then(function (r) { MO = r; moDraw(); }).catch(function (x) { b.disabled = false; alert(x.message); });
   };
+  var gt = $('#mob [data-gotab]'); if (gt) gt.onclick = function (e) { e.preventDefault(); var b = document.querySelector('#side .tab[data-t="e"]'); if (b) b.click(); };
 }
 function moForm(kind, x) {
   document.querySelectorAll('[id^="mof-"]').forEach(function (e) { e.innerHTML = ''; });
