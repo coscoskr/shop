@@ -18,8 +18,8 @@ var H = {
   '訂單明細': ['訂單ID', '商品ID', '品名', '數量', '單價', '小計', '到貨狀態', '可出貨', '申請出貨', '出貨單ID', '型態', '廠商', '成本', '成本含稅', '貨源', '廠商付款ID', '規格', '到貨操作人', '到貨時間', '叫貨狀態', '叫貨人', '叫貨時間'],
   '庫存進貨': ['訂單ID', '商品ID', '品名', '規格', '數量', '到貨狀態', '廠商', '成本', '成本含稅', '貨源', '廠商付款ID', '到貨操作人', '到貨時間', '日期', '建立人', '出貨單ID'],
   '支出': ['支出ID', '日期', '類別', '項目', '金額', '付款方式', '備註', '建立人', '建立時間'],
-  '固定支出': ['固定ID', '名稱', '金額', '備註', '啟用', '起始月份', '結束月份'],
-  '人事': ['人員ID', '姓名', '薪資', '勞保', '健保', '勞退', '其他', '備註', '啟用', '起始月份', '結束月份'],
+  '固定支出': ['固定ID', '名稱', '金額', '備註', '啟用', '月份'],
+  '人事': ['人員ID', '姓名', '薪資', '勞保', '健保', '勞退', '其他', '備註', '啟用', '月份'],
   '廠商付款': ['付款ID', '付款日期', '廠商', '金額', '匯款備註', '品項數', '應付成本', '品項', '建立人', '建立時間', '圖片'],
   '出貨單': ['出貨單ID', '訂單ID', '狀態', '物流', '物流單號', '品項', '建立時間', '出貨時間', 'LINE ID', '姓名', '電話', '付款方式', '收件資訊', '備註', '商品金額', '優惠折抵', '購物金折抵', '運費', '總額', '付款連結', '匯款後五碼', '會員等級', '折抵明細', '配送方式', '購物金明細', '匯款日期', '收款帳號', '列印時間', '出貨單圖片', '發票號碼', '發票日期', '付款類型', '綠界物流ID', '匯款明細'],
   '會員': ['LINE ID', '暱稱', '頭像', '等級', '加入時間', '最近登入', '已加好友', '備註', '姓名', '電話', 'Email', '收件地址', '封鎖時間', '付款限制'],
@@ -2511,10 +2511,11 @@ function adminMonthly(tk, ym) {
   var rep = adminReport(tk, { oFrom: from, oTo: to }).sum;
   var ex = rows_('支出').filter(function (r) { var d = String(r.日期); return d >= from && d <= to; }).map(expObj_);
   var byCat = {}; ex.forEach(function (e) { var k = e.cat || '未分類'; byCat[k] = (byCat[k] || 0) + e.amt; });
-  // 固定支出、人事支出:只算「起始月份 ~ 結束月份」包含這個月的(沒填 = 不限)
-  var inYm = function (r) { var a = String(r.起始月份 || ''), b = String(r.結束月份 || ''); return (!a || ym >= a) && (!b || ym <= b); };
-  var fixed = rows_('固定支出').filter(inYm).map(function (r) { return { id: String(r.固定ID), name: String(r.名稱), amt: Number(r.金額) || 0, note: String(r.備註 || ''), on: String(r.啟用) !== 'N', start: String(r.起始月份 || ''), end: String(r.結束月份 || '') }; });
-  var staff = rows_('人事').filter(inYm).map(function (r) { return { id: String(r.人員ID), name: String(r.姓名), salary: Number(r.薪資) || 0, labor: Number(r.勞保) || 0, health: Number(r.健保) || 0, pension: Number(r.勞退) || 0, other: Number(r.其他) || 0, total: staffTotal_(r), note: String(r.備註 || ''), on: String(r.啟用) !== 'N', start: String(r.起始月份 || ''), end: String(r.結束月份 || '') }; });
+  // 固定支出、人事支出:每個月各自一份(第一次打開某個月時,自動從上一個有資料的月份複製過來;之後改或刪只影響那個月)
+  moInit_(ym);
+  var inYm = function (r) { return String(r.月份 || '') === ym; };
+  var fixed = rows_('固定支出').filter(inYm).map(function (r) { return { id: String(r.固定ID), name: String(r.名稱), amt: Number(r.金額) || 0, note: String(r.備註 || ''), on: String(r.啟用) !== 'N' }; });
+  var staff = rows_('人事').filter(inYm).map(function (r) { return { id: String(r.人員ID), name: String(r.姓名), salary: Number(r.薪資) || 0, labor: Number(r.勞保) || 0, health: Number(r.健保) || 0, pension: Number(r.勞退) || 0, other: Number(r.其他) || 0, total: staffTotal_(r), note: String(r.備註 || ''), on: String(r.啟用) !== 'N' }; });
   var sumEx = ex.reduce(function (a, e) { return a + e.amt; }, 0), sumFix = fixed.reduce(function (a, x) { return a + (x.on ? x.amt : 0); }, 0), sumStaff = staff.reduce(function (a, x) { return a + (x.on ? x.total : 0); }, 0);
   // 購物金折抵:銷售 = 當月下單的訂單(有明細的);出貨 = 當月出貨的出貨單
   var hasLn = {}; rows_('訂單明細').forEach(function (l) { hasLn[String(l.訂單ID)] = 1; });
@@ -2561,20 +2562,36 @@ function adminSaveMoRates(tk, d, ym) {
   });
   return adminMonthly(tk, ym);
 }
-function moYm_(d) {
-  var a = String(d.start || ''), b = String(d.end || ''), ok = function (v) { return !v || /^\d{4}-\d{2}$/.test(v); };
-  if (!ok(a) || !ok(b)) throw new Error('月份格式不正確'); if (a && b && b < a) throw new Error('結束月份不能早於起始月份');
-  return { '起始月份': a, '結束月份': b };
+/** 某個月第一次打開月結時:把「上一個有資料的月份」的固定支出、人事支出複製一份到這個月(只做一次,記在設定「月結已建立月份」)。
+ *  之後在這個月新增、修改、刪除都只影響這個月。未來的月份不會預先建立。 */
+function moInit_(ym) {
+  if (!/^\d{4}-\d{2}$/.test(ym) || ym > Utilities.formatDate(new Date(), TZ, 'yyyy-MM')) return;
+  var done = function () { return String(settings_()['月結已建立月份'] || '').split(',').filter(String); };
+  if (done().indexOf(ym) >= 0) return;
+  lk_(function () {
+    var d0 = done(); if (d0.indexOf(ym) >= 0) return;
+    [['固定支出', '固定ID', 'F'], ['人事', '人員ID', 'H']].forEach(function (t) {
+      var all = rows_(t[0]); if (all.some(function (r) { return String(r.月份 || '') === ym; })) return;
+      var prev = ''; all.forEach(function (r) { var m = String(r.月份 || ''); if (m && m < ym && m > prev) prev = m; });
+      if (!prev) return;
+      var base = seq_(t[0], t[2]), key = base.slice(0, -3), n = Number(base.slice(-3));
+      all.filter(function (r) { return String(r.月份 || '') === prev; }).forEach(function (r, i) {
+        var c = cp_(r); delete c._r; c[t[1]] = key + ('000' + (n + i)).slice(-3); c.月份 = ym; put_(t[0], 0, c);
+      });
+      log_('系統', '月結複製' + t[0], ym, '從 ' + prev + ' 複製');
+    });
+    d0.push(ym); setSet_('月結已建立月份', d0.sort().join(','));
+  });
 }
 function adminSaveFixed(tk, d, ym) {
   var u = boss_(tk); d = d || {};
   lk_(function () {
     var name = t_(d.name, 60), amt = Number(d.amt);
     if (!name) throw new Error('請填寫名稱'); if (!(amt >= 0)) throw new Error('金額不正確');
-    var row = { '名稱': name, '金額': amt, '備註': t_(d.note, 200), '啟用': d.on === false ? 'N' : 'Y' }, my = moYm_(d); row.起始月份 = my.起始月份; row.結束月份 = my.結束月份;
+    var row = { '名稱': name, '金額': amt, '備註': t_(d.note, 200), '啟用': d.on === false ? 'N' : 'Y' };
     var ex = d.id ? rows_('固定支出').filter(function (r) { return String(r.固定ID) === String(d.id); })[0] : null;
     if (ex) { var n = cp_(ex); Object.keys(row).forEach(function (k) { n[k] = row[k]; }); put_('固定支出', ex._r, n); log_(u.acc, '修改固定支出', String(d.id), diff_(ex, n)); }
-    else { row.固定ID = seq_('固定支出', 'F'); put_('固定支出', 0, row); log_(u.acc, '新增固定支出', row.固定ID, name + ' ' + amt); }
+    else { if (!/^\d{4}-\d{2}$/.test(String(ym || ''))) throw new Error('月份不正確'); row.月份 = String(ym); row.固定ID = seq_('固定支出', 'F'); put_('固定支出', 0, row); log_(u.acc, '新增固定支出', row.固定ID, name + ' ' + amt); }
   });
   return adminMonthly(tk, ym);
 }
@@ -2582,11 +2599,11 @@ function adminSaveStaff(tk, d, ym) {
   var u = boss_(tk); d = d || {};
   lk_(function () {
     var name = t_(d.name, 30); if (!name) throw new Error('請填寫姓名');
-    var row = { '姓名': name, '備註': t_(d.note, 200), '啟用': d.on === false ? 'N' : 'Y' }, my = moYm_(d); row.起始月份 = my.起始月份; row.結束月份 = my.結束月份;
+    var row = { '姓名': name, '備註': t_(d.note, 200), '啟用': d.on === false ? 'N' : 'Y' };
     [['salary', '薪資'], ['labor', '勞保'], ['health', '健保'], ['pension', '勞退'], ['other', '其他']].forEach(function (k) { var v = Number(d[k[0]] || 0); if (!(v >= 0)) throw new Error(k[1] + '金額不正確'); row[k[1]] = v; });
     var ex = d.id ? rows_('人事').filter(function (r) { return String(r.人員ID) === String(d.id); })[0] : null;
     if (ex) { var n = cp_(ex); Object.keys(row).forEach(function (k) { n[k] = row[k]; }); put_('人事', ex._r, n); log_(u.acc, '修改人事支出', String(d.id), name); }
-    else { row.人員ID = seq_('人事', 'H'); put_('人事', 0, row); log_(u.acc, '新增人事支出', row.人員ID, name); }
+    else { if (!/^\d{4}-\d{2}$/.test(String(ym || ''))) throw new Error('月份不正確'); row.月份 = String(ym); row.人員ID = seq_('人事', 'H'); put_('人事', 0, row); log_(u.acc, '新增人事支出', row.人員ID, name); }
   });
   return adminMonthly(tk, ym);
 }

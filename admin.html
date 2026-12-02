@@ -380,7 +380,6 @@ function moDraw() {
     G3('本月淨利', r.shipNet) + L3('利潤', r.shipProfit) + L3('固定支出', -r.sumFixed) + L3('人事支出', -r.sumStaff) + L3('營運支出', -r.expense) +
     '</table></div>';
   // ---- 支出明細 ----
-  var RG = function (x) { return (x.start || x.end) ? ' <span class="m">(' + (x.start ? x.start.replace('-', '/') : '') + '~' + (x.end ? x.end.replace('-', '/') : '') + ')</span>' : ''; };
   var staffNote = function (x) { return [['薪資', x.salary], ['勞保', x.labor], ['健保', x.health], ['勞退', x.pension], ['其他', x.other]].filter(function (p) { return p[0] === '薪資' || Number(p[1]); }).map(function (p) { return p[0] + ' ' + nf(p[1]); }).join(' + ') + (x.note ? '<span class="m">|' + esc(x.note) + '</span>' : ''); };
   h += '<div class="lgw"><div class="lgt">支出明細</div><table class="lg">' +
     '<tr><th>日期</th><th>項目</th><th class="n">金額</th><th>備註</th><th></th></tr>' +
@@ -390,14 +389,14 @@ function moDraw() {
     L('', '運費收入(客人付的運費)', -F.feeIn, '') + L('', '包貨人力', F.packCost, nf(F.pack) + ' 個包裹 × ' + nf(R.pack)) +
     '<tr class="lgf"><td colspan="5"><form id="morate" class="fb" style="align-items:flex-end;gap:8px;margin:6px 0"><label>宅配運費成本<input name="home" type="number" min="0" value="' + R.home + '" style="width:60px"></label><label>超商運費成本<input name="cvs" type="number" min="0" value="' + R.cvs + '" style="width:60px"></label><label>包貨人力/個<input name="pack" type="number" min="0" value="' + R.pack + '" style="width:60px"></label><button class="btn l" title="改了會套用到每個月">儲存單價</button></form></td></tr>' +
     Gd('固定支出', r.sumFixed) +
-    r.fixed.map(function (x) { return L('', esc(x.name) + (x.on ? '' : ' <span class="m">(停用,不計入)</span>') + RG(x), x.amt, esc(x.note), OPS('fixed', x.id), x.on ? '' : 'm'); }).join('') + ADD('fixed') +
+    r.fixed.map(function (x) { return L('', esc(x.name) + (x.on ? '' : ' <span class="m">(停用,不計入)</span>'), x.amt, esc(x.note), OPS('fixed', x.id), x.on ? '' : 'm'); }).join('') + ADD('fixed') +
     Gd('人事支出', r.sumStaff) +
-    r.staff.map(function (x) { return L('', esc(x.name) + (x.on ? '' : ' <span class="m">(停用,不計入)</span>') + RG(x), x.total, staffNote(x), OPS('staff', x.id), x.on ? '' : 'm'); }).join('') + ADD('staff') +
+    r.staff.map(function (x) { return L('', esc(x.name) + (x.on ? '' : ' <span class="m">(停用,不計入)</span>'), x.total, staffNote(x), OPS('staff', x.id), x.on ? '' : 'm'); }).join('') + ADD('staff') +
     Gd('營運支出', r.expense) +
     (r.exList || []).map(function (x) { return L(esc(String(x.date).slice(5).replace('-', '/')), (x.cat ? '<span class="m">' + esc(x.cat) + '|</span>' : '') + esc(x.item), x.amt, esc(x.note || '')); }).join('') +
     '<tr class="lga"><td></td><td colspan="4"><a href="#" data-gotab="e">到「支出」頁新增或修改</a></td></tr>' +
     '<tr class="lgg lgsum"><td colspan="2">支出合計</td><td class="n">' + A(F.freight + F.packCost + r.sumFixed + r.sumStaff + r.expense) + '</td><td colspan="2"></td></tr>' +
-    '</table></div><p class="m" style="margin-top:10px">勞保、健保、勞退請填「公司負擔」的金額。固定支出和人事支出只算在「起始月份 ~ 結束月份」之間的月份(沒填 = 每個月都算);新增時起始月份預設是目前看的月份。人員離職請填結束月份,不要直接刪除,過去月份才會保留。</p>';
+    '</table></div><p class="m" style="margin-top:10px">勞保、健保、勞退請填「公司負擔」的金額。固定支出、人事支出每個月各自一份:每月第一次打開月結時,會自動從上個月複製過來;在這個月新增、修改、刪除只影響這個月,不會動到其他月份。</p>';
   $('#mob').innerHTML = h;
   var mf = $('#morate'); if (mf) mf.onsubmit = function (e) {
     e.preventDefault(); var b = mf.querySelector('button'); b.disabled = true;
@@ -412,14 +411,13 @@ function moForm(kind, x) {
     : '<label>名稱<input name="name" maxlength="60" value="' + esc(x.name || '') + '" placeholder="例如:房租" required></label>' + num('amt', '每月金額', x.amt);
   var box = $('#mof-' + kind);
   box.innerHTML = '<form class="fb" style="align-items:flex-end;flex-wrap:wrap;gap:8px;border:1px solid var(--line);border-radius:6px;padding:10px;margin-bottom:8px">' + body +
-    '<label>起始月份<input type="month" name="start" placeholder="2026-12" value="' + esc(x.id ? (x.start || '') : MYM) + '"></label><label>結束月份<input type="month" name="end" placeholder="不限" value="' + esc(x.end || '') + '"></label>' +
     '<label>備註<input name="note" maxlength="200" value="' + esc(x.note || '') + '"></label><label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" name="on"' + (x.on === false ? '' : ' checked') + '> 計入月結</label>' +
     '<button class="btn a">' + (x.id ? '儲存' : '新增') + '</button> <button type="button" class="btn l" data-mocx>取消</button></form>';
   var f = box.querySelector('form');
   box.querySelector('[data-mocx]').onclick = function () { box.innerHTML = ''; };
   f.onsubmit = function (ev) {
     ev.preventDefault();
-    var d = { id: x.id || '', name: f.name.value, note: f.note.value, on: f.on.checked, start: f.start.value, end: f.end.value };
+    var d = { id: x.id || '', name: f.name.value, note: f.note.value, on: f.on.checked };
     if (kind === 'staff') ['salary', 'labor', 'health', 'pension', 'other'].forEach(function (k) { d[k] = f[k].value; }); else d.amt = f.amt.value;
     call(kind === 'staff' ? 'adminSaveStaff' : 'adminSaveFixed', T, d, MYM).then(function (r) { MO = r; moDraw(); }).catch(function (e) { tell(e.message); });
   };
