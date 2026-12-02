@@ -122,4 +122,9 @@ ok(lineOf(O4, BOX).ordered_by === '預購現貨', 'lines taken from ready stock 
   r = await call('adminAddStockIn', tk, { pid: HAT, qty: 1, cost: 700, spec: '黑', arrived: true });
   const ku = DB['庫存進貨'].find(k => Number(k.cost) === 700);
   ok(r.ok && lu.arrival_status === '待到貨' && ku && ku.arrival_status === '待到貨' && /不確定/.test(r.result.msg || '') && JSON.stringify(((await shop('貓耳毛帽')).ready || {})['黑']) === rd1, 'uncertain match → not assigned, not listed, stays 待到貨 ' + (r.error || r.result.msg || '').slice(0, 160)); }
+// 只賣現貨(預購名額 0):沒有現貨的規格要算售完,前台不能選
+{ const hp = DB['商品'].find(x => x.id === HAT); const keep = hp.stock; hp.stock = 0; for (const k of [...KV.keys()]) if (/shop/.test(k)) KV.delete(k);
+  const sh = await shop('貓耳毛帽'); const rdy = sh.ready || {};
+  ok(sh.rdyOnly === true && sh.specs.every(k => sh.specQty[k] === Number(rdy[k] || 0)), 'ready-only: specs without ready stock are sold out ' + JSON.stringify(sh.specQty) + ' ' + JSON.stringify(rdy));
+  hp.stock = keep; }
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

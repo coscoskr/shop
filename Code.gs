@@ -376,7 +376,7 @@ function pub_(p) {
   return {
     id: p.商品ID, name: p.名稱, cats: xmzCats_(p), type: p.銷售型態, price: Number(p.單價),
     stock: p.數量 === '' ? null : (rd && Number(p.數量) === 0 ? Object.keys(rd).reduce(function (a, k) { return a + rd[k]; }, 0) : Number(p.數量)), arrival: p.到貨日期, desc: p.說明, // 只賣現貨(預購名額 0):剩餘數量＝現貨件數
-    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), sale: saleOf_(p), was: Number((LIMS_ || (LIMS_ = settings_()))[WAS_ + p.商品ID] || 0) || 0, wish: String((LIMS_ || (LIMS_ = settings_()))[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
+    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: (rd && p.數量 !== '' && Number(p.數量) === 0) ? specs_(p).reduce(function (o, k) { o[k] = Number(rd[k] || 0); return o; }, {}) : specQty_(p), specImg: specImg_(p), sale: saleOf_(p), was: Number((LIMS_ || (LIMS_ = settings_()))[WAS_ + p.商品ID] || 0) || 0, wish: String((LIMS_ || (LIMS_ = settings_()))[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
   };
 }
 function getShop() {
