@@ -2959,8 +2959,19 @@ function logiStatus_(p, test) {
 }
 /* 綠界貨態:代表包裹已經寄出(含之後的運送、到店、取件)
    7-11:2068 交貨便收件(賣家已到門市寄件)、2030 物流中心驗收成功、2063/2073 已到取件門市、2067 已取件
-   全家:3024 貨件已至門市寄件、3001 轉運中、3006 配送中、3018 已到取件門市、3022 已取件 */
-var LOGI_SENT = ['2068', '2030', '2063', '2073', '2067', '3024', '3001', '3006', '3018', '3022'];
+   全家:3032 賣家已到門市寄件、3024 物流中心驗收成功、3001 轉運中、3006 配送中、3018 已到取件門市、3022 已取件 */
+var LOGI_SENT = ['2068', '2030', '2063', '2073', '2067', '3032', '3024', '3001', '3006', '3018', '3022'];
+/** 後台:補更新已寄件的出貨單(綠界貨態已回報寄件,但出貨單還沒改成已出貨) */
+function adminLogiMarkSent(tk, sids, why) {
+  var u = me_(tk), done = [];
+  lk_(function () {
+    (sids || []).forEach(function (sid) {
+      var s = rows_('出貨單').filter(function (x) { return String(x.出貨單ID) === String(sid); })[0];
+      if (s && logiMarkShipped_(s, String(why || '賣家已到門市寄件') + '(' + u.acc + ' 補更新)')) done.push(String(sid));
+    });
+  });
+  return { done: done };
+}
 function logiMarkShipped_(s, why) {
   var f = FLOW[s.付款方式] || [], sid = String(s.出貨單ID), si = si_(s.付款方式), st = '已出貨';
   if (f.indexOf(st) < 0 || f.indexOf(String(s.狀態)) >= si || String(s.狀態) === '已退回') return '';

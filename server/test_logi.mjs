@@ -52,6 +52,7 @@ r = await cb('300'); ok(r === '1|OK' && S('S1').status === '已查帳待出貨',
 r = await cb('2068'); ok(r === '1|OK' && S('S1').status === '已出貨' && !!S('S1').shipped_at, '2068 → 已出貨 ' + S('S1').status);
 r = await cb('2068'); ok(r === '1|OK' && S('S1').status === '已出貨', '2068 repeat ok');
 r = await cb('2063'); ok(r === '1|OK', 'arrive cb');
+{ const st0 = S('S1').status; S('S1').status = '已查帳待出貨'; S('S1').shipped_at = ''; r = await cb('3032'); ok(r === '1|OK' && S('S1').status === '已出貨', '全家 3032 賣家已到門市寄件 → 已出貨 ' + S('S1').status); }
 S('S1').status = '已出貨'; r = await cb('2074'); ok(r === '1|OK' && S('S1').status === '已出貨', 'prepaid return: status kept');
 r = await handleEcpayLogi({ rawBody: 'MerchantID=' + cfg.mid + '&AllPayLogisticsID=1&CheckMacValue=BAD', db: fakeDb, env: {} }); ok(r.startsWith('0|'), 'bad mac');
 const html = await handleEcpayMap({ rawBody: 'LogisticsSubType=FAMIC2C&CVSStoreID=F012&CVSStoreName=' + encodeURIComponent('全家台中店') + '&CVSAddress=x', db: fakeDb, env: {} });
