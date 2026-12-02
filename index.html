@@ -489,10 +489,12 @@ function list() {
 }
 var SORT = '', PER = 24, PAGE = 1, FIL = { type: '', brands: {}, min: '', max: '', avail: false }, MENU = null, MNX = {};
 function filN() { return (FIL.type ? 1 : 0) + (Object.keys(FIL.brands).some(function (k) { return FIL.brands[k]; }) ? 1 : 0) + (FIL.min !== '' || FIL.max !== '' ? 1 : 0) + (FIL.avail ? 1 : 0); }
+/* 篩選「現貨/預購」:預購商品有現貨也算現貨;只賣現貨(預購名額 0)的只算現貨 */
+function saleTypes(p) { if (p.type !== '預購') return [p.type]; if (p.rdyOnly) return ['現貨']; return rdyN(p) ? ['現貨', '預購'] : ['預購']; }
 function listAll() {
   var bs = Object.keys(FIL.brands).filter(function (k) { return FIL.brands[k]; }), mn = FIL.min === '' ? null : +FIL.min, mx = FIL.max === '' ? null : +FIL.max;
   var l = list().filter(function (p) {
-    if (FIL.type && p.type !== FIL.type) return false;
+    if (FIL.type && saleTypes(p).indexOf(FIL.type) < 0) return false;
     if (bs.length && bs.indexOf(p.brand) < 0) return false;
     if (mn !== null && p.price < mn) return false;
     if (mx !== null && p.price > mx) return false;
@@ -570,7 +572,7 @@ function shareProd(p) {
 }
 function toTop() { var t = $('#tl'); try { window.scrollTo({ top: Math.max(0, t.getBoundingClientRect().top + window.pageYOffset - 70), behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); } }
 function fltHtml() {
-  var types = ['現貨', '預購'].filter(function (t) { return D.products.some(function (p) { return p.type === t; }); }), bl = [];
+  var types = ['現貨', '預購'].filter(function (t) { return D.products.some(function (p) { return saleTypes(p).indexOf(t) >= 0; }); }), bl = [];
   D.products.forEach(function (p) { if (p.brand && bl.indexOf(p.brand) < 0) bl.push(p.brand); }); bl.sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; });
   return '<div class="tb"><button type="button" class="btn l" data-a="x">關閉</button></div><h2>篩選商品</h2><div id="ff">' +
     (types.length ? '<fieldset><legend>銷售型態</legend><label><input type="radio" name="ft" value=""' + (FIL.type === '' ? ' checked' : '') + '> 全部</label>' + types.map(function (t) { return '<label><input type="radio" name="ft" value="' + t + '"' + (FIL.type === t ? ' checked' : '') + '> ' + t + '</label>'; }).join('') + '</fieldset>' : '') +
