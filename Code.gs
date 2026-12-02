@@ -869,7 +869,7 @@ function trackLink(id) {
   if (!s || (!s.物流 && !s.物流單號)) throw new Error('查無這筆物流資料');
   return { id: String(s.出貨單ID), co: String(s.物流 || ''), no: String(s.物流單號 || ''), url: trackUrl_(s.物流, s.物流單號) };
 }
-function adminInit(tk) { var u0 = me_(tk); return { boss: isBoss_(u0.acc), products: adminProducts_(), cats: cats_(), admins: admins_(), vendors: vendors_(), brands: brands_(), carriers: carriers_() }; }
+function adminInit(tk) { var u0 = me_(tk); return { boss: isBoss_(u0.acc), logiLive: logiOn_(), products: adminProducts_(), cats: cats_(), admins: admins_(), vendors: vendors_(), brands: brands_(), carriers: carriers_() }; }
 
 function adminSaveProduct(tk, d) {
   var u = me_(tk), L = LockService.getScriptLock();
