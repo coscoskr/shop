@@ -944,6 +944,7 @@ function adminSaveProduct(tk, d) {
     if (wi1 !== wi0) setSet_(WISH_ + id, wi1);
     var wa0 = Number(settings_()[WAS_ + id] || 0) || 0, wa1 = d.was === undefined ? wa0 : (d.was === '' || d.was == null ? 0 : Math.round(Number(d.was)));
     if (!(wa1 >= 0) || wa1 > 10000000) throw new Error('原價不正確');
+    if (wa1 && wa1 <= price) throw new Error('「原價(劃線顯示)」要比「單價」高才會顯示:現在單價 $' + price + '、原價 $' + wa1 + ',是不是填反了?\n單價 = 客人實際付的價格;原價 = 被紅線劃掉的較高價格');
     if (wa1 !== wa0) setSet_(WAS_ + id, wa1 ? String(wa1) : '');
     log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', rdyMv].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
     [].concat(d.cb || []).slice(0, 20).forEach(function (x) { if (x && x.proid) cbBindDo_(u, id, x); }); // 同一次儲存一起綁定酷柏商品(可一次綁多個顏色;規格不對會整筆不存,畫面會顯示原因)

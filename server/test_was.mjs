@@ -24,4 +24,6 @@ ok(r.ok, 'save was ' + (r.error || ''));
 r = await call('getShop'); ok(r.result.products.find(p => p.id === 'P1').was === 15263, 'shop exposes was');
 r = await call('adminSaveProduct', tk, { id: 'P1', name: '包', price: 15200, type: '現貨', stock: 1, cats: ['精品'], on: true, specs: [], was: '' });
 ok(r.ok && !(DB['設定'].find(x => x.key === '原價 P1') || {}).value, 'clear was');
+r = await call('adminSaveProduct', tk, { id: 'P1', name: '包', price: 1980, type: '現貨', stock: 1, cats: ['精品'], on: true, specs: [], was: '1850' });
+ok(!r.ok && /填反/.test(r.error), 'was<=price refused ' + r.error);
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
