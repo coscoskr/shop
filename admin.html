@@ -587,7 +587,8 @@ function rpGet(f) { var w = f.querySelector('.rpw'); if (!w) return undefined; r
 /** 品牌前綴:品名開頭已經有品牌就不再重複加(例「UGG AUSPECIAL…」不會變成「UGG UGG …」) */
 function brPre(i) { var b = String(i.brand || '').trim(); return b && String(i.name || '').trim().toLowerCase().indexOf(b.toLowerCase()) !== 0 ? b : ''; }
 function shipItTxt(s) {
-  var l = []; (O || []).forEach(function (o) { o.items.forEach(function (i) { if (i.sid === s.id) l.push((brPre(i) ? brPre(i) + ' ' : '') + i.name + '×' + i.qty); }); });
+  var l = []; (O || []).forEach(function (o) { o.items.forEach(function (i) { if (i.sid !== s.id) return; var bg = (i.bag || []).filter(function (x) { return x && (x.name || x.pid); });
+    l.push((brPre(i) ? brPre(i) + ' ' : '') + i.name + '×' + i.qty + (bg.length ? '(內容:' + bg.map(function (x) { return (x.name || x.pid) + (x.spec ? ' ' + x.spec : '') + '×' + (x.qty || 1); }).join('、') + ')' : '')); }); }); // 大禮包:列出禮包內容(不含價錢)
   return l.length ? l.join('、') : String(s.it || '');
 }
 function shipRows() {
