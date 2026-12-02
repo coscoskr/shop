@@ -215,12 +215,12 @@ function shipBadge() {
   b.textContent = n > 99 ? '99+' : n; b.hidden = !n;
 }
 window.addEventListener('pagehide', function () { if (tab === 's' && T) shipSeen(nowStr()); });
-function shipPoll() { if (!T || tab === 's' || document.hidden) return; google.script.run.withSuccessHandler(function (d) { if (T && tab !== 's') { O = d.orders; FL = d.flow; OT = Date.now(); shipBadge(); } }).withFailureHandler(function () {}).adminOrders(T); }
+function shipPoll() { if (!T || tab === 's' || document.hidden) return; google.script.run.withSuccessHandler(function (d) { if (T && tab !== 's') { LOGI = !!d.logiLive; O = d.orders; FL = d.flow; OT = Date.now(); shipBadge(); } }).withFailureHandler(function () {}).adminOrders(T); }
 setInterval(shipPoll, 60000); setTimeout(shipPoll, 4000);
 (function () { var st = document.createElement('style'); st.textContent = '.bdg{display:inline-block;min-width:20px;padding:1px 6px;margin-left:8px;border-radius:999px;background:#e5484d;color:#fff;font-size:12px;font-weight:700;line-height:1.5;text-align:center}.bdg[hidden]{display:none}'; document.head.appendChild(st); })();
 /* ---------- 支出 / 月結 ---------- */
 var BOSS = false, EX = null, EXF = { from: '', to: '' }, MO = null, MYM = '';
-function setBoss(d) { BOSS = !!d.boss; var z = $('#tabz'); if (z) z.hidden = !BOSS; if (!BOSS && tab === 'z') tab = 'o'; }
+function setBoss(d) { BOSS = !!d.boss; if (d.logiLive !== undefined) LOGI = !!d.logiLive; var z = $('#tabz'); if (z) z.hidden = !BOSS; if (!BOSS && tab === 'z') tab = 'o'; }
 function ymNow() { return ymd(new Date()).slice(0, 7); }
 function expView() {
   if (!EXF.from) { EXF.from = ymNow() + '-01'; EXF.to = ymNow() + '-31'; }
@@ -426,7 +426,7 @@ var OT = 0;
 function loadOrders(cb, force) {
   if (!force && O && Date.now() - OT < 60000) { cb(); return; }
   $('#v').innerHTML = '<p class="m">載入中…</p>';
-  call('adminOrders', T).then(function (d) { O = d.orders; FL = d.flow; OT = Date.now(); shipBadge(); cb(); }).catch(function (e) { $('#v').innerHTML = '<p class="er">' + esc(e.message) + '</p>'; });
+  call('adminOrders', T).then(function (d) { LOGI = !!d.logiLive; O = d.orders; FL = d.flow; OT = Date.now(); shipBadge(); cb(); }).catch(function (e) { $('#v').innerHTML = '<p class="er">' + esc(e.message) + '</p>'; });
 }
 var LOGI = false;
 function setO(d) { LOGI = !!d.logiLive; O = d.orders; FL = d.flow; OT = Date.now(); PVDIRTY = true; shipBadge(); }
@@ -2146,7 +2146,7 @@ function sxForm() {
     fld('收件人姓名', 'sxrn', SX.rname) + fld('聯絡電話', 'sxph', SX.phone);
   if (SX.method === '店到店') h += '<label>超商<select name="sxcvs"><option' + (SX.cvs === '7-11' ? ' selected' : '') + '>7-11</option><option' + (SX.cvs === '全家' ? ' selected' : '') + '>全家</option></select></label>' + fld('取貨門市(店名或店號)', 'sxst', SX.store);
   else if (SX.method === '宅配') h += '<label style="grid-column:1/-1">收件地址<input name="sxad" value="' + esc(SX.addr) + '"></label>';
-  h += '<label>付款方式<select name="sxpay"><option' + (SX.pay === '匯款' ? ' selected' : '') + '>匯款</option>' + (SX.method === '自取' ? '<option' + (SX.pay === '付現金' ? ' selected' : '') + '>付現金</option>' : '<option' + (SX.pay === '賣貨便' ? ' selected' : '') + '>賣貨便</option>') + '</select></label>';
+  h += '<label>付款方式<select name="sxpay"><option' + (SX.pay === '匯款' ? ' selected' : '') + '>匯款</option>' + (SX.method === '自取' ? '<option' + (SX.pay === '付現金' ? ' selected' : '') + '>付現金</option>' : '<option value="賣貨便"' + (SX.pay === '賣貨便' ? ' selected' : '') + '>' + esc(PL('賣貨便')) + '</option>') + '</select></label>';
   if (c.lid) h += fld('使用購物金(元,可留空)', 'sxcr', SX.credit, 'number');
   h += fld('備註(選填)', 'sxnt', SX.note) + '</div>' + (c.lid ? '<label style="display:block;margin-top:8px"><input type="checkbox" name="sxnf"' + (SX.notify ? ' checked' : '') + '> 建立後用 LINE 通知客人(含應付金額與匯款資訊)</label>' : '<p class="m">遊客沒有 LINE,建立後請自行用私訊把金額與匯款資訊告訴客人。</p>');
   $('#sxf').innerHTML = h;
