@@ -32,6 +32,28 @@ const SPECIAL = {
     if (!j || !j.ok) throw new Error('酷柏查詢失敗:' + String((j && j.err) || '未知錯誤').slice(0, 80));
     return withRt(rt, () => code.INTERNAL.cbBindOf_(j.list || []));
   },
+  // 定時(pg_cron 每 30 分鐘):酷柏那邊下架的商品,我們綁定的也跟著下架(邏輯在 Code.gs cbOffApply_)
+  async cbOffSync({ rt, args, props }) {
+    const dry = args[0] === 'dry'; // 試跑:只回傳會處理哪些,不寫入
+    if (!dry && !withRt(rt, () => code.INTERNAL.cbOffDue_())) return { skip: '剛跑過' };
+    const secret = String(props.COOLBAU_ARR_SECRET || '');
+    if (secret.length < 16) return { skip: '還沒設定酷柏同步金鑰' };
+    const ids = Object.keys(withRt(rt, () => code.INTERNAL.cbOffIds_()));
+    if (!ids.length) return withRt(rt, () => code.INTERNAL.cbOffApply_([], [], dry));
+    const url = props.COOLBAU_CATALOG_URL || 'https://www.coolbaubeauty.com/g-ajax?ajax=pageOrder&cbline=cosq';
+    const list = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const part = ids.slice(i, i + 100);
+      const body = JSON.stringify({ v: 1, ts: Math.floor(Date.now() / 1000), type: 'cbq', q: '', ids: part });
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
+      let j = null;
+      try { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-coolbau-signature': await hmacHex(secret, body) }, body, signal: ac.signal }); j = await r.json(); }
+      catch (e) { return { skip: '連不到酷柏' }; } finally { clearTimeout(tm); }
+      if (!j || !j.ok || !Array.isArray(j.list)) return { skip: '酷柏查詢失敗' }; // 查詢失敗一律不動,避免誤下架
+      list.push(...j.list);
+    }
+    return withRt(rt, () => code.INTERNAL.cbOffApply_(list, ids, dry));
+  },
   // 信用卡:組綠界全方位金流付款表單(前端送出到綠界)
   async memberPayStart({ rt, args, props, env }) {
     const [tk, sid, kind] = args;
