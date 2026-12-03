@@ -285,7 +285,7 @@ shopCall(google.script.run.withSuccessHandler(function (d) {
   if (BOOT.err) { $('#notice').hidden = false; $('#notice').textContent = BOOT.err; }
   if (LT && !BOOT.token) {
     LCHK = true;
-    google.script.run.withSuccessHandler(function (r) { LCHK = false; MD = r; setLg(); })
+    google.script.run.withSuccessHandler(function (r) { LCHK = false; MD = r; setLg(); if (!$('#dlg').open) { var td = new Date().toDateString(), ls = ''; try { ls = localStorage.getItem('fnag') || ''; } catch (e) {} if (ls !== td && friendNeed()) { try { localStorage.setItem('fnag', td); } catch (e) {} friendGate(null); } } })
       .withFailureHandler(function () { LCHK = false; if (mt === LT) { LT = ''; mt = ''; try { localStorage.removeItem('lt'); } catch (x) {} } setLg(); }).memberOrders(LT);
   }
   // 分享的網址:?c=分類(含 @品牌/xxx、@現貨、@預購 這類自動分類)、?b=篩選的品牌(逗號分隔)
@@ -302,7 +302,7 @@ shopCall(google.script.run.withSuccessHandler(function (d) {
   nav(); grid(); pvBar();
   if (RV) afterView(RV);
   var PID0 = ''; try { PID0 = new URLSearchParams(location.search).get('p') || ''; } catch (e) {}
-  if (BOOT.token) memLoad(function () { if (PID0 && byId(PID0)) setLg(); else { show(memList()); hlOrder(); } }); // 登入前在看商品 → 登入後留在那個商品
+  if (BOOT.token) memLoad(function () { friendGate(function () { if (PID0 && byId(PID0)) { if ($('#dlg').open) $('#dlg').close(); setLg(); } else { show(memList()); hlOrder(); } }, true); }); // 登入前在看商品 → 登入後留在那個商品
   else if (PEND_S || HL_O || /[?&]m=1/.test(location.search)) { if (LT) { mt = LT; memLoad(function () { show(memList()); hlOrder(); }); } else show(memLogin()); }
   try { var pid0 = new URLSearchParams(location.search).get('p'); if (pid0) { var pp0 = byId(pid0); if (pp0) { cur = pp0; dq = 1; show(detail(cur)); } } } catch (e0) {}
   liffBoot();
@@ -675,6 +675,21 @@ function prepLogin() {
     .withFailureHandler(function (e) { var a = $('#lga'); if (a) a.textContent = 'LINE 登入暫時無法使用'; }).lineStart();
 }
 var GUEST = false;
+/* 提醒加入官方 LINE 好友:LINE 登入後、每天第一次進站、結帳前,還不是好友就跳出(加好友才收得到到貨/出貨通知) */
+var FNEXT = null, FSEEN = false, FADD = false;
+function friendNeed() { return !!(LT && window.MD && MD.me && !MD.me.friend && !FADD && D && D.line && /^https:\/\//.test(D.line.friend || '')); }
+function friendGate(next, force) {
+  if (!friendNeed() || (FSEEN && !force)) { if (next) next(); else if ($('#dlg').open) $('#dlg').close(); return; }
+  FSEEN = true; FNEXT = next;
+  show('<h2>加入官方 LINE 好友</h2><p class="ds">請加入我們的官方 LINE 好友,商品到貨、出貨、發票等通知都會用 LINE 傳給你。沒有加好友會收不到通知喔!</p>' +
+    '<div class="cta"><a class="btn a" data-fr="add" href="' + esc(D.line.friend) + '" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">加入官方 LINE</a><button type="button" class="btn l" data-fr="next">' + (next ? '稍後再說,繼續' : '稍後再說') + '</button></div>');
+}
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('[data-fr]'); if (!b) return;
+  if (b.dataset.fr === 'add') FADD = true; // 已經點過加好友,這次瀏覽就不再跳
+  var n = FNEXT; FNEXT = null;
+  setTimeout(function () { if (n) n(); else if ($('#dlg').open) $('#dlg').close(); }, b.dataset.fr === 'add' ? 300 : 0);
+});
 function loginHtml(why, guestBtn) {
   return '<h2>LINE 登入</h2><p class="ds">' + esc(why || '登入後可享會員優惠、使用購物金,並收到商品到貨通知。') + '</p>' +
     '<p><a class="btn a" id="lga" href="#" target="_top" aria-disabled="true" style="display:inline-block;text-decoration:none;line-height:28px">準備中…</a></p>' +
@@ -884,7 +899,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'del') { delete cart[id]; count(); show(cartHtml()); }
   else if (a === 'pn') { if ($('#cdi') && $('#cdi').value.trim() !== CODE) { cdWarn(); return; } b.disabled = true; placeNow({}, null); }
   else if (a === 'cdok') { var w = $('#cdw'); if (w) w.remove(); var i = $('#cdi'); if (i) { i.focus(); } }
-  else if (a === 'co') { if (LT) { QT = null; showCheckout(); } else show(loginHtml('請先用 LINE 登入才能下單。登入後可收到到貨、出貨通知,也能使用購物金與會員優惠。', false)); } // 已關閉遊客下單
+  else if (a === 'co') { if (LT) friendGate(function () { QT = null; showCheckout(); }); else show(loginHtml('請先用 LINE 登入才能下單。登入後可收到到貨、出貨通知,也能使用購物金與會員優惠。', false)); } // 已關閉遊客下單
   else if (a === 'x') $('#dlg').close();
   else if (a === 'sg') { cat = b.dataset.c || ''; q = ''; $('#q').value = ''; $('#sg').style.display = 'none'; PAGE = 1; nav(); grid(); }
   else if (a === 'sp') { $('#sg').style.display = 'none'; cur = byId(id); dq = 1; show(detail(cur)); }
