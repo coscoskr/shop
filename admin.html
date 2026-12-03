@@ -1306,6 +1306,8 @@ document.addEventListener('click', function (e) {
   else if (a === 'barr2') runBatch('arrive', { notify: false }, '標示到貨', '確定將 {n} 項商品標示為「已到貨」?(不發送通知)');
   else if (a === 'binfo') batchInfo();
   else if (a === 'imrm') { var l = imgGet(); l.splice(Number(b.dataset.i), 1); imgSet(l); }
+  else if (a === 'imsave') imSave(imgGet()[Number(b.dataset.i)], Number(b.dataset.i));
+  else if (a === 'imsaveall') imgGet().forEach(function (u, k) { setTimeout(function () { imSave(u, k); }, k * 700); });
   else if (a === 'imfirst') { var l2 = imgGet(), it = l2.splice(Number(b.dataset.i), 1)[0]; l2.unshift(it); imgSet(l2); }
   else if (a === 'dp') {
     var p = P.filter(function (x) { return x.id === id; })[0];
@@ -1357,9 +1359,22 @@ function drawImgs() {
   box.innerHTML = imgGet().map(function (u, k) {
     var sk = simgKeys(), cur = Object.keys(SIMG).filter(function (x) { return SIMG[x] === u && sk.indexOf(x) >= 0; })[0] || '';
     var sel = sk.length ? '<select class="simg" data-u="' + esc(u) + '" title="客人點這個顏色/規格時,大圖跳到這張" style="display:block;width:100%;max-width:120px;margin:3px auto 0;font-size:12px;padding:2px 4px"><option value="">不對應顏色</option>' + sk.map(function (x) { return '<option value="' + esc(x) + '"' + (x === cur ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>' : '';
-    return '<span class="it" draggable="true" data-k="' + k + '" title="按住拖曳可調整順序"><img src="' + esc(u) + '" alt="" draggable="false">' + sel + '<br>' + (k === 0 ? '<b class="m">封面</b>' : '<button type="button" class="btn l s" data-a="imfirst" data-i="' + k + '">設為封面</button>') + ' <button type="button" class="btn l s" data-a="imrm" data-i="' + k + '">移除</button></span>';
+    return '<span class="it" draggable="true" data-k="' + k + '" title="按住拖曳可調整順序"><img src="' + esc(u) + '" alt="" draggable="false">' + sel + '<br>' + (k === 0 ? '<b class="m">封面</b>' : '<button type="button" class="btn l s" data-a="imfirst" data-i="' + k + '">設為封面</button>') + ' <button type="button" class="btn l s" data-a="imrm" data-i="' + k + '">移除</button> <button type="button" class="btn l s" data-a="imsave" data-i="' + k + '" title="下載這張圖片到電腦/手機">儲存</button></span>';
   }).join('') || '<span class="m">還沒有圖片</span>';
+  if (imgGet().length > 1) box.insertAdjacentHTML('beforeend', '<p style="flex-basis:100%;margin:2px 0 0"><button type="button" class="btn l s" data-a="imsaveall">全部儲存(' + imgGet().length + ' 張)</button></p>');
   if (imgGet().length > 1) box.insertAdjacentHTML('afterbegin', '<p class="m imh" style="flex-basis:100%;margin:0 0 4px;font-size:12px">按住圖片拖曳可以調整順序,拖到第一張就是封面' + (simgKeys().length ? ';圖片下方可選「對應顏色」,客人點那個顏色時大圖會跳到這張' : '') + '</p>');
+}
+/* 商品圖片下載:官網圖庫的圖片直接用下載連結;其他網址先抓下來再存,抓不到就開新分頁讓使用者長按/右鍵另存 */
+function imName(k) {
+  var f = document.getElementById('pf'), nm = f && f.elements.name && f.elements.name.value ? String(f.elements.name.value) : '商品';
+  return nm.replace(/[\\/:*?"<>|#%\s]+/g, '_').slice(0, 60) + '_' + (k + 1);
+}
+function imSave(u, k) {
+  if (!u) return;
+  var ext = (String(u).split('?')[0].match(/\.(jpe?g|png|webp|gif)$/i) || ['', 'jpg'])[1], fn = imName(k) + '.' + ext;
+  var go = function (href, blob) { var a = document.createElement('a'); a.href = href; a.download = fn; document.body.appendChild(a); a.click(); a.remove(); if (blob) setTimeout(function () { URL.revokeObjectURL(href); }, 4000); };
+  if (/\/storage\/v1\/object\/public\//.test(u)) return go(u.split('?')[0] + '?download=' + encodeURIComponent(fn));
+  fetch(u).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) { go(URL.createObjectURL(b), true); }).catch(function () { window.open(u, '_blank'); });
 }
 /* 商品圖片拖曳排序(滑鼠按住拖到想要的位置放開) */
 var IMDRAG = -1, SIMG = {};
