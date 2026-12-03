@@ -4330,6 +4330,14 @@ function cbBinds_(pid) {
    - 現貨商品還有庫存 → 不動(賣自己的庫存)
    只會自動「下架」,不會自動重新上架。 */
 var CB_OFF_AT_ = '酷柏下架同步時間';
+var CB_OFF_WARN_ = '酷柏下架同步異常通知', CB_OFF_FAIL_ = '酷柏下架同步失敗次數';
+/** 連不到酷柏/查詢失敗:累計次數,連續 6 次(約 3 小時)用 LINE 通知管理員一次 */
+function cbOffFail_(why) {
+  setSet_(CB_OFF_AT_, now_());
+  var n = (Number(settings_()[CB_OFF_FAIL_]) || 0) + 1; setSet_(CB_OFF_FAIL_, String(n));
+  if (n === 6) { log_('系統', '酷柏下架同步', '失敗', why + '(連續 ' + n + ' 次)'); cbTell_('【酷柏下架同步 失敗】\n已經連續約 3 小時' + why + ',酷柏下架的商品暫時不會自動下架。請確認酷柏網站是否正常。'); }
+  return { skip: why, fails: n };
+}
 function cbOffIds_() {
   var st = settings_(), out = {};
   Object.keys(st).forEach(function (k) {
@@ -4347,7 +4355,7 @@ function cbOffApply_(list, asked, dry) {
   if (!dry) setSet_(CB_OFF_AT_, now_());
   var m = cbOffIds_(), on = {}, seen = {};
   (list || []).forEach(function (x) { seen[String(x.id)] = 1; if (x.on && x.on !== '0' && x.on !== 'N') on[String(x.id)] = 1; });
-  if (asked.length && !Object.keys(seen).length) return { skip: '酷柏沒有回傳任何商品,這次不處理' };
+  if (asked.length && !Object.keys(seen).length) return dry ? { skip: '酷柏沒有回傳任何商品' } : cbOffFail_('酷柏沒有回傳任何商品');
   var byPid = {};
   Object.keys(m).forEach(function (proid) { Object.keys(m[proid]).forEach(function (pid) { (byPid[pid] = byPid[pid] || []).push(proid); }); });
   var ps = {}; rows_('商品').forEach(function (p) { ps[String(p.商品ID)] = p; });
@@ -4357,7 +4365,18 @@ function cbOffApply_(list, asked, dry) {
   });
   var live = Object.keys(byPid).filter(function (pid) { return ps[pid] && ps[pid].上架 === 'Y'; }).length;
   if (dry) return { dry: true, live: live, plan: todo.map(function (pid) { var p = ps[pid]; return pid + ' ' + p.名稱 + ' ← ' + byPid[pid].map(function (x) { return x + (seen[x] ? '' : '(查不到)'); }).join('、'); }) };
-  if (todo.length > 5 && todo.length > live / 2) { log_('系統', '酷柏下架同步', '暫停', '一次要下架 ' + todo.length + ' 項(上架中綁定商品共 ' + live + ' 項),數量異常,這次不處理,請人工確認'); return { skip: '數量異常', n: todo.length }; }
+  setSet_(CB_OFF_FAIL_, '');
+  if (todo.length > 5 && todo.length > live / 2) {
+    var msg = '一次要下架 ' + todo.length + ' 項(上架中綁定商品共 ' + live + ' 項),數量異常,這次不處理,請人工確認';
+    log_('系統', '酷柏下架同步', '暫停', msg);
+    // 用 LINE 通知管理員(到貨管理員+酷柏通知對象);同一天同樣的異常只通知一次,避免每 30 分鐘洗版
+    var sig = today_() + ' ' + todo.length, st0 = settings_();
+    if (String(st0[CB_OFF_WARN_] || '') !== sig) {
+      setSet_(CB_OFF_WARN_, sig);
+      cbTell_('【酷柏下架同步 暫停】\n' + msg + '。\n\n可能是酷柏網站異常,也可能真的大量下架。系統沒有動任何商品,請到後台確認;確認要下架的請手動下架。\n\n要下架的商品(前 15 項):\n' + todo.slice(0, 15).map(function (pid) { return '・' + pid + ' ' + ps[pid].名稱; }).join('\n') + (todo.length > 15 ? '\n…等共 ' + todo.length + ' 項' : ''));
+    }
+    return { skip: '數量異常', n: todo.length };
+  }
   var done = [];
   todo.forEach(function (pid) {
     var p = ps[pid], why = '綁定的酷柏商品已下架(' + byPid[pid].map(function (x) { return x + (seen[x] ? '' : ' 酷柏查不到'); }).join('、') + ')';

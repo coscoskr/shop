@@ -16,7 +16,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
 { const rt = createRuntime({ H: code.H, tableData: Object.fromEntries(Object.keys(TABLES).map(n => [n, []])), kv: KV, props: {}, fetchMap: {} });
   Object.assign(globalThis, rt.globals); code.__reset(); code.INTERNAL.setup(); code.INTERNAL.saveAdmin_('admin', '管理員', 'Passw0rd!', true);
   for (const o of rt.collectOps()) { const n = tname(o.table), t = TABLES[n]; const r = { ...o.rec }; if (t.hasId) r.id = NEXT++; DB[n].push(r); } }
-const call = async (fn, ...args) => { const { body } = await execute({ fn, args, db: fakeDb, env: { props: { COOLBAU_ARR_SECRET: "x".repeat(20) } } }); return body; };
+let AFTER = []; const call = async (fn, ...args) => { const { body, after } = await execute({ fn, args, db: fakeDb, env: { props: { COOLBAU_ARR_SECRET: "x".repeat(20), LINE_MSG_TOKEN: 't' } } }); AFTER = after; return body; };
+DB['設定'].push({ key: '到貨管理員LINE', value: 'Uadmin1234' }, { key: '酷柏通知對象', value: 'Uadmin5678' });
 // 酷柏下架同步
 const P = (id, o) => DB['商品'].push(Object.assign({ id, name: '品' + id, categories: '', sale_type: '預購', price: 100, stock: null, arrival: '', on_sale: 'Y', specs: '' }, o));
 P('P1'); P('P2'); P('P3'); P('P4', { sale_type: '現貨', stock: 3 }); P('P5'); P('P6'); P('P7', { on_sale: 'N' });
@@ -43,4 +44,12 @@ const reset = () => { DB['設定'] = DB['設定'].filter(x => x.key !== '酷柏�
 reset(); RESP = () => ({ ok: false, err: 'x' }); r = await call('cbOffSync'); ok(r.ok && /失敗/.test(r.result.skip) && pr('P6').on_sale === 'Y', '查詢失敗不動');
 reset(); RESP = () => ({ ok: true, list: [] }); r = await call('cbOffSync'); ok(r.ok && r.result.skip && pr('P6').on_sale === 'Y', '空清單不動');
 reset(); RESP = (ids) => ({ ok: true, list: ids.map(x => ({ id: x, on: false })) }); r = await call('cbOffSync'); ok(r.ok && r.result.skip === '數量異常' && pr('P8').on_sale === 'Y', '大量異常暫停 ' + JSON.stringify(r.result));
+ok(AFTER.filter(a => a.type === 'fetch' && /message\/push/.test(a.f.url)).length === 2, '異常 LINE 通知 2 位管理員');
+reset(); r = await call('cbOffSync'); ok(r.result.skip === '數量異常' && AFTER.filter(a => a.type === 'fetch').length === 0, '同一天同樣異常不重複通知');
+// 連續失敗 6 次才通知一次
+DB['設定'] = DB['設定'].filter(x => x.key !== '酷柏下架同步失敗次數'); RESP = () => ({ ok: false }); let pushes = [];
+for (let i = 1; i <= 7; i++) { reset(); r = await call('cbOffSync'); pushes.push(AFTER.filter(a => a.type === 'fetch').length); }
+ok(pushes.join(',') === '0,0,0,0,0,2,0', '失敗第 6 次通知 ' + pushes.join(','));
+reset(); RESP = (ids) => ({ ok: true, list: ids.map(x => ({ id: x, on: true })) }); r = await call('cbOffSync'); ok(!(Number(DB['設定'].find(x => x.key === '酷柏下架同步失敗次數').value) > 0), '成功後失敗次數歸零');
+let d0 = DB['商品'].map(x => x.on_sale).join(); RESP = (ids) => ({ ok: true, list: ids.map(x => ({ id: x, on: x !== '6000' && x !== '600' })) }); r = await call('cbOffSync', 'dry'); ok(r.result.dry && r.result.plan.length === 1 && DB['商品'].map(x => x.on_sale).join() === d0, '試跑不寫入 ' + JSON.stringify(r.result));
 if (fails) { console.log(fails + ' FAILED'); process.exit(1); } else console.log('ALL OK');

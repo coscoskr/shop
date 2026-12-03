@@ -48,8 +48,8 @@ const SPECIAL = {
       const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
       let j = null;
       try { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-coolbau-signature': await hmacHex(secret, body) }, body, signal: ac.signal }); j = await r.json(); }
-      catch (e) { return { skip: '連不到酷柏' }; } finally { clearTimeout(tm); }
-      if (!j || !j.ok || !Array.isArray(j.list)) return { skip: '酷柏查詢失敗' }; // 查詢失敗一律不動,避免誤下架
+      catch (e) { return dry ? { skip: '連不到酷柏' } : withRt(rt, () => code.INTERNAL.cbOffFail_('連不到酷柏')); } finally { clearTimeout(tm); }
+      if (!j || !j.ok || !Array.isArray(j.list)) return dry ? { skip: '酷柏查詢失敗' } : withRt(rt, () => code.INTERNAL.cbOffFail_('酷柏查詢失敗')); // 查詢失敗一律不動,避免誤下架
       list.push(...j.list);
     }
     return withRt(rt, () => code.INTERNAL.cbOffApply_(list, ids, dry));
