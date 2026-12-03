@@ -38,7 +38,7 @@ table{border-collapse:collapse;width:100%;min-width:760px}
 th,td{border-bottom:1px solid var(--line);padding:9px 12px;text-align:left;white-space:nowrap}
 thead th{position:sticky;top:0;background:#fff;z-index:1}
 tbody tr[data-a]{cursor:pointer}tbody tr[data-a]:hover{background:var(--soft)}
-input:not([type=checkbox]),select,textarea{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:2px;background:#fff}
+input:not([type=checkbox]),select,textarea{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:2px;background:#fff}textarea{resize:vertical;line-height:1.6}
 #lg{max-width:320px;margin:15vh auto;padding:16px}
 label{display:block;margin:10px 0;font-size:13px}
 #cbb input[type=radio]{width:auto;flex:none;margin:4px 0 0}#cbb label{margin:0;text-align:left}#cbb .cbmap [data-sid]>span{flex:0 0 42%}#cbb .cbmap select{flex:1;width:auto;min-width:0}
@@ -803,6 +803,16 @@ function spgAdd(k) {
   });
   inp.value = ''; inp.focus(); spgDraw();
 }
+/* 快速產生區還有沒加進規格清單的顏色/尺寸組合嗎 */
+function spgPending() {
+  var cl = SPG.c.slice(), zl = SPG.s.slice();
+  [['#spgc', cl], ['#spgs', zl]].forEach(function (q) { var el = $(q[0]); if (el) String(el.value).split(/[,，、\n]/).forEach(function (x) { x = spgClean(x); if (x && q[1].indexOf(x) < 0) q[1].push(x); }); });
+  if (!cl.length && !zl.length) return false;
+  var names = [];
+  if (cl.length && zl.length) cl.forEach(function (a) { zl.forEach(function (b) { names.push(a + SPSEP + b); }); }); else names = cl.length ? cl : zl;
+  var have = SPL.map(function (x) { return String(x.n).trim(); });
+  return names.some(function (n) { return have.indexOf(n) < 0; });
+}
 function spgGen() {
   spgAdd('c'); spgAdd('s');
   var c = SPG.c, z = SPG.s, names = [];
@@ -841,7 +851,7 @@ function editProd(id) {
       '<label class="ck" style="margin-top:4px"><input type="checkbox" name="arrivalq"' + (p.arrival === '排隊中' ? ' checked' : '') + '> 暫不確定,排隊中</label></div>' +
     '<div><label>關團日期與時間(時間到自動下架)<span style="display:flex;gap:6px"><input name="close" type="date" value="' + esc(String(p.close || '').slice(0, 10)) + '" style="flex:2"><input name="closet" type="time" value="' + esc((String(p.close || '').match(/\d{1,2}:\d{2}$/) || ['14:00'])[0]) + '" style="flex:1"></span></label><span class="m" style="font-size:12px">不關團就把日期留空;時間沒改就是下午 14:00。前台會顯示「x/x 時間 關團」</span></div>' +
     '<div class="f"><span class="m">商品圖片(第一張是封面,張數不限)</span><div id="imgs" class="ig"></div><input type="file" id="imf" multiple accept="image/jpeg,image/png,image/webp"> <span id="ims" class="m"></span>' + fld('或貼上圖片網址(按 Enter 加入)', 'imgurl', '') + '<input type="hidden" name="img" value="' + esc(p.img) + '"></div>' +
-    '<label class="f">說明<textarea name="desc" rows="3">' + esc(p.desc) + '</textarea></label>' +
+    '<label class="f">說明<textarea name="desc" rows="14" style="min-height:300px">' + esc(p.desc) + '</textarea></label>' +
     '<div class="f"><span class="m">類別(可複選)</span>' + catGroups(p.cats) + '</div>' +
     '<label class="f"><input type="checkbox" name="on"' + (p.on ? ' checked' : '') + '> 上架(前台可見)</label></div>' +
     '<fieldset><legend>內部資料(前台看不到)</legend><div class="g">' + '<label>廠商<span style="display:flex;gap:6px"><select name="vendor" id="pvsel" style="flex:1">' + vopt(p.vendor, '(未指定)') + '</select><button type="button" class="btn l s" data-cp="pvsel" title="複製目前選的廠商名稱">複製</button></span></label>' + fld('貨源', 'source', p.source) + fld('成本', 'cost', p.cost, 'number') +
@@ -1458,6 +1468,10 @@ document.addEventListener('submit', function (e) {
     call('adminBatch', T, ids, 'info', data).then(function (r) { batchDone(r, '批次修改'); }).catch(fail('#be'));
   } else if (f.id === 'pf') {
     var g = function (n) { return f.elements[n]; };
+    /* 「顏色 × 尺寸」打了但還沒按「加入組合」:先幫忙加進規格清單、停下來讓使用者確認數量,避免規格沒存到 */
+    if (spgPending()) { spgGen(); $('#pe').textContent = '剛才輸入的顏色/尺寸還沒按「加入組合」,已經幫你加進上方規格清單,請確認規格與數量後再按一次「儲存」。'; var sb = $('#spl'); if (sb) sb.scrollIntoView({ block: 'center' }); return; }
+    /* 圖片網址貼了但沒按 Enter:一起加入 */
+    if (g('imgurl') && g('imgurl').value.trim()) { imgSet(imgGet().concat([g('imgurl').value.trim()])); g('imgurl').value = ''; }
     var o2 = { id: CUR, name: g('name').value, price: g('price').value, stock: g('stock').value, arrival: g('arrivalq').checked ? '排隊中' : +g('arrw').value > 0 ? '下單後' + Math.round(+g('arrw').value) + '週' : g('arrival').value, close: g('close').value ? g('close').value + (g('closet') && g('closet').value && g('closet').value !== '14:00' ? ' ' + g('closet').value : '') : '', tiers: g('tiers').value, limit: g('limit') ? g('limit').value : '', wish: g('wish') ? g('wish').value : undefined, was: g('was') ? g('was').value : undefined, unlimited: g('unlimited').checked, brand: g('brand').value, newBrand: g('newBrand').value, specs: SPL.filter(function (x) { return String(x.n).trim(); }).map(function (x) { return { n: x.n.trim(), q: x.q }; }), specImg: (function () { var o = {}, ks = simgKeys(), im = g('img').value.split('|'); Object.keys(SIMG).forEach(function (k) { if (ks.indexOf(k) >= 0 && im.indexOf(SIMG[k]) >= 0) o[k] = SIMG[k]; }); return o; })(), img: g('img').value, desc: g('desc').value, type: g('type').value, on: g('on').checked,
       cats: CSEL.slice(),
       vendor: g('vendor').value, source: g('source').value, cost: g('cost').value, taxIncl: g('tax').value === 'Y'};
@@ -2589,6 +2603,11 @@ document.addEventListener('click', function (e) {
     call('adminDeleteStockIn', T, b.dataset.id).then(function (d) { SK = d; PVDIRTY = true; if (tab === 'k') drawStock(); else purchView(); refreshProducts(); }).catch(function (er) { tell(er.message); });
   });
 });
+</script>
+<script>
+/* 所有後台文字框:打字或點進去時自動長高到裝得下內容(最高約畫面 75%),也可拖右下角調整 */
+(function(){function g(t){if(!t||t.tagName!=='TEXTAREA'||t.id==='cqt')return;var mx=Math.round(innerHeight*0.75);t.style.height='auto';var h=Math.min(t.scrollHeight+2,mx);if(h>t.offsetHeight)t.style.height=h+'px';else t.style.height='';t.style.overflowY=t.scrollHeight>mx?'auto':'hidden';}
+document.addEventListener('input',function(e){g(e.target);});document.addEventListener('focusin',function(e){g(e.target);});})();
 </script>
 </body>
 </html>
