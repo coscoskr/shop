@@ -1858,7 +1858,7 @@ function adminUpdateOrder(tk, oid, d) {
 function adminEditLine(tk, oid, pid, qty, unitPrice) { return adminEditLineFull(tk, oid, pid, { qty: qty, unit: unitPrice, keep: true }); }
 /** 後台編輯訂單品項:品名、型態、數量、單價、到貨狀態,以及商品層級的到貨日期、廠商、成本、含稅、貨源 */
 function adminEditLineFull(tk, oid, pid, d) {
-  var u = me_(tk), arrNames = null;
+  var u = me_(tk), arrNames = null, shipMsg = '';
   d = d || {};
   lk_(function () {
     var o = ord_(oid);
@@ -1873,7 +1873,11 @@ function adminEditLineFull(tk, oid, pid, d) {
     if (type && ['現貨', '預購'].indexOf(type) < 0) throw new Error('型態只能是現貨或預購');
     if (['待到貨', '已到貨', '已出貨'].indexOf(arr) < 0) throw new Error('到貨狀態不正確');
     var shipped = !!l.出貨單ID;
-    if (shipped && (q !== Number(l.數量) || up !== Number(l.單價) || arr !== String(l.到貨狀態))) throw new Error('此品項已建立出貨單,數量、單價、到貨狀態需先刪除出貨單才能修改');
+    if (shipped && (q !== Number(l.數量) || arr !== String(l.到貨狀態))) throw new Error('此品項已建立出貨單,數量、到貨狀態需先刪除出貨單才能修改(單價可以直接改,出貨單金額會跟著更新)');
+    if (shipped && up !== Number(l.單價)) {
+      var sh0 = rows_('出貨單').filter(function (x) { return String(x.出貨單ID) === String(l.出貨單ID); })[0];
+      if (sh0 && String(sh0.發票號碼 || '').trim()) throw new Error('出貨單 ' + l.出貨單ID + ' 已開發票(' + sh0.發票號碼 + '),改單價前請先作廢發票');
+    }
     var delta = q - Number(l.數量);
     var p = rows_('商品').filter(function (x) { return String(x.商品ID) === bp_(pid); })[0];
     var oldSp = String(l.規格 || ''), newSp = (!d.keep && d.spec !== undefined) ? t_(d.spec, 60) : oldSp;
@@ -1930,9 +1934,35 @@ function adminEditLineFull(tk, oid, pid, d) {
     if (sub !== oldSub) { var rp = discReprice_(o, oldSub, sub); if (rp) { on.優惠折抵 = rp.amt; on.優惠名稱 = rp.name; on.折扣碼 = rp.code; extra += ';' + rp.msg; } }
     on.總額 = tot_(sub, on, 0);
     put_('訂單', o._r, on);
+    // 已開出貨單的品項:出貨單金額跟著更新;已收款的提示要退/補多少
+    var sid = String(l.出貨單ID || '');
+    if (sid) {
+      var s = rows_('出貨單').filter(function (x) { return String(x.出貨單ID) === sid; })[0];
+      if (s) {
+        var ssub = 0; rows_('訂單明細').forEach(function (x) { if (String(x.出貨單ID) === sid) ssub += Number(x.小計); });
+        var ns = cp_(s), dd = (Number(on.優惠折抵) || 0) - (Number(o.優惠折抵) || 0), oldT = Number(s.總額) || 0;
+        ns.商品金額 = ssub;
+        if (dd) {
+          ns.優惠折抵 = Math.max(0, (Number(s.優惠折抵) || 0) + dd);
+          try { var det = JSON.parse(String(s.折抵明細 || '{}')); if (det && det[oid]) { det[oid][0] = Math.max(0, (Number(det[oid][0]) || 0) + dd); ns.折抵明細 = JSON.stringify(det); } } catch (e) {}
+        }
+        ns.總額 = tot_(ssub, ns, Number(s.運費) || 0);
+        if (ns.總額 !== oldT || ssub !== (Number(s.商品金額) || 0)) {
+          put_('出貨單', s._r, ns);
+          extra += ';出貨單 ' + sid + ' 金額:' + oldT + '→' + ns.總額;
+          if (ns.總額 !== oldT) {
+            var fl = FLOW[String(s.付款方式)] || [], st = String(s.狀態);
+            var paid = (fl.indexOf(st) > 0 && s.付款方式 !== '賣貨便') || st === '已自取付款' || rparts_(s.匯款明細).length > 0 || !!String(s.匯款後五碼 || '').trim();
+            var df = Math.abs(oldT - ns.總額);
+            shipMsg = '出貨單 ' + sid + ' 金額 $' + oldT + ' → $' + ns.總額 + (paid ? '\n⚠️ 這張已收款 $' + oldT + ',' + (oldT > ns.總額 ? '要退客人 $' + df : '要跟客人補收 $' + df) : (s.付款方式 === '刷卡' && String(s.付款連結 || '') ? '\n⚠️ 之前給客人的刷卡連結還是舊金額,請重新產生付款連結' : ''));
+          }
+        }
+      }
+    }
     log_(u.acc, '修改訂單品項', oid + ' ' + l.品名, '品名:' + l.品名 + '→' + name + ';數量:' + l.數量 + '→' + q + ';單價:' + l.單價 + '→' + up + ';到貨:' + l.到貨狀態 + '→' + arr + extra);
   });
   var res = adminOrders(tk);
+  if (shipMsg) res.msg = shipMsg;
   if (arrNames && d.notify) { var m = {}; m[oid] = arrNames; res.notify = notifyArrival_(m); }
   return res;
 }
