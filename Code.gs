@@ -8,7 +8,7 @@ function catHit_(pcats, vs) {
 var MH_STORE = '(門市在賣貨便下單時填寫)';
 var PAY = { '刷卡': '待刷卡', '匯款': '待匯款', '賣貨便': '待出貨', '付現金': '待自取通知' };
 var H = {
-  '商品': ['商品ID', '名稱', '類別', '銷售型態', '單價', '數量', '到貨日期', '說明', '階梯價', '圖片', '上架', '規格', '品牌', '關團日期', '規格圖片'],
+  '商品': ['商品ID', '名稱', '類別', '銷售型態', '單價', '數量', '到貨日期', '說明', '階梯價', '圖片', '上架', '規格', '品牌', '關團日期', '規格圖片', '上架時間'],
   '商品_內部': ['商品ID', '廠商', '成本', '成本含稅', '貨源', '鎖定'],
   '類別': ['類別'],
   '品牌': ['品牌'],
@@ -125,6 +125,7 @@ function rows_(n) {
   return RC_[n].map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; return c; });
 }
 function put_(n, r, o) {
+  if (n === '商品') { if (o.上架 === 'Y') { if (!o.上架時間) o.上架時間 = now_(); } else o.上架時間 = ''; } // 上架時間:下架→上架(或新商品直接上架)時記下時間,前台「上架時間」排序用
   var s = sh_(n), vals = [H[n].map(function (k) { return o[k] === undefined ? '' : o[k]; })];
   if (r) s.getRange(r, 1, 1, H[n].length).setValues(vals);
   else s.getRange(s.getLastRow() + 1, 1, 1, H[n].length).setValues(vals);
@@ -261,7 +262,7 @@ function cbRdyTell_(res) {
 function rdyRelist_(p) {
   if (p.上架 === 'Y' && !closed_(p)) return false;
   var n = cp_(p), was = (p.上架 !== 'Y' ? '下架' : '') + (closed_(p) ? '已關團 ' + p.關團日期 : '');
-  n.上架 = 'Y'; n.關團日期 = ''; n.數量 = 0;
+  n.上架 = 'Y'; n.關團日期 = ''; n.數量 = 0; n.上架時間 = '';
   put_('商品', p._r, n); p.上架 = 'Y'; p.關團日期 = ''; p.數量 = 0;
   log_('酷柏到貨', '現貨自動上架', String(p.商品ID) + ' ' + p.名稱, '原本' + was + ';有現貨了,自動上架(預購名額 0,只賣現貨)');
   return true;
@@ -374,7 +375,7 @@ function xmzCats_(p) { var c = cs_(p.類別); return !XMZPV_ && c.some(isXz_) &&
 function pub_(p) {
   var rd = rdyIs_(p) ? (RDYC_ || (RDYC_ = rdyAll_()))[String(p.商品ID)] : null;
   return {
-    id: p.商品ID, name: p.名稱, cats: xmzCats_(p), type: p.銷售型態, price: Number(p.單價),
+    id: p.商品ID, name: p.名稱, cats: xmzCats_(p), type: p.銷售型態, price: Number(p.單價), at: String(p.上架時間 || ''),
     stock: p.數量 === '' ? null : (rd && Number(p.數量) === 0 ? Object.keys(rd).reduce(function (a, k) { return a + rd[k]; }, 0) : Number(p.數量)), arrival: p.到貨日期, desc: p.說明, // 只賣現貨(預購名額 0):剩餘數量＝現貨件數
     tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: (rd && p.數量 !== '' && Number(p.數量) === 0) ? specs_(p).reduce(function (o, k) { o[k] = Number(rd[k] || 0); return o; }, {}) : specQty_(p), specImg: specImg_(p), sale: saleOf_(p), was: Number((LIMS_ || (LIMS_ = settings_()))[WAS_ + p.商品ID] || 0) || 0, wish: String((LIMS_ || (LIMS_ = settings_()))[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
   };
@@ -930,6 +931,7 @@ function adminSaveProduct(tk, d) {
     }
     var inn = { '商品ID': id, '廠商': t_(d.vendor, 60), '成本': (d.cost === '' || d.cost == null) ? '' : Number(d.cost), '成本含稅': (d.taxIncl === false || d.taxIncl === 'N') ? 'N' : 'Y', '貨源': t_(d.source, 60), '鎖定': 'N' };
     var row = { '商品ID': id, '名稱': name, '類別': (d.cats || []).join(','), '銷售型態': d.type, '單價': price, '數量': stock, '到貨日期': d.arrival || '', '說明': t_(d.desc, 1000), '階梯價': String(d.tiers || '').trim(), '圖片': imgList_(d.img), '上架': d.on ? 'Y' : 'N', '規格': specs.join('|'), '規格圖片': specImgSave_(d.specImg, imgList_(d.img)), '品牌': brandResolve_(u, d), '關團日期': cl };
+    row.上架時間 = old && old.上架 === 'Y' && row.上架 === 'Y' ? String(old.上架時間 || '') : '';
     put_('商品', old ? old._r : 0, row);
     put_('商品_內部', oi ? oi._r : 0, inn);
     var lim0 = limOf_(id), lim1 = (d.limit === '' || d.limit == null) ? 0 : Math.floor(Number(d.limit));
