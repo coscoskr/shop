@@ -464,7 +464,7 @@ function placeCore_(want, ctx, o, name, phone, email, who, notePre) {
       var mk = function (id, qty, rc) {
         var st = inStock || rc !== null;
         put_('訂單明細', 0, { '訂單ID': oid, '商品ID': id, '規格': sp0, '品名': p.名稱, '數量': qty, '單價': l[2], '小計': qty * l[2], '到貨狀態': st ? '已到貨' : '待到貨', '可出貨': st ? 'Y' : 'N', '型態': rc !== null ? '現貨' : p.銷售型態,
-          '廠商': inn0.廠商 || '', '成本': (rc !== null && rc !== '') ? rc : (inn0.成本 === undefined ? '' : inn0.成本), '成本含稅': inn0.成本含稅 || 'N', '貨源': inn0.貨源 || '', '叫貨狀態': st ? '已叫貨' : '', '叫貨人': rc !== null ? RDY_WHO_ : st ? '系統' : '', '叫貨時間': st ? now_() : '' });
+          '廠商': inn0.廠商 || '', '成本': (rc !== null && rc !== '') ? rc : (inn0.成本 === undefined ? '' : inn0.成本), '成本含稅': inn0.成本含稅 || 'Y', '貨源': inn0.貨源 || '', '叫貨狀態': st ? '已叫貨' : '', '叫貨人': rc !== null ? RDY_WHO_ : st ? '系統' : '', '叫貨時間': st ? now_() : '' });
       };
       if (rq > 0) mk(lpid, rq, rdyTake_(String(p.商品ID), sp0, rq));
       if (pre > 0) { adjStock_(p, sp0, -pre); mk(rq > 0 ? String(p.商品ID) + '~' + sp0 + '~2' : lpid, pre, null); }
@@ -933,7 +933,7 @@ function adminSaveProduct(tk, d) {
       else if (!specs_(old).length && Number(old.數量) > 0) { rdyAdd_(id, '', Number(old.數量), oc); mv = Number(old.數量); }
       if (mv) rdyMv = '現貨轉預購:原本的現貨 ' + mv + ' 件保留為現貨(先出貨)';
     }
-    var inn = { '商品ID': id, '廠商': t_(d.vendor, 60), '成本': (d.cost === '' || d.cost == null) ? '' : Number(d.cost), '成本含稅': d.taxIncl ? 'Y' : 'N', '貨源': t_(d.source, 60), '鎖定': 'N' };
+    var inn = { '商品ID': id, '廠商': t_(d.vendor, 60), '成本': (d.cost === '' || d.cost == null) ? '' : Number(d.cost), '成本含稅': (d.taxIncl === false || d.taxIncl === 'N') ? 'N' : 'Y', '貨源': t_(d.source, 60), '鎖定': 'N' };
     var row = { '商品ID': id, '名稱': name, '類別': (d.cats || []).join(','), '銷售型態': d.type, '單價': price, '數量': stock, '到貨日期': d.arrival || '', '說明': t_(d.desc, 1000), '階梯價': String(d.tiers || '').trim(), '圖片': imgList_(d.img), '上架': d.on ? 'Y' : 'N', '規格': specs.join('|'), '規格圖片': specImgSave_(d.specImg, imgList_(d.img)), '品牌': brandResolve_(u, d), '關團日期': cl };
     put_('商品', old ? old._r : 0, row);
     put_('商品_內部', oi ? oi._r : 0, inn);
@@ -1593,7 +1593,7 @@ function adminAddStockIn(tk, d) {
     var inn = rows_('商品_內部').filter(function (r) { return String(r.商品ID) === String(p.商品ID); })[0] || {};
     var id = seq_('庫存進貨', 'K'), arrived = !!d.arrived;
     var row = { '訂單ID': id, '商品ID': String(p.商品ID), '品名': String(p.名稱), '規格': sp, '數量': qty, '到貨狀態': arrived ? '已到貨' : '待到貨',
-      '廠商': t_(d.vendor, 60) || String(inn.廠商 || ''), '成本': cost === '' ? (inn.成本 === undefined ? '' : inn.成本) : cost, '成本含稅': d.tax === 'Y' ? 'Y' : (d.tax === 'N' ? 'N' : (inn.成本含稅 || 'N')), '貨源': t_(d.src, 60) || String(inn.貨源 || ''),
+      '廠商': t_(d.vendor, 60) || String(inn.廠商 || ''), '成本': cost === '' ? (inn.成本 === undefined ? '' : inn.成本) : cost, '成本含稅': d.tax === 'Y' ? 'Y' : (d.tax === 'N' ? 'N' : (inn.成本含稅 || 'Y')), '貨源': t_(d.src, 60) || String(inn.貨源 || ''),
       '廠商付款ID': '', '到貨操作人': arrived ? u.acc : '', '到貨時間': arrived ? now_() : '', '日期': today_(), '建立人': u.acc, '出貨單ID': '' };
     put_('庫存進貨', 0, row);
     log_(u.acc, '新增庫存進貨', id + ' ' + p.名稱, qty + ' 件' + (sp ? ',規格 ' + sp : '') + (arrived ? ',已到貨' : ''));
@@ -2064,7 +2064,7 @@ var DELHELD_ = null; // 這次刪除訂單時,已到貨的預購品項轉成待�
 function holdStock_(p, l, who, why) {
   var inn = rows_('商品_內部').filter(function (r) { return String(r.商品ID) === String(p.商品ID); })[0] || {}, id = seq_('庫存進貨', 'K'), q = Number(l.數量), sp = String(l.規格 || '');
   put_('庫存進貨', 0, { '訂單ID': id, '商品ID': String(p.商品ID), '品名': String(p.名稱), '規格': sp, '數量': q, '到貨狀態': '待到貨', '廠商': String(l.廠商 || inn.廠商 || ''),
-    '成本': l.成本 !== undefined && l.成本 !== '' ? l.成本 : (inn.成本 === undefined ? '' : inn.成本), '成本含稅': l.成本含稅 || inn.成本含稅 || 'N', '貨源': String(l.貨源 || inn.貨源 || ''),
+    '成本': l.成本 !== undefined && l.成本 !== '' ? l.成本 : (inn.成本 === undefined ? '' : inn.成本), '成本含稅': l.成本含稅 || inn.成本含稅 || 'Y', '貨源': String(l.貨源 || inn.貨源 || ''),
     '廠商付款ID': String(l.廠商付款ID || ''), '到貨操作人': '', '到貨時間': '', '日期': today_(), '建立人': who, '出貨單ID': '' });
   log_(who, '新增庫存進貨', id + ' ' + p.名稱, q + ' 件' + (sp ? ',規格 ' + sp : '') + ',' + why + '(已到貨的貨,待確認是否上現貨)');
   return id + ' ' + p.名稱 + (sp ? '(' + sp + ')' : '') + ' ×' + q;
@@ -2707,7 +2707,7 @@ function adminBatch(tk, ids, op, d) {
     ids.forEach(function (id) {
       var p = ps[id];
       if (!p) { res.skip.push(id + ' 不存在'); return; }
-      var i = inn[id] || { '商品ID': id, '廠商': '', '成本': '', '成本含稅': 'N', '貨源': '', '鎖定': 'N' };
+      var i = inn[id] || { '商品ID': id, '廠商': '', '成本': '', '成本含稅': 'Y', '貨源': '', '鎖定': 'N' };
       if (op === 'arrive') {
         p.銷售型態 = '現貨'; p.到貨日期 = today; put_('商品', p._r, p);
         lines.forEach(function (l) {
@@ -3776,7 +3776,7 @@ function arrApply_(plans, why, who) {
       // 酷柏自動入帳多出來(沒有訂單在等)的貨:不自動上現貨,先記成「待到貨」的庫存進貨,等管理員在 LINE 回「上架」(或後台改成已到貨)才上架
       var hold = !!why;
       var row = { '訂單ID': id, '商品ID': s.pid, '品名': String(p.名稱), '規格': s.spec, '數量': s.qty, '到貨狀態': hold ? '待到貨' : '已到貨', '廠商': String(inn.廠商 || ''),
-        '成本': s.price !== '' ? s.price : (inn.成本 === undefined ? '' : inn.成本), '成本含稅': inn.成本含稅 || 'N', '貨源': String(inn.貨源 || ''),
+        '成本': s.price !== '' ? s.price : (inn.成本 === undefined ? '' : inn.成本), '成本含稅': inn.成本含稅 || 'Y', '貨源': String(inn.貨源 || ''),
         '廠商付款ID': '', '到貨操作人': hold ? '' : WHO, '到貨時間': hold ? '' : now_(), '日期': today_(), '建立人': WHO, '出貨單ID': '' };
       put_('庫存進貨', 0, row); if (!hold) stockMove_(row, s.qty); cbLink_('K|' + id, s.cw);
       log_(WHO, '新增庫存進貨', id + ' ' + p.名稱, s.qty + ' 件' + (s.spec ? ',規格 ' + s.spec : '') + (hold ? ',沒有訂單在等,待確認是否上架(' + WHY + ',未加入現貨)' : ',已到貨(' + WHY + ',庫存 +' + s.qty + ')'));
@@ -3909,7 +3909,7 @@ function cbInnCost_(cost) {
     var c = Number(cost[pid]); if (!(c > 0)) return;
     var i = rows_('商品_內部').filter(function (r) { return String(r.商品ID) === pid; })[0];
     if (i && (i.鎖定 === 'Y' || String(i.成本) === String(c))) return;
-    var n = i ? cp_(i) : { '商品ID': pid, '廠商': '酷柏', '成本': '', '成本含稅': 'N', '貨源': '', '鎖定': 'N' }, old = n.成本 === undefined ? '' : n.成本;
+    var n = i ? cp_(i) : { '商品ID': pid, '廠商': '酷柏', '成本': '', '成本含稅': 'Y', '貨源': '', '鎖定': 'N' }, old = n.成本 === undefined ? '' : n.成本;
     n.成本 = c; put_('商品_內部', i ? i._r : 0, n);
     log_('酷柏到貨', '同步成本', pid, '商品成本:' + old + '→' + c + '(酷柏最新進價)');
   });
@@ -4860,7 +4860,7 @@ function adminHistImport(tk, step, rows, dry) {
 function hProducts_(u, all, dry, out) {
   var G = {}, ks = [];
   all.forEach(function (c) {
-    var g = G[c.pkey]; if (!g) { g = G[c.pkey] = { brand: c.brand, name: c.name, specs: [], pend: 0, stockRows: 0, sq: {}, etas: {}, price: 0, vendor: '', cost: '', tax: 'N', cd: '' }; ks.push(c.pkey); }
+    var g = G[c.pkey]; if (!g) { g = G[c.pkey] = { brand: c.brand, name: c.name, specs: [], pend: 0, stockRows: 0, sq: {}, etas: {}, price: 0, vendor: '', cost: '', tax: 'Y', cd: '' }; ks.push(c.pkey); }
     if (c.spec && g.specs.indexOf(c.spec) < 0) g.specs.push(c.spec);
     if (c.kind === 'cust' && !c.arrived) { g.pend++; if (c.eta) g.etas[c.eta] = (g.etas[c.eta] || 0) + 1; }
     if (c.kind === 'stock') { g.stockRows++; if (c.arrived) g.sq[c.spec] = (g.sq[c.spec] || 0) + c.qty; if (!c.arrived && c.eta) g.etas[c.eta] = (g.etas[c.eta] || 0) + 1; }

@@ -824,7 +824,7 @@ function syncStock() {
 }
 function editProd(id) {
   CUR = id;
-  var p = id ? P.filter(function (x) { return x.id === id; })[0] : { name: '', cats: [], type: '現貨', price: '', stock: '', arrival: '', close: '', desc: '', tiers: '', img: '', on: true, vendor: '', cost: '', taxIncl: false, source: '', specs: [] };
+  var p = id ? P.filter(function (x) { return x.id === id; })[0] : { name: '', cats: [], type: '現貨', price: '', stock: '', arrival: '', close: '', desc: '', tiers: '', img: '', on: true, vendor: '', cost: '', taxIncl: true, source: '', specs: [] };
   var d = $('#dlg');
   d.innerHTML = '<h3>' + (id ? '編輯 ' + esc(p.id) : '新增商品') + '</h3><form id="pf"><div class="g" style="grid-template-columns:1fr 1fr">' +
     '<div class="f"><span class="m">品牌(從清單選;清單沒有就在右邊空白格輸入新品牌,按「新增」)</span><div style="display:flex;gap:8px;margin-top:4px"><select name="brand" id="brsel" style="flex:1">' + brOpts(p.brand) + '</select><button type="button" class="btn l s" data-cp="brsel" title="複製目前選的品牌名稱">複製</button><input name="newBrand" id="brnew" placeholder="新品牌:直接輸入" maxlength="40" autocomplete="off" style="flex:1"><button type="button" class="btn a" data-a="bradd">新增</button></div><span class="m" id="brmsg">輸入的品牌若和清單裡的只差大小寫(例:lloyd / LLOYD),會自動用清單裡的寫法。</span></div>' +
