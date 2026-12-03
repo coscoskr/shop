@@ -4534,7 +4534,7 @@ function calc_(want, ctx, wantCredit, code) {
   var codeIn = String(code || '').trim(), codeOk = null, codeRow = null;
   var codeMin = 0;
   if (codeIn) { codeRow = findCode_(codeIn); codeOk = !!codeRow; if (codeRow && (Number(codeRow.最低消費) || 0) > sub) { codeMin = Number(codeRow.最低消費); codeRow = null; codeOk = false; } }
-  // 商品頁已顯示折扣價的活動(劃線價,如聖誕專區 97 折)= 售價本身:先折,折扣碼/會員優惠再疊加在折後價上
+  // 商品頁已顯示折扣價的活動(劃線價,如聖誕專區 97 折)= 售價本身:訂單直接用折後單價,折扣碼/會員優惠再疊加在折後價上
   var saleAmt = 0, saleName = '', saleIds = {};
   saleActs_().forEach(function (a) { saleIds[String(a.活動ID)] = 1; });
   var dl = lines.map(function (l) {
@@ -4543,6 +4543,7 @@ function calc_(want, ctx, wantCredit, code) {
     return [l[0], l[1], u2, l[3]];
   });
   var sub2 = sub - saleAmt;
+  lines = dl; sub = sub2; // 訂單明細直接記折後單價(客人看到的就是 97 折後的價格),折扣碼再從這裡折
   if (codeRow && saleAmt && (Number(codeRow.最低消費) || 0) > sub2) { codeMin = Number(codeRow.最低消費); codeRow = null; codeOk = false; }
   var best = { amt: 0, name: '' };
   function cand(amt, name) { if (amt > best.amt) best = { amt: amt, name: name }; }
@@ -4569,7 +4570,7 @@ function calc_(want, ctx, wantCredit, code) {
     var v = Number(a.數值);
     cand(a.類型 === '折數' ? Math.round(el * (100 - v) / 100) : Math.min(v, el), String(a.名稱));
   });
-  var disc = saleAmt + best.amt, dname = [saleAmt ? saleName : '', best.amt ? best.name : ''].filter(Boolean).join(' + ');
+  var disc = best.amt, dname = best.amt ? best.name : '';
   var after = Math.max(0, sub - disc), free = Number(st.免運門檻) || 0;
   var fee = 0;   // 運費改於出貨時依出貨金額計算(滿免運門檻免運),下單時不收
   var bal = lid ? balance_(lid) : 0, cr = creditRule_(st, after), minSpend = cr.min;

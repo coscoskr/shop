@@ -29,12 +29,12 @@ r = await call('getShopPreview', tk); ok(r.result.products.find(p => p.id === 'P
 DB['設定'].push({ key: '聖誕專區上線通知', value: 'x' }); clr();
 r = await call('getShop'); const p1 = r.result.products.find(p => p.id === 'P1'), p2 = r.result.products.find(p => p.id === 'P2');
 ok(p1.sale && p1.sale.price === 485 && p1.sale.pct === 97 && !p2.sale, 'after launch sale: ' + JSON.stringify(p1.sale));
-r = await call('quote', '', [{ id: 'P1', qty: 2 }, { id: 'P2', qty: 1 }], 0, ''); ok(r.result.discount === 30 && r.result.total === 1470, 'checkout discount 30: ' + JSON.stringify([r.result.discount, r.result.total, r.result.dname]));
+r = await call('quote', '', [{ id: 'P1', qty: 2 }, { id: 'P2', qty: 1 }], 0, ''); ok(r.result.discount === 0 && r.result.sub === 1470 && r.result.total === 1470, 'checkout uses sale price: ' + JSON.stringify([r.result.discount, r.result.total, r.result.dname]));
 r = await call('adminSaveCode', tk, { code: 'lovecos', type: '百分比', value: 5, note: 't', limit: '', min: '', start: '', end: '' });
 ok(r.ok, 'code saved ' + (r.error||''));
 r = await call('quote', '', [{ id: 'P1', qty: 2 }, { id: 'P2', qty: 1 }], 0, 'lovecos');
 // 970 + 500 = 1470 (after sale), 95折 → 74 ; discount 30+74=104 ; total 1500-104
-ok(r.result.discount === 104 && r.result.total === 1396 && /\+ 折扣碼 lovecos/.test(r.result.dname), 'stack: ' + JSON.stringify([r.result.discount, r.result.total, r.result.dname]));
+ok(r.result.sub === 1470 && r.result.discount === 74 && r.result.total === 1396 && r.result.dname === '折扣碼 lovecos', 'stack: ' + JSON.stringify([r.result.discount, r.result.total, r.result.dname]));
 r = await call('quote', '', [{ id: 'P2', qty: 1 }], 0, 'lovecos');
 ok(r.result.discount === 25 && r.result.dname === '折扣碼 lovecos', 'code only: ' + JSON.stringify([r.result.discount, r.result.dname]));
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
