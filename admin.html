@@ -2312,7 +2312,7 @@ function cdForm(cur, edit) {
 }
 function drawCodes() {
   var blank = { code: '', type: '百分比', value: '', note: '', on: true, limit: '', start: '', end: '' };
-  $('#v').innerHTML = '<h2 style="margin-top:0">折扣碼</h2><p class="m">客人在前台購物車輸入折扣碼就能折抵(遊客也可用)。每個折扣碼擇一:折百分比,或折固定金額;大小寫不分。和會員、活動優惠不疊加,系統自動取最划算的一個。</p>' +
+  $('#v').innerHTML = '<h2 style="margin-top:0">折扣碼</h2><p class="m">客人在前台購物車輸入折扣碼就能折抵(遊客也可用)。每個折扣碼擇一:折百分比,或折固定金額;大小寫不分。和會員、其他活動優惠不疊加,系統自動取最划算的一個;但商品頁已顯示折扣價的活動(劃線價,例如聖誕專區 97 折)會先折,折扣碼再疊加在折後價上。</p>' +
     cdForm(blank, false) +
     '<table style="margin-top:16px"><thead><tr><th>折扣碼</th><th>內容</th><th>狀態</th><th>已使用</th><th>使用期限</th><th>備註</th><th></th></tr></thead><tbody>' +
     (CD.map(function (x) { return '<tr><td><b>' + esc(x.code) + '</b></td><td>' + (x.min ? '滿 ' + money(x.min) + ' ' : '') + (x.type === '百分比' ? '折 ' + x.value + '%' : '折 ' + money(x.value)) + '</td><td>' + (x.state === '可用' ? '<span class="chip d">可使用</span>' : '<span class="chip">' + esc(x.state) + '</span>') + '</td><td>' + x.used + (x.limit ? ' / ' + x.limit : '') + ' 次</td><td>' + (x.start || x.end ? esc((x.start || '') + ' ~ ' + (x.end || '不限')) : '不限') + '</td><td style="white-space:normal">' + esc(x.note) + '</td><td style="white-space:nowrap"><button class="btn l s" data-cd="img" data-c="' + esc(x.code) + '">產生圖片</button> <button class="btn l s" data-cd="edit" data-c="' + esc(x.code) + '">編輯</button> <button class="btn l s" data-cd="tog" data-c="' + esc(x.code) + '">' + (x.on ? '停用' : '啟用') + '</button> <button class="btn l s" data-cd="del" data-c="' + esc(x.code) + '">刪除</button></td></tr>'; }).join('') || '<tr><td colspan="7" class="m">還沒有折扣碼</td></tr>') + '</tbody></table>';

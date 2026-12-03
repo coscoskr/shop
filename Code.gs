@@ -1826,7 +1826,7 @@ function discReprice_(o, oldSub, sub) {
   if (old <= 0 && !code) return null;
   if (rows_('訂單明細').some(function (x) { return String(x.訂單ID) === String(o.訂單ID) && x.出貨單ID; })) return null;
   var amt, cr = code ? codes_().filter(function (r) { return String(r.折扣碼).toLowerCase() === code.toLowerCase(); })[0] : null;
-  if (cr) {
+  if (cr && nm.indexOf(' + ') < 0) {
     var mn = Number(cr.最低消費) || 0;
     if (mn > sub) throw new Error('改完後商品金額 NT$ ' + sub + ',未達折扣碼「' + cr.折扣碼 + '」最低消費 NT$ ' + mn + '。請先在上方「折扣碼」清空並套用調整,再改數量');
     var cv = Number(cr.數值); amt = String(cr.類型) === '百分比' ? Math.round(sub * cv / 100) : Math.min(cv, sub);
@@ -4534,11 +4534,21 @@ function calc_(want, ctx, wantCredit, code) {
   var codeIn = String(code || '').trim(), codeOk = null, codeRow = null;
   var codeMin = 0;
   if (codeIn) { codeRow = findCode_(codeIn); codeOk = !!codeRow; if (codeRow && (Number(codeRow.最低消費) || 0) > sub) { codeMin = Number(codeRow.最低消費); codeRow = null; codeOk = false; } }
+  // 商品頁已顯示折扣價的活動(劃線價,如聖誕專區 97 折)= 售價本身:先折,折扣碼/會員優惠再疊加在折後價上
+  var saleAmt = 0, saleName = '', saleIds = {};
+  saleActs_().forEach(function (a) { saleIds[String(a.活動ID)] = 1; });
+  var dl = lines.map(function (l) {
+    var s = saleOf_(l[0]), u2 = l[2];
+    if (s) { u2 = Math.round(l[2] * s.pct / 100); if (u2 < l[2]) { saleAmt += (l[2] - u2) * l[1]; saleName = s.name; } else u2 = l[2]; }
+    return [l[0], l[1], u2, l[3]];
+  });
+  var sub2 = sub - saleAmt;
+  if (codeRow && saleAmt && (Number(codeRow.最低消費) || 0) > sub2) { codeMin = Number(codeRow.最低消費); codeRow = null; codeOk = false; }
   var best = { amt: 0, name: '' };
   function cand(amt, name) { if (amt > best.amt) best = { amt: amt, name: name }; }
   if (codeRow) {
-    var cv = Number(codeRow.數值), cx = cs_(st[CODEX_ + codeRow.折扣碼]), csub = sub;
-    if (cx.length) { csub = 0; lines.forEach(function (l) { if (!catHit_(cs_(l[0].類別), cx)) csub += l[1] * l[2]; }); }
+    var cv = Number(codeRow.數值), cx = cs_(st[CODEX_ + codeRow.折扣碼]), csub = sub2;
+    if (cx.length) { csub = 0; dl.forEach(function (l) { if (!catHit_(cs_(l[0].類別), cx)) csub += l[1] * l[2]; }); }
     if (csub <= 0) { codeOk = false; } // 購物車裡都是不適用的分類:這次不能用,也不會占掉折扣碼的使用次數
     else
     cand(String(codeRow.類型) === '百分比' ? Math.round(csub * cv / 100) : Math.min(cv, csub), '折扣碼 ' + codeRow.折扣碼);
@@ -4546,24 +4556,26 @@ function calc_(want, ctx, wantCredit, code) {
   var rule = levels_().filter(function (r) { return String(r.等級) === lvl; })[0];
   if ((lid || codeOk) && rule) {
     var rate = Number(rule.折扣率);
-    if (rate > 0 && rate < 100) cand(Math.round(eligSub_(lines, String(rule.適用類別) ? '類別' : '全館', rule.適用類別) * (100 - rate) / 100), lvl + '優惠');
+    if (rate > 0 && rate < 100) cand(Math.round(eligSub_(dl, String(rule.適用類別) ? '類別' : '全館', rule.適用類別) * (100 - rate) / 100), lvl + '優惠');
   }
   rows_('活動').forEach(function (a) {
     if (a.啟用 !== 'Y' || ['折數', '折金額'].indexOf(a.類型) < 0 || a.觸發 !== '下單') return;
     if ((a.開始 && String(a.開始) > t) || (a.結束 && String(a.結束) < t)) return;
     if (actXmzWait_(a)) return; // 聖誕專區活動:專區開放後才生效
+    if (saleIds[String(a.活動ID)]) return; // 已經算在折扣價裡
     var lv = cs_(a.適用等級); if (lv.length && lv.indexOf(lvl) < 0) return;
-    var el = eligSub_(lines, a.範圍, a.範圍值);
+    var el = eligSub_(dl, a.範圍, a.範圍值);
     if (el <= 0 || el < Number(a.最低消費 || 0)) return;
     var v = Number(a.數值);
     cand(a.類型 === '折數' ? Math.round(el * (100 - v) / 100) : Math.min(v, el), String(a.名稱));
   });
-  var after = Math.max(0, sub - best.amt), free = Number(st.免運門檻) || 0;
+  var disc = saleAmt + best.amt, dname = [saleAmt ? saleName : '', best.amt ? best.name : ''].filter(Boolean).join(' + ');
+  var after = Math.max(0, sub - disc), free = Number(st.免運門檻) || 0;
   var fee = 0;   // 運費改於出貨時依出貨金額計算(滿免運門檻免運),下單時不收
   var bal = lid ? balance_(lid) : 0, cr = creditRule_(st, after), minSpend = cr.min;
   var allowed = lid && cr.ok ? Math.max(0, Math.min(bal, cr.cap, after)) : 0;
   var credit = Math.min(Math.floor(Number(wantCredit) || 0), allowed);
-  return { lines: lines, sub: sub, discount: best.amt, dname: best.amt ? best.name : '', fee: fee, credit: credit, total: after - credit + fee,
+  return { lines: lines, sub: sub, discount: disc, dname: dname, fee: fee, credit: credit, total: after - credit + fee,
     level: lvl, balance: bal, codeName: codeRow ? String(codeRow.折扣碼) : '', allowed: allowed, minSpend: minSpend, codeOk: codeOk, codeMin: codeMin };
 }
 function quote(tk, items, wantCredit, code) {
