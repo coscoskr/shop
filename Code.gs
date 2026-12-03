@@ -4323,6 +4323,52 @@ function cbBinds_(pid) {
   });
   return out.sort(function (a, b) { return a.key < b.key ? -1 : 1; });
 }
+/* ---------- 酷柏下架同步 ----------
+   定時(每 30 分鐘)向酷柏查詢所有綁定的酷柏商品,綁定的酷柏商品「全部」都下架時,我們的商品也跟著處理:
+   - 我們手上沒有現貨 → 下架
+   - 預購商品手上還有到貨多出來的現貨 → 停止預購、只賣現貨(數量改 0,現貨賣完自然售完)
+   - 現貨商品還有庫存 → 不動(賣自己的庫存)
+   只會自動「下架」,不會自動重新上架。 */
+var CB_OFF_AT_ = '酷柏下架同步時間';
+function cbOffIds_() {
+  var st = settings_(), out = {};
+  Object.keys(st).forEach(function (k) {
+    if (k.indexOf(CB_MAP_) !== 0) return;
+    var key = k.slice(CB_MAP_.length), j = key.indexOf('|'); if (j < 1) return;
+    if (key.slice(j + 1).indexOf('t:') === 0) return;
+    var v = String(st[k] || ''), i = v.indexOf('|'), pid = i > 0 ? v.slice(0, i) : v; if (!pid) return;
+    var proid = key.slice(0, j); (out[proid] = out[proid] || {})[pid] = 1;
+  });
+  return out; // 酷柏商品編號 → { 我們的商品ID: 1 }
+}
+/** 節流:10 分鐘內跑過就不再跑(cron 每 30 分鐘呼叫一次,這是防止被重複觸發) */
+function cbOffDue_() { var t = Date.parse(String(settings_()[CB_OFF_AT_] || '').replace(' ', 'T') + '+08:00'); return !(t && Date.now() - t < 10 * 60000); }
+function cbOffApply_(list, asked, dry) {
+  if (!dry) setSet_(CB_OFF_AT_, now_());
+  var m = cbOffIds_(), on = {}, seen = {};
+  (list || []).forEach(function (x) { seen[String(x.id)] = 1; if (x.on && x.on !== '0' && x.on !== 'N') on[String(x.id)] = 1; });
+  if (asked.length && !Object.keys(seen).length) return { skip: '酷柏沒有回傳任何商品,這次不處理' };
+  var byPid = {};
+  Object.keys(m).forEach(function (proid) { Object.keys(m[proid]).forEach(function (pid) { (byPid[pid] = byPid[pid] || []).push(proid); }); });
+  var ps = {}; rows_('商品').forEach(function (p) { ps[String(p.商品ID)] = p; });
+  var todo = Object.keys(byPid).filter(function (pid) {
+    var p = ps[pid]; if (!p || p.上架 !== 'Y') return false;
+    return byPid[pid].every(function (proid) { return asked.indexOf(proid) >= 0 && !on[proid]; });
+  });
+  var live = Object.keys(byPid).filter(function (pid) { return ps[pid] && ps[pid].上架 === 'Y'; }).length;
+  if (dry) return { dry: true, live: live, plan: todo.map(function (pid) { var p = ps[pid]; return pid + ' ' + p.名稱 + ' ← ' + byPid[pid].map(function (x) { return x + (seen[x] ? '' : '(查不到)'); }).join('、'); }) };
+  if (todo.length > 5 && todo.length > live / 2) { log_('系統', '酷柏下架同步', '暫停', '一次要下架 ' + todo.length + ' 項(上架中綁定商品共 ' + live + ' 項),數量異常,這次不處理,請人工確認'); return { skip: '數量異常', n: todo.length }; }
+  var done = [];
+  todo.forEach(function (pid) {
+    var p = ps[pid], why = '綁定的酷柏商品已下架(' + byPid[pid].map(function (x) { return x + (seen[x] ? '' : ' 酷柏查不到'); }).join('、') + ')';
+    var rq = rdyIs_(p) ? Object.keys(rdyGet_(pid)).reduce(function (a, k) { return a + rdyQty_(rdyGet_(pid), k); }, 0) : 0;
+    if (!rdyIs_(p) && stockLeft_(p) > 0) { return; } // 現貨商品自己還有庫存:照賣
+    var n = cp_(p);
+    if (rq > 0) { if (String(p.數量) === '0') return; n.數量 = 0; put_('商品', p._r, n); log_('系統', '酷柏下架同步', pid + ' ' + p.名稱, why + ';手上還有現貨 ' + rq + ' 件,改成只賣現貨(停止預購)'); done.push(pid + ' ' + p.名稱 + '(只賣現貨)'); return; }
+    n.上架 = 'N'; put_('商品', p._r, n); log_('系統', '酷柏下架同步', pid + ' ' + p.名稱, why + ';已自動下架'); done.push(pid + ' ' + p.名稱);
+  });
+  return { done: done };
+}
 function adminCbBinds(tk, pid) { me_(tk); return { binds: cbBinds_(String(pid)), pend: cbPend_().map(function (x) { return { proid: x.proid, title: x.title, spec: x.spec, qty: x.qty }; }) }; }
 /** 後台綁定:d = {proid, title, single, rows:[{specid, stitle, cspec}]};整個商品沒分款式(single)時用 proid|* 一次綁全部規格 */
 function adminCbBind(tk, pid, d) {
