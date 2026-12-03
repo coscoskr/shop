@@ -34,6 +34,7 @@ r = await edit(4, '待到貨', '預購'); ok(!r.ok && /預購名額不足/.test(
 // LINE 會員下單也要填姓名+電話;會員資料沒有的會存起來
 DB['登入階段'].push({ hash: code.INTERNAL.sha_('Lmem1'), line_id: 'UM1', expires: '2099-01-01 00:00:00' });
 DB['會員'].push({ line_id: 'UM1', nickname: '小美', friend: 'Y', level: '一般會員', real_name: '', phone: '' });
+r = await call('placeOrder', { name: '遊客', phone: '0912345678', email: 'a@b.co', items: [{ id: PID, qty: 1 }] }); ok(!r.ok && /LINE 登入/.test(r.error), '遊客下單已關閉:' + r.error);
 r = await call('placeOrder', { token: 'Lmem1', items: [{ id: PID, qty: 1 }] }); ok(!r.ok && /姓名/.test(r.error), 'LINE 會員沒填姓名擋下:' + r.error);
 r = await call('placeOrder', { token: 'Lmem1', name: '王小美', phone: '12', items: [{ id: PID, qty: 1 }] }); ok(!r.ok && /電話/.test(r.error), 'LINE 會員電話不對擋下:' + r.error);
 r = await call('placeOrder', { token: 'Lmem1', name: '王小美', phone: '0912345678', items: [{ id: PID, qty: 1 }] });

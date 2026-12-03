@@ -16,7 +16,15 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
 { const rt = createRuntime({ H: code.H, tableData: Object.fromEntries(Object.keys(TABLES).map(n => [n, []])), kv: KV, props: {}, fetchMap: {} });
   Object.assign(globalThis, rt.globals); code.__reset(); code.INTERNAL.setup(); code.INTERNAL.saveAdmin_('admin', '管理員', 'Passw0rd!', true);
   for (const o of rt.collectOps()) { const n = tname(o.table), t = TABLES[n]; const r = { ...o.rec }; if (t.hasId) r.id = NEXT++; DB[n].push(r); } }
-const call = async (fn, ...args) => { const { body } = await execute({ fn, args, db: fakeDb, env: {} }); return body; };
+let call = async (fn, ...args) => { const { body } = await execute({ fn, args, db: fakeDb, env: {} }); return body; };
+// 2026-12-03 起關閉遊客下單:測試裡沒帶 token 的下單,改用以電話區分的 LINE 會員下單(各電話是不同客人)
+{ const call0 = call; call = async (fn, ...args) => { const o = args[0];
+  if (fn === 'placeOrder' && o && !o.token && o.phone) { const lid = 'U' + o.phone, tk = 'Lt' + o.phone;
+    if (!DB['登入階段'].some(x => x.line_id === lid)) DB['登入階段'].push({ hash: code.INTERNAL.sha_(tk), line_id: lid, expires: '2099-01-01 00:00:00' });
+    if (!DB['會員'].some(x => x.line_id === lid)) DB['會員'].push({ line_id: lid, nickname: o.name || '客', level: '一般會員', friend: 'Y' });
+    args[0] = { ...o, token: tk }; }
+  return call0(fn, ...args); }; }
+
 // 預購商品的現貨:多的數量(庫存進貨已到貨)→ 同一個商品顯示現貨;下單數量夠就整筆用現貨,不夠整筆預購;刪訂單/改品項/刪庫存進貨會退回或扣回
 let r = await call('adminLogin', 'admin', 'Passw0rd!'); const tk = r.result.token;
 r = await call('adminSaveProduct', tk, { name: '貓耳毛帽', price: 1280, stock: '', unlimited: true, type: '預購', tiers: '', cats: ['帽'], on: true, vendor: '酷柏', cost: 900, taxIncl: false, source: '韓國', newBrand: 'MLB', specs: [{ n: '黑', q: '' }, { n: '灰', q: '' }] });

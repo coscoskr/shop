@@ -16,13 +16,23 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
 { const rt = createRuntime({ H: code.H, tableData: Object.fromEntries(Object.keys(TABLES).map(n => [n, []])), kv: KV, props: {}, fetchMap: {} });
   Object.assign(globalThis, rt.globals); code.__reset(); code.INTERNAL.setup(); code.INTERNAL.saveAdmin_('admin', '管理員', 'Passw0rd!', true);
   for (const o of rt.collectOps()) { const n = tname(o.table), t = TABLES[n]; const r = { ...o.rec }; if (t.hasId) r.id = NEXT++; DB[n].push(r); } }
-const call = async (fn, ...args) => { const { body } = await execute({ fn, args, db: fakeDb, env: {} }); return body; };
+let call = async (fn, ...args) => { const { body } = await execute({ fn, args, db: fakeDb, env: {} }); return body; };
+// 2026-12-03 起關閉遊客下單:測試裡沒帶 token 的下單,改用以電話區分的 LINE 會員下單(各電話是不同客人)
+{ const call0 = call; call = async (fn, ...args) => { const o = args[0];
+  if (fn === 'placeOrder' && o && !o.token && o.phone) { const lid = 'U' + o.phone, tk = 'Lt' + o.phone;
+    if (!DB['登入階段'].some(x => x.line_id === lid)) DB['登入階段'].push({ hash: code.INTERNAL.sha_(tk), line_id: lid, expires: '2099-01-01 00:00:00' });
+    if (!DB['會員'].some(x => x.line_id === lid)) DB['會員'].push({ line_id: lid, nickname: o.name || '客', level: '一般會員', friend: 'Y' });
+    args[0] = { ...o, token: tk }; }
+  return call0(fn, ...args); }; }
+
 DB['商品'].push({ id: 'P9', name: '聖誕盲包', categories: '', sale_type: '現貨', price: 990, stock: 10, arrival: '', on_sale: 'Y', specs: '' });
 DB['設定'].push({ key: '限購 P9', value: '1' });
 // 會員登入:電話+訂單編號 → 取得 token
 DB['商品'].push({ id: 'P9', name: '測試品', categories: '', sale_type: '現貨', price: 100, stock: 10, arrival: '', on_sale: 'Y', specs: '' });
 DB['會員'].push({ line_id: 'Uabc12345', nickname: '小美', level: '一般會員', friend: 'Y', pay_limit: 'Y' });
 let r = await call('placeOrder', { email: 'a@b.co', name: '王小明', phone: '0912345678', items: [{ id: 'P9', qty: 1 }] }); ok(r.ok, 'order ' + (r.error || ''));
+// 模擬關閉前留下的遊客訂單:拿掉 LINE ID
+DB['訂單'].forEach(o => { if (o.line_id === 'U0912345678') o.line_id = ''; }); DB['會員'] = DB['會員'].filter(m => m.line_id !== 'U0912345678'); DB['登入階段'] = DB['登入階段'].filter(m => m.line_id !== 'U0912345678');
 r = await call('memberLogin', '0912345678', r.result.orderId); const mt = r.result.token || r.result.t || r.result.mt; ok(!!mt, 'login token ' + JSON.stringify(r.result).slice(0, 80));
 r = await call('memberChat', mt); ok(r.ok && r.result.msgs.length === 0, 'empty chat');
 r = await call('memberChatSend', mt, '請問什麼時候到貨?'); ok(r.ok && r.result.msgs.length === 1 && r.result.msgs[0].mine, 'customer sent ' + (r.error || ''));

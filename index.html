@@ -810,7 +810,7 @@ function checkoutHtml() {
     h += '<p class="ds">請填寫姓名與聯絡電話,方便我們聯絡你。付款方式與收件資料,等商品到貨要結帳時再填。</p><form id="f"><label>姓名<input name="name" required maxlength="40" autocomplete="name" value="' + esc(me0.pname || '') + '" placeholder="例如:王小明"></label><label>聯絡電話<input name="phone" required inputmode="tel" autocomplete="tel" maxlength="20" value="' + esc(me0.phone || '') + '" placeholder="例如:0912345678"></label>' +
       '<p id="er" class="tg" role="alert"></p><div class="cta"><button class="btn a" id="sb">確認下訂</button><button type="button" class="btn l" data-a="cart">← 返回購物車</button></div></form>';
   }
-  else h += '<p class="ds">請留下姓名、電話與電子郵件。到貨、出貨通知會寄到你的電子郵件。付款方式與收件資料,等商品到貨要結帳時再填。</p><form id="f"><label>姓名<input name="name" required maxlength="40"></label><label>聯絡電話<input name="phone" required inputmode="tel"></label><label>電子郵件(必填,用來通知與聯絡)<input name="email" type="email" required maxlength="80" autocomplete="email"></label><p id="er" class="tg" role="alert"></p><button class="btn a" id="sb">確認下訂</button> <button type="button" class="btn l" data-a="cart">返回購物車</button></form>';
+  else h += '<p class="ds">請先用 LINE 登入才能下單。</p><div class="cta"><button type="button" class="btn a" data-a="co">LINE 登入下單</button><button type="button" class="btn l" data-a="cart">← 返回購物車</button></div>'; // 已關閉遊客下單
   h += '</div>'; if (!q) refreshQuote();
   return h;
 }
@@ -884,8 +884,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'del') { delete cart[id]; count(); show(cartHtml()); }
   else if (a === 'pn') { if ($('#cdi') && $('#cdi').value.trim() !== CODE) { cdWarn(); return; } b.disabled = true; placeNow({}, null); }
   else if (a === 'cdok') { var w = $('#cdw'); if (w) w.remove(); var i = $('#cdi'); if (i) { i.focus(); } }
-  else if (a === 'co') { if (LT) { QT = null; showCheckout(); } else if (!GUEST && D.line && D.line.on) show(loginHtml('請先用 LINE 登入,或以遊客身分繼續下單。', true)); else { QT = null; showCheckout(); } }
-  else if (a === 'guest') { GUEST = true; QT = null; showCheckout(); }
+  else if (a === 'co') { if (LT) { QT = null; showCheckout(); } else show(loginHtml('請先用 LINE 登入才能下單。登入後可收到到貨、出貨通知,也能使用購物金與會員優惠。', false)); } // 已關閉遊客下單
   else if (a === 'x') $('#dlg').close();
   else if (a === 'sg') { cat = b.dataset.c || ''; q = ''; $('#q').value = ''; $('#sg').style.display = 'none'; PAGE = 1; nav(); grid(); }
   else if (a === 'sp') { $('#sg').style.display = 'none'; cur = byId(id); dq = 1; show(detail(cur)); }

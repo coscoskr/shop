@@ -419,11 +419,7 @@ function placeOrder0_(o) {
       if (!String(mr.電話 || '')) { mn.電話 = phone; ch = true; }
       if (ch) put_('會員', mr._r, mn); });
   }
-  else {
-    if (!name) throw new Error('請填寫姓名');
-    if (!/^[0-9+\-\s]{8,20}$/.test(phone)) throw new Error('請填寫正確的聯絡電話');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new Error('請填寫正確的電子郵件(到貨與出貨通知會寄到這裡)');
-  }
+  else throw new Error('請先用 LINE 登入才能下單'); // 2026-12-03 起關閉遊客下單(之前的遊客訂單照常處理、查詢、建立出貨單)
   if (ctx && email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) email = '';
   var want = {};
   (o.items || []).slice(0, 60).forEach(function (i) {
