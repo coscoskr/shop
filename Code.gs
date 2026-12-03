@@ -1878,7 +1878,7 @@ function adminEditLineFull(tk, oid, pid, d) {
       var sh0 = rows_('出貨單').filter(function (x) { return String(x.出貨單ID) === String(l.出貨單ID); })[0];
       if (sh0 && String(sh0.發票號碼 || '').trim()) throw new Error('出貨單 ' + l.出貨單ID + ' 已開發票(' + sh0.發票號碼 + '),改單價前請先作廢發票');
     }
-    var delta = q - Number(l.數量);
+    var delta = q - Number(l.數量), stkNote = '';
     var p = rows_('商品').filter(function (x) { return String(x.商品ID) === bp_(pid); })[0];
     var oldSp = String(l.規格 || ''), newSp = (!d.keep && d.spec !== undefined) ? t_(d.spec, 60) : oldSp;
     var rdyL = rdyLine_(p, l), toPre = rdyL && type !== '現貨';
@@ -1890,7 +1890,7 @@ function adminEditLineFull(tk, oid, pid, d) {
       var noRdy = function (sp) { return new Error('「' + p.名稱 + (sp ? ' ' + sp : '') + '」現貨不足,只剩 ' + rdyQty_(rdyGet_(id0), sp) + ' 件'); };
       if (newSp === oldSp) {
         if (delta > 0 && rdyTake_(id0, oldSp, delta) === null) throw noRdy(oldSp);
-        if (delta < 0 && wasIn) rdyAdd_(id0, oldSp, -delta, l.成本);
+        if (delta < 0 && wasIn) { rdyAdd_(id0, oldSp, -delta, l.成本); stkNote = ';退回現貨 +' + (-delta); }
       } else {
         if (wasIn) rdyAdd_(id0, oldSp, Number(l.數量), l.成本);
         if (rdyTake_(id0, newSp, q) === null) throw noRdy(newSp);
@@ -1899,9 +1899,12 @@ function adminEditLineFull(tk, oid, pid, d) {
       var av = availOf_(p, newSp);
       if (av !== null && newSp === oldSp && delta > 0 && av - delta < 0) throw new Error(rdyIs_(p) ? '預購名額不足,最多還能加 ' + av + ' 件(已到貨的品項會改從現貨扣)' : '商品庫存不足,最多還能加 ' + av + ' 件');
       if (av !== null && newSp !== oldSp && av < q) throw new Error('「' + newSp + '」庫存不足,只剩 ' + av + ' 件');
+      var st0 = [String(p.數量), String(p.規格 || '')];
       adjStock_(p, oldSp, Number(l.數量)); adjStock_(p, newSp, -q);
+      if (String(p.數量) !== st0[0]) stkNote = ';商品庫存:' + st0[0] + '→' + p.數量;
+      else if (String(p.規格 || '') !== st0[1]) stkNote = ';規格庫存:' + st0[1] + '→' + (p.規格 || '');
     }
-    var extra = '', newInfo = null;
+    var extra = stkNote, newInfo = null;
     if (!d.keep) {
       var cost = (d.cost === '' || d.cost == null) ? '' : Number(d.cost);
       if (cost !== '' && !(cost >= 0)) throw new Error('成本不正確');
