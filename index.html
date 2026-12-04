@@ -328,6 +328,8 @@ window.addEventListener('pageshow', function (e) { if (e.persisted) refreshShop(
 window.addEventListener('focus', refreshShop);
 setInterval(refreshShop, 60000);
 
+/* 品牌順序:照後台設定(D.bord);沒排到的依字母放最後 */
+function brCmp(a, b) { var o = (D && D.bord) || [], x = o.indexOf(a), y = o.indexOf(b); if (x < 0) x = 1e6; if (y < 0) y = 1e6; return x !== y ? x - y : (a.toLowerCase() < b.toLowerCase() ? -1 : 1); }
 function credNote() { var t = String((D && D.creditNote) || '').trim(); return t ? '<p class="ds" style="white-space:pre-line;font-size:.85em">' + esc(t) + '</p>' : ''; }
 function catHit(pc, v, p) { if (v === '@現貨' || v === '@預購') return !!p && p.type === v.slice(1); if (v === '@品牌') return !!p && !!p.brand; if (v.indexOf('@品牌/') === 0) return !!p && p.brand === v.slice(4); return !v || pc.some(function (c) { return c === v || c.indexOf(v + '/') === 0; }); }
 function drawFt() {
@@ -472,7 +474,7 @@ function nav() {
   // 聖誕裝飾開著時,「聖誕專區」排在最前面
   if (big.indexOf('聖誕專區') > 0 && typeof xmasOn === 'function' && xmasOn(D)) { big.splice(big.indexOf('聖誕專區'), 1); big.unshift('聖誕專區'); }
   var bl = []; D.products.forEach(function (p) { if (p.brand && bl.indexOf(p.brand) < 0) bl.push(p.brand); });
-  if (bl.length) { big.unshift('@品牌'); subs['@品牌'] = bl.sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; }).map(function (b) { return '@品牌/' + b; }); }
+  if (bl.length) { big.unshift('@品牌'); subs['@品牌'] = bl.sort(brCmp).map(function (b) { return '@品牌/' + b; }); }
   MENU = { big: big, subs: subs }; drawMenu();
   var cur = cat.split('/')[0];
   var h = '<button data-a="cat" data-c="" class="' + (cat ? '' : 'on') + '">全部</button>';
@@ -581,7 +583,7 @@ function shareProd(p) {
 function toTop() { var t = $('#tl'); try { window.scrollTo({ top: Math.max(0, t.getBoundingClientRect().top + window.pageYOffset - 70), behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); } }
 function fltHtml() {
   var types = ['現貨', '預購'].filter(function (t) { return D.products.some(function (p) { return saleTypes(p).indexOf(t) >= 0; }); }), bl = [];
-  D.products.forEach(function (p) { if (p.brand && bl.indexOf(p.brand) < 0) bl.push(p.brand); }); bl.sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; });
+  D.products.forEach(function (p) { if (p.brand && bl.indexOf(p.brand) < 0) bl.push(p.brand); }); bl.sort(brCmp);
   return '<div class="tb"><button type="button" class="btn l" data-a="x">關閉</button></div><h2>篩選商品</h2><div id="ff">' +
     (types.length ? '<fieldset><legend>銷售型態</legend><label><input type="radio" name="ft" value=""' + (FIL.type === '' ? ' checked' : '') + '> 全部</label>' + types.map(function (t) { return '<label><input type="radio" name="ft" value="' + t + '"' + (FIL.type === t ? ' checked' : '') + '> ' + t + '</label>'; }).join('') + '</fieldset>' : '') +
     (bl.length ? '<fieldset><legend>品牌</legend><div class="fbr">' + bl.map(function (b) { return '<label><input type="checkbox" name="fb" value="' + esc(b) + '"' + (FIL.brands[b] ? ' checked' : '') + '> ' + esc(b) + '</label>'; }).join('') + '</div></fieldset>' : '') +

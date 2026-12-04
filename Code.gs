@@ -391,7 +391,7 @@ function getShop() {
 function getShopPreview(tk) { me_(tk); XMZPV_ = true; try { var r = shopData_(); r.products = rows_('商品').filter(onSale0_).map(pub_); r.preview = true; return r; } finally { XMZPV_ = false; } }
 function shopData_() {
   var st = settings_(); RDYC_ = null; LIMS_ = st; SALEA_ = null;
-  return { payLive: prop_('ECPAY_PAY_LIVE') === '1', logiLive: logiOn_(), instLive: prop_('ECPAY_INST_LIVE') === '1', bnplLive: prop_('ECPAY_BNPL_LIVE') === '1',
+  return { bord: brands_(), payLive: prop_('ECPAY_PAY_LIVE') === '1', logiLive: logiOn_(), instLive: prop_('ECPAY_INST_LIVE') === '1', bnplLive: prop_('ECPAY_BNPL_LIVE') === '1',
     store: st.店名 || '', notice: st.公告 || '', deco: String(st.節慶裝飾 || ''), creditNote: st.購物金注意事項 === undefined ? defSet_('購物金注意事項') : String(st.購物金注意事項 || ''), free: Number(st.免運門檻) || 0, fee: Number(st.宅配運費) || 0, feeCvs: Number(st.店到店運費) || 0,
     line: { on: lineOn_(), liff: prop_('LIFF_ID'), friend: String(st.加好友連結 || ''), community: String(st.LINE社群連結 || '') },
     biz: { name: String(st.公司名稱 || ''), addr: String(st.公司地址 || ''), tax: /^\d+$/.test(String(st.統一編號 || '')) ? ('00000000' + st.統一編號).slice(-8) : String(st.統一編號 || ''), ig: String(st.IG連結 || '') },
@@ -626,7 +626,27 @@ function brandSheet_() {
   if (!sh) { sh = ss.insertSheet('品牌'); sh.getRange(1, 1, 1, 1).setValues([['品牌']]).setFontWeight('bold'); sh.setFrozenRows(1); delete SHC_['品牌']; delete RC_['品牌']; }
   return sh;
 }
-function brands_() { brandSheet_(); return rows_('品牌').map(function (r) { return String(r.品牌); }).sort(function (a, b) { var x = a.toLowerCase(), y = b.toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; }); }
+var BORD_ = '品牌排序';
+/** 品牌清單:照後台設定的順序(設定「品牌排序」);沒排過的品牌依字母排在最後 */
+function brandOrd_() { try { var a = JSON.parse(String(settings_()[BORD_] || '[]')); return Array.isArray(a) ? a.map(String) : []; } catch (e) { return []; } }
+function brands_() {
+  brandSheet_();
+  var al = rows_('品牌').map(function (r) { return String(r.品牌); }).sort(function (a, b) { var x = a.toLowerCase(), y = b.toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; });
+  var od = brandOrd_(), ix = {}; od.forEach(function (n, i) { if (!(n in ix)) ix[n] = i; });
+  return al.map(function (n, i) { return { n: n, k: n in ix ? ix[n] : 1e6 + i }; }).sort(function (a, b) { return a.k - b.k; }).map(function (x) { return x.n; });
+}
+function brandOrdSet_(list) { setSet_(BORD_, JSON.stringify(list)); }
+/** 後台調整品牌順序:傳入完整的品牌名稱順序 */
+function adminBrandOrder(tk, names) {
+  var u = me_(tk);
+  lk_(function () {
+    var cur = brands_(), want = (Array.isArray(names) ? names : []).map(String).filter(function (n, i, a) { return cur.indexOf(n) >= 0 && a.indexOf(n) === i; });
+    cur.forEach(function (n) { if (want.indexOf(n) < 0) want.push(n); });
+    brandOrdSet_(want);
+    log_(u.acc, '品牌排序', '', want.slice(0, 30).join('、') + (want.length > 30 ? '…' : ''));
+  });
+  return brandList_();
+}
 function brandKey_(v) { return String(v || '').replace(/\s+/g, '').toLowerCase(); }
 /** 回傳清單中對應的標準寫法(忽略大小寫與空白);空白回傳空字串;不在清單就丟錯 */
 function brandPick_(v) {
@@ -677,11 +697,13 @@ function adminRenameBrand(tk, oldName, newName, merge) {
       var hit = 0;
       rows_('商品').forEach(function (p) { if (String(p.品牌) === oldName) { var pn = cp_(p); pn.品牌 = dup; put_('商品', p._r, pn); hit++; } });
       sh_('品牌').deleteRow(r._r);
+      brandOrdSet_(brandOrd_().filter(function (x) { return x !== oldName; }));
       log_(u.acc, '合併品牌', oldName, oldName + '→' + dup + '(' + hit + ' 項商品)');
       return;
     }
     if (newName === oldName) return;
     var n = cp_(r); n.品牌 = newName; put_('品牌', r._r, n);
+    var od = brandOrd_(); if (od.indexOf(oldName) >= 0) brandOrdSet_(od.map(function (x) { return x === oldName ? newName : x; }));
     rows_('商品').forEach(function (p) { if (String(p.品牌) === oldName) { var pn = cp_(p); pn.品牌 = newName; put_('商品', p._r, pn); } });
     log_(u.acc, '修改品牌', oldName, oldName + '→' + newName);
   });

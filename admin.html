@@ -1226,7 +1226,7 @@ function histBindDraw(r) {
 }
 function setView() {
   $('#v').innerHTML = '<p class="m">載入中…</p>';
-  Promise.all([call('adminSettings', T), call('adminLevels', T), call('adminVendors', T), call('adminCats', T), call('adminBrands', T), call('adminCarriers', T)]).then(function (r) { CR = r[5]; SG = r[0]; LV = r[1]; VL = r[2]; CL = r[3]; BR = r[4].sort(function(a, b) { var x = String(a.name || a).toLowerCase(), y = String(b.name || b).toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; }); BL = BR.map(function (x) { return x.name; }); C = CL.map(function (x) { return x.name; }); drawSettings(); }).catch(function (e) { $('#v').innerHTML = '<p class="er">' + esc(e.message) + '</p>'; });
+  Promise.all([call('adminSettings', T), call('adminLevels', T), call('adminVendors', T), call('adminCats', T), call('adminBrands', T), call('adminCarriers', T)]).then(function (r) { CR = r[5]; SG = r[0]; LV = r[1]; VL = r[2]; CL = r[3]; BR = r[4]; BL = BR.map(function (x) { return x.name; }); C = CL.map(function (x) { return x.name; }); drawSettings(); }).catch(function (e) { $('#v').innerHTML = '<p class="er">' + esc(e.message) + '</p>'; });
 }
 var CL = [], BR = [];
 function arrSec() {
@@ -1284,7 +1284,7 @@ function drawSettings() {
     '<h3 style="margin-top:28px">商品分類(兩層:大分類 → 小分類)</h3><p class="m">前台客人點大分類後,會再出現第二層的小分類。先新增大分類,再到它底下新增小分類。改名、刪除會同步商品、會員等級與活動;刪除只會把分類從商品上拿掉,商品不會被刪。</p>' + catTree() +
     '<form id="ctf" style="max-width:620px;margin-top:10px"><div class="g">' + fld('新增大分類(例:精品)', 'name', '') + '</div><p class="er" id="cte" role="alert"></p><button class="btn a">新增大分類</button></form>' +
     '<h3 style="margin-top:28px">品牌</h3><p class="m">品牌是在「商品上架/編輯」時直接新增(用選的,沒有就在旁邊空白格輸入),這裡只管理已有的品牌;大小寫不同(Lloyd、LLOYD)會視為同一個。改名會同步更新所有該品牌的商品;刪除只會把商品的品牌清空。</p><table style="max-width:620px;min-width:0"><tbody>' +
-    (BR.map(function (x) { return '<tr><td><input class="bin" value="' + esc(x.name) + '" maxlength="40" style="width:100%" aria-label="品牌名稱"></td><td class="m" style="white-space:nowrap">' + x.n + ' 項商品</td><td style="white-space:nowrap"><button class="btn l s" data-bt="ren" data-name="' + esc(x.name) + '">改名</button> <button class="btn l s" data-bt="del" data-name="' + esc(x.name) + '" data-n="' + x.n + '">刪除</button></td></tr>'; }).join('') || '<tr><td class="m">還沒有品牌</td></tr>') + '</tbody></table>' +
+    (BR.map(function (x) { return '<tr><td><input class="bin" value="' + esc(x.name) + '" maxlength="40" style="width:100%" aria-label="品牌名稱"></td><td class="m" style="white-space:nowrap">' + x.n + ' 項商品</td><td style="white-space:nowrap"><button class="btn l s" data-bt="ren" data-name="' + esc(x.name) + '">改名</button> <button class="btn l s" data-bt="up" data-name="' + esc(x.name) + '" aria-label="往上移" title="往上移">↑</button> <button class="btn l s" data-bt="dn" data-name="' + esc(x.name) + '" aria-label="往下移" title="往下移">↓</button> <button class="btn l s" data-bt="del" data-name="' + esc(x.name) + '" data-n="' + x.n + '">刪除</button></td></tr>'; }).join('') || '<tr><td class="m">還沒有品牌</td></tr>') + '</tbody></table>' +
     '<h3 style="margin-top:28px">會員等級</h3><table style="max-width:760px;min-width:0"><thead><tr><th>等級</th><th>折扣率</th><th>適用類別</th><th></th></tr></thead><tbody>' +
     LV.map(function (x) { return '<tr data-a="lvedit" data-id="' + esc(x.name) + '"><td>' + esc(x.name) + '</td><td>' + (x.rate >= 100 ? '無折扣' : (x.rate / 10) + ' 折') + '</td><td>' + esc(x.cats || '全館') + '</td><td>' + (x.name === '一般會員' ? '' : '<button class="btn l s" data-a="lvdel" data-id="' + esc(x.name) + '">刪除</button>') + '</td></tr>'; }).join('') + '</tbody></table>' +
     '<form id="lvl" style="max-width:760px;margin-top:12px"><div class="g">' + fld('等級名稱', 'name', '') + fld('折扣率(100=無折扣,90=9折)', 'rate', '100', 'number') + fld('適用類別(空白=全館,多個用逗號)', 'cats', '') + '</div><p class="m">點上方等級可帶入資料修改;等級名稱相同會覆蓋原設定。折扣只對 LINE 登入的會員生效。</p><p class="er" id="lve" role="alert"></p><button class="btn a">新增或儲存等級</button></form>';
@@ -2270,10 +2270,16 @@ document.addEventListener('click', function (e) {
     ask('刪除整個大分類「' + n + '」,包含底下所有小分類?共 ' + b.dataset.n + ' 項商品使用,會從這些商品上移除(商品不會被刪)。', function () { call('adminDeleteBig', T, n).then(function (r) { catSet(r); catRefresh(); }).catch(fail2); });
   }
 });
-function brSet(r) { BR = r.sort(function(a, b) { var x = String(a.name || a).toLowerCase(), y = String(b.name || b).toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; }); BL = r.map(function (x) { return x.name; }); drawSettings(); catRefresh(); }
+function brSet(r) { BR = r; BL = r.map(function (x) { return x.name; }); drawSettings(); catRefresh(); }
 document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-bt]'); if (!b) return;
   var n = b.dataset.name, t = b.dataset.bt, fail2 = function (er) { tell(er.message); };
+  if (t === 'up' || t === 'dn') {
+    var ol = BR.map(function (x) { return x.name; }), i0 = ol.indexOf(n), j0 = t === 'up' ? i0 - 1 : i0 + 1;
+    if (i0 < 0 || j0 < 0 || j0 >= ol.length) return;
+    ol[i0] = ol[j0]; ol[j0] = n; BR = ol.map(function (k) { return BR.filter(function (x) { return x.name === k; })[0]; }); drawSettings();
+    call('adminBrandOrder', T, ol).then(brSet).catch(fail2); return;
+  }
   if (t === 'ren') {
     var inp = b.closest('tr').querySelector('.bin'), v = inp.value.trim();
     if (!v) { tell('請輸入品牌名稱'); return; }
