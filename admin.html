@@ -2242,9 +2242,9 @@ function catTree() {
   var out = big.map(function (k) {
     var subs = g[k], total = (self[k] ? self[k].n : 0) + subs.reduce(function (t, x) { return t + x.n; }, 0);
     return '<div style="border:1px solid var(--line);border-radius:4px;padding:10px 12px;margin:10px 0;max-width:620px">' +
-      '<div class="r" style="display:flex;gap:6px;align-items:center"><input class="cin" data-big="" data-old="' + esc(k) + '" value="' + esc(k) + '" maxlength="40" style="flex:1;font-weight:700" aria-label="大分類名稱"><button class="btn l s" data-ct="renbig" data-name="' + esc(k) + '">改名</button><button class="btn l s" data-ct="delbig" data-name="' + esc(k) + '" data-n="' + total + '">刪除整個大分類</button></div>' +
+      '<div class="r" style="display:flex;gap:6px;align-items:center"><input class="cin" data-big="" data-old="' + esc(k) + '" value="' + esc(k) + '" maxlength="40" style="flex:1;font-weight:700" aria-label="大分類名稱"><button class="btn l s" data-ct="renbig" data-name="' + esc(k) + '">改名</button><button class="btn l s" data-ct="bup" data-name="' + esc(k) + '" title="往上移" aria-label="大分類往上移">↑</button><button class="btn l s" data-ct="bdn" data-name="' + esc(k) + '" title="往下移" aria-label="大分類往下移">↓</button><button class="btn l s" data-ct="delbig" data-name="' + esc(k) + '" data-n="' + total + '">刪除整個大分類</button></div>' +
       (self[k] ? '<div class="m" style="margin:6px 0 0 4px">「' + esc(k) + '」本身有 ' + self[k].n + ' 項商品直接選了大分類(不屬於任何小分類)</div>' : '') +
-      '<div style="margin:8px 0 0 18px">' + (subs.map(function (x) { var sub = x.name.slice(k.length + 1); return '<div class="r" style="display:flex;gap:6px;align-items:center;margin:4px 0">└ <input class="cin" data-big="' + esc(k) + '" data-old="' + esc(x.name) + '" value="' + esc(sub) + '" maxlength="40" style="flex:1" aria-label="小分類名稱"><span class="m" style="white-space:nowrap">' + x.n + ' 項</span><button class="btn l s" data-ct="ren" data-name="' + esc(x.name) + '">改名</button><button class="btn l s" data-ct="del" data-name="' + esc(x.name) + '" data-n="' + x.n + '">刪除</button></div>'; }).join('') || '<div class="m">還沒有小分類</div>') +
+      '<div style="margin:8px 0 0 18px">' + (subs.map(function (x) { var sub = x.name.slice(k.length + 1); return '<div class="r" style="display:flex;gap:6px;align-items:center;margin:4px 0">└ <input class="cin" data-big="' + esc(k) + '" data-old="' + esc(x.name) + '" value="' + esc(sub) + '" maxlength="40" style="flex:1" aria-label="小分類名稱"><span class="m" style="white-space:nowrap">' + x.n + ' 項</span><button class="btn l s" data-ct="ren" data-name="' + esc(x.name) + '">改名</button><button class="btn l s" data-ct="sup" data-name="' + esc(x.name) + '" title="往上移" aria-label="小分類往上移">↑</button><button class="btn l s" data-ct="sdn" data-name="' + esc(x.name) + '" title="往下移" aria-label="小分類往下移">↓</button><button class="btn l s" data-ct="del" data-name="' + esc(x.name) + '" data-n="' + x.n + '">刪除</button></div>'; }).join('') || '<div class="m">還沒有小分類</div>') +
       '<div class="r" style="display:flex;gap:6px;margin-top:8px"><input class="csub" data-big="' + esc(k) + '" placeholder="在「' + esc(k) + '」底下新增小分類" maxlength="40" style="flex:1"><button class="btn a s" data-ct="addsub" data-name="' + esc(k) + '">新增小分類</button></div></div></div>';
   }).join('');
   return out || '<p class="m">還沒有分類</p>';
@@ -2255,6 +2255,16 @@ document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-ct]'); if (!b) return;
   var n = b.dataset.name, t = b.dataset.ct, row = b.parentNode;
   var fail2 = function (er) { tell(er.message); };
+  if (t === 'bup' || t === 'bdn' || t === 'sup' || t === 'sdn') {
+    var big = [], g = {}, self = {};
+    CL.forEach(function (x) { var k = x.name.split('/')[0]; if (!g[k]) { g[k] = []; big.push(k); } if (x.name === k) self[k] = 1; else g[k].push(x.name); });
+    var sw = function (arr, v, d) { var i = arr.indexOf(v), j = i + d; if (i < 0 || j < 0 || j >= arr.length) return false; arr[i] = arr[j]; arr[j] = v; return true; };
+    var ok = (t === 'bup' || t === 'bdn') ? sw(big, n, t === 'bup' ? -1 : 1) : sw(g[n.split('/')[0]], n, t === 'sup' ? -1 : 1);
+    if (!ok) return;
+    var ol = []; big.forEach(function (k) { if (self[k]) ol.push(k); ol = ol.concat(g[k]); });
+    CL = ol.map(function (c) { return CL.filter(function (x) { return x.name === c; })[0]; }); drawSettings();
+    call('adminCatOrder', T, ol).then(function (r) { catSet(r); catRefresh(); }).catch(fail2); return;
+  }
   if (t === 'ren' || t === 'renbig') {
     var inp = row.querySelector('.cin'), v = inp.value.trim();
     if (t === 'ren') { if (v.indexOf('/') >= 0) { tell('小分類名稱不能包含「/」'); return; } call('adminRenameCat', T, n, inp.dataset.big + '/' + v).then(function (r) { catSet(r); catRefresh(); }).catch(fail2); }

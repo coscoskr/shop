@@ -148,7 +148,27 @@ function diff_(a, b) {
     .map(function (k) { return k + ':' + (a[k] == null ? '' : a[k]) + '→' + b[k]; }).join(';');
 }
 function settings_() { var s = {}; rows_('設定').forEach(function (r) { s[r.項目] = r.值; }); return s; }
-function cats_() { return rows_('類別').map(function (r) { return String(r.類別); }); }
+var CORD_ = '分類排序';
+/** 分類清單:照後台設定的順序(設定「分類排序」);沒排過的照原本建立順序放最後 */
+function catOrd_() { try { var a = JSON.parse(String(settings_()[CORD_] || '[]')); return Array.isArray(a) ? a.map(String) : []; } catch (e) { return []; } }
+function cats_() {
+  var al = rows_('類別').map(function (r) { return String(r.類別); }), od = catOrd_();
+  if (!od.length) return al;
+  var ix = {}; od.forEach(function (n, i) { if (!(n in ix)) ix[n] = i; });
+  return al.map(function (n, i) { return { n: n, k: n in ix ? ix[n] : 1e6 + i }; }).sort(function (a, b) { return a.k - b.k; }).map(function (x) { return x.n; });
+}
+/** 後台調整分類順序:傳入完整的分類名稱順序(大分類/小分類) */
+function adminCatOrder(tk, names) {
+  var u = me_(tk);
+  lk_(function () {
+    var cur = cats_(), want = (Array.isArray(names) ? names : []).map(String).filter(function (n, i, a) { return cur.indexOf(n) >= 0 && a.indexOf(n) === i; });
+    cur.forEach(function (n) { if (want.indexOf(n) < 0) want.push(n); });
+    setSet_(CORD_, JSON.stringify(want));
+    var bigs = []; want.forEach(function (c) { var k = c.split('/')[0]; if (bigs.indexOf(k) < 0) bigs.push(k); });
+    log_(u.acc, '分類排序', '', bigs.join('、'));
+  });
+  return catList_();
+}
 function cs_(s) { return String(s || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
 
 /* ---------- 價格 ---------- */
@@ -746,6 +766,7 @@ function adminAddCat(tk, name) {
 /** 依對照表 {舊名:新名} 改分類名稱,並同步商品、會員等級適用類別、活動範圍值 */
 function renameCats_(map) {
   var olds = Object.keys(map);
+  var od0 = catOrd_(); if (od0.length) setSet_(CORD_, JSON.stringify(od0.map(function (c) { return map[c] !== undefined ? map[c] : c; })));
   var fix = function (str) { return cs_(str).map(function (c) { return map[c] !== undefined ? map[c] : c; }).join(','); };
   var hit = function (str) { return cs_(str).some(function (c) { return map[c] !== undefined; }); };
   rows_('類別').forEach(function (r) { var o = String(r.類別); if (map[o] !== undefined) { var n = cp_(r); n.類別 = map[o]; put_('類別', r._r, n); } });
