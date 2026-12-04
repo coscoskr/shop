@@ -1333,14 +1333,23 @@ function goPay(sid, kind) {
     setTimeout(function () { f.submit(); }, 900);
   }).withFailureHandler(function (er) { var e2 = $('#paye'); if (e2) e2.textContent = er.message; warn(er.message); }).memberPayStart(mt, sid, kind || 'Credit');
 }
+/* LIFF 登入完要回到的網址:帶著原本在看的商品(?p=)等參數;從 liff.line.me 進來時參數藏在 liff.state 裡,要拆出來 */
+function liffBack() {
+  var u = new URL(location.href), st = u.searchParams.get('liff.state') || '';
+  ['liff.state', 'liffClientId', 'liffRedirectUri', 'code', 'state', 'error', 'error_description'].forEach(function (k) { u.searchParams.delete(k); });
+  if (st) { try { var i = st.indexOf('?'), s2 = new URLSearchParams(i >= 0 ? st.slice(i + 1) : ''); s2.forEach(function (v, k) { u.searchParams.set(k, v); }); } catch (e) {} }
+  try { if (u.searchParams.get('p')) localStorage.setItem('lret', JSON.stringify({ p: u.searchParams.get('p'), s: (function () { var x = new URLSearchParams(u.search); x.delete('p'); x.delete('m'); return x.toString(); })(), t: Date.now() })); } catch (e) {}
+  return u.origin + u.pathname + u.search;
+}
+function liffLogin() { try { liff.login({ redirectUri: liffBack() }); } catch (e) { liff.login(); } }
 /* LIFF:從 LINE 內開啟網站時自動登入(只需按一次「允許」) */
 function liffBoot() {
   var id = D && D.line && D.line.liff; if (!id || LT || window.__liff) return; window.__liff = 1;
   var sc = document.createElement('script'); sc.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
   sc.onload = function () {
     liff.init({ liffId: id }).then(function () {
-      if (!liff.isLoggedIn()) { if (liff.isInClient() || /[?&]liff\.state|liff\.line\.me/.test(location.href + document.referrer)) liff.login(); return; }
-      var it = liff.getIDToken(); if (!it) { liff.logout(); liff.login(); return; }
+      if (!liff.isLoggedIn()) { if (liff.isInClient() || /[?&]liff\.state|liff\.line\.me/.test(location.href + document.referrer)) liffLogin(); return; }
+      var it = liff.getIDToken(); if (!it) { liff.logout(); liffLogin(); return; }
       google.script.run.withSuccessHandler(function (r) {
         LT = r.token; mt = LT; try { localStorage.setItem('lt', LT); sessionStorage.removeItem('liffRetry'); } catch (e) {}
         try { var u3 = new URLSearchParams(location.search); ['code', 'state', 'liffClientId', 'liffRedirectUri', 'liff.state'].forEach(function (k) { u3.delete(k); }); var s3 = u3.toString(); history.replaceState(null, '', location.pathname + (s3 ? '?' + s3 : '')); } catch (e) {}
@@ -1348,7 +1357,7 @@ function liffBoot() {
         setLg(); memLoad(function () { setLg(); }); try { xmzAuto(); } catch (e) {}
       }).withFailureHandler(function (e) {
         var tried = ''; try { tried = sessionStorage.getItem('liffRetry') || ''; sessionStorage.setItem('liffRetry', '1'); } catch (x) {}
-        if (!tried) { try { liff.logout(); } catch (x) {} liff.login(); return; }
+        if (!tried) { try { liff.logout(); } catch (x) {} liffLogin(); return; }
         $('#notice').hidden = false; $('#notice').textContent = e.message || 'LINE 登入失敗';
       }).lineLiff(it, liff.getAccessToken());
     }).catch(function () {});
