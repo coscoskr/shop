@@ -302,10 +302,10 @@ shopCall(google.script.run.withSuccessHandler(function (d) {
   var RV = loadView();
   nav(); grid(); pvBar();
   if (RV) afterView(RV);
-  var PID0 = ''; try { PID0 = new URLSearchParams(location.search).get('p') || ''; } catch (e) {}
+  var PID0 = urlP();
   if (BOOT.token) memLoad(function () { friendGate(function () { if (PID0 && byId(PID0)) { if ($('#dlg').open) $('#dlg').close(); setLg(); } else { show(memList()); hlOrder(); } }, true); }); // 登入前在看商品 → 登入後留在那個商品
   else if (PEND_S || HL_O || /[?&]m=1/.test(location.search)) { if (LT) { mt = LT; memLoad(function () { show(memList()); hlOrder(); }); } else show(memLogin()); }
-  try { var pid0 = new URLSearchParams(location.search).get('p'); if (pid0) { var pp0 = byId(pid0); if (pp0) { cur = pp0; dq = 1; show(detail(cur)); } } } catch (e0) {}
+  try { var pid0 = urlP(); if (pid0) { var pp0 = byId(pid0); if (pp0) { cur = pp0; dq = 1; show(detail(cur)); } } } catch (e0) {}
   liffBoot();
   resumeDraft();
 }).withFailureHandler(function (e) { if (PVT) { try { localStorage.removeItem('pvt'); } catch (e2) {} location.reload(); return; } $('#grid').innerHTML = '<p>載入失敗:' + esc(e.message) + '</p>'; }));
@@ -394,6 +394,12 @@ function setLg() {
   $('#hmi').style.display = hasPic ? 'none' : '';
   $('#hun').textContent = me ? (me.name || '會員') : (LT ? '' : on ? 'LINE 登入' : '會員專區');
   chatDot();
+}
+/* 網址上的商品編號:一般是 ?p=,從 liff.line.me 開進來時會包在 liff.state 裡(?liff.state=%3Fp%3DP092) */
+function urlP() {
+  try { var u = new URLSearchParams(location.search), p = u.get('p'); if (p) return p;
+    var st = u.get('liff.state') || ''; var i = st.indexOf('?'); if (i >= 0) return new URLSearchParams(st.slice(i + 1)).get('p') || '';
+  } catch (e) {} return '';
 }
 /* 登入後回到原本的畫面:登入前記下正在看的商品/分類,登入回來後自動打開(LINE 登入會離開網站再回來) */
 function retNow() {
@@ -1352,8 +1358,13 @@ function liffBoot() {
       var it = liff.getIDToken(); if (!it) { liff.logout(); liffLogin(); return; }
       google.script.run.withSuccessHandler(function (r) {
         LT = r.token; mt = LT; try { localStorage.setItem('lt', LT); sessionStorage.removeItem('liffRetry'); } catch (e) {}
+        var lp = urlP();
         try { var u3 = new URLSearchParams(location.search); ['code', 'state', 'liffClientId', 'liffRedirectUri', 'liff.state'].forEach(function (k) { u3.delete(k); }); var s3 = u3.toString(); history.replaceState(null, '', location.pathname + (s3 ? '?' + s3 : '')); } catch (e) {}
-        try { var dl1 = document.getElementById('dlg'); if (!(dl1 && dl1.open)) retGo(); else retTake(); } catch (e) {} // 登入前在看的商品,登入後自動打開
+        try { // 登入前在看的商品,登入後自動打開(就算有其他視窗開著,也換成那個商品)
+          var rr = retTake(), rp = lp || (rr && rr.p) || '', dl1 = document.getElementById('dlg');
+          if (rp && byId(rp) && !(dl1 && dl1.open && cur && cur.id === rp && VIEWP === rp)) { try { var u4 = new URL(location.href); u4.searchParams.set('p', rp); history.replaceState(null, '', u4.pathname + u4.search); } catch (e) {} cur = byId(rp); dq = 1; show(detail(cur)); }
+          else if (!rp && rr && rr.s) { try { var u5 = new URL(location.href); u5.search = rr.s; history.replaceState(null, '', u5.pathname + u5.search); } catch (e) {} }
+        } catch (e) {}
         setLg(); memLoad(function () { setLg(); }); try { xmzAuto(); } catch (e) {}
       }).withFailureHandler(function (e) {
         var tried = ''; try { tried = sessionStorage.getItem('liffRetry') || ''; sessionStorage.setItem('liffRetry', '1'); } catch (x) {}
