@@ -2092,7 +2092,18 @@ function deleteOrder_(u, oid) {
     // 預購商品已經到貨(貨在手上):不加回預購名額,記成「待到貨」的庫存進貨,等老闆確認要不要上現貨
     if (String(l.到貨狀態) === '已到貨' && rdyIs_(p) && !rdyLine_(p, l)) { held.push(holdStock_(p, l, u.acc, '刪除訂單 ' + oid + ' 多出來')); return; }
     // 預購商品已經跟廠商叫貨、還沒到貨:貨還是會來,記成「待到貨」的庫存進貨(到貨時先分給在等的訂單,剩下變現貨),不加回預購名額
-    if (String(l.到貨狀態) === '待到貨' && String(l.叫貨狀態) === '已叫貨' && rdyIs_(p) && !rdyLine_(p, l) && String(l.型態) !== '現貨') { held.push(holdStock_(p, l, u.acc, '刪除訂單 ' + oid + ' 已叫貨還沒到')); return; }
+    // 先分給同商品同規格、還沒叫貨的其他訂單(照訂單順序,整列數量夠才分),剩下的才轉庫存
+    if (String(l.到貨狀態) === '待到貨' && String(l.叫貨狀態) === '已叫貨' && rdyIs_(p) && !rdyLine_(p, l) && String(l.型態) !== '現貨') {
+      var left = Number(l.數量) || 0;
+      rows_('訂單明細').filter(function (x) { return String(x.訂單ID) !== oid && String(x.商品ID) === String(l.商品ID) && !String(x.叫貨狀態 || '') && String(x.到貨狀態) === '待到貨' && !x.出貨單ID; })
+        .sort(function (a, b) { return String(a.訂單ID) < String(b.訂單ID) ? -1 : 1; })
+        .forEach(function (x) { var q = Number(x.數量) || 0; if (!q || q > left) return;
+          var n = cp_(x); n.叫貨狀態 = '已叫貨'; n.叫貨人 = String(l.叫貨人 || u.acc); n.叫貨時間 = String(l.叫貨時間 || now_()); put_('訂單明細', x._r, n); left -= q;
+          log_(u.acc, '標記叫貨', x.訂單ID + ' ' + x.品名, '已叫貨(刪除訂單 ' + oid + ' 多出來、已跟廠商叫的 ' + q + ' 件)');
+          held.push('→ 轉給 ' + x.訂單ID + ' ' + (ord_(String(x.訂單ID)).姓名 || '') + ' ' + x.品名 + ' ×' + q + '(已標記已叫貨)'); });
+      if (left > 0) { var l2 = cp_(l); l2.數量 = left; held.push(holdStock_(p, l2, u.acc, '刪除訂單 ' + oid + ' 已叫貨還沒到')); }
+      return;
+    }
     lineBack_(p, l, String(l.規格 || ''), Number(l.數量));
   });
   lines.forEach(function (l) { bagUndo_(oid, String(l.商品ID), ps); }); // 大禮包內容放回庫存
@@ -2119,7 +2130,7 @@ function holdStock_(p, l, who, why) {
 }
 function heldMsg_() {
   var h = DELHELD_ || []; DELHELD_ = null;
-  return h.length ? '\n\n已到貨或已叫貨的商品先放進庫存表(待到貨,還沒上現貨):\n・' + h.join('\n・') + '\n貨到了請到「訂單明細」把這筆【庫存】改成「已到貨」(會先分給在等的訂單,剩下才變現貨);跟廠商退掉、不要的到「庫存表」刪除。' : '';
+  return h.length ? '\n\n已到貨或已叫貨的商品,先分給還沒叫貨的訂單,剩下放進庫存表(待到貨,還沒上現貨):\n・' + h.join('\n・') + '\n貨到了請到「訂單明細」把這筆【庫存】改成「已到貨」(會先分給在等的訂單,剩下才變現貨);跟廠商退掉、不要的到「庫存表」刪除。' : '';
 }
 function adminDeleteOrder(tk, oid) {
   var u = me_(tk); DELHELD_ = null;
