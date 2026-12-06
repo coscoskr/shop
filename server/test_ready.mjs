@@ -102,6 +102,17 @@ ok(r.ok && JSON.stringify((await shop('擴香禮盒')).ready) === before5, 'old 
   const k6 = DB['庫存進貨'].slice(k0);
   ok(r.ok && k6.length === 1 && Number(k6[0].qty) === 2 && k6[0].arrival_status === '待到貨' && /庫存表/.test(r.result.msg || ''), 'delete order with arrived pre-order line → 庫存進貨 待到貨 (ask before listing) ' + (r.result && r.result.msg));
   ok(Number(DB['商品'].find(p => p.id === BOX).stock) === st6 && JSON.stringify((await shop('擴香禮盒')).ready) === rd6, 'pre-order quota and ready stock unchanged'); }
+{ // 已叫貨、還沒到貨的預購品項:刪訂單 → 庫存進貨 待到貨(貨還是會來),不加回預購名額;沒叫貨的照舊只退名額
+  DB['商品'].find(p => p.id === BOX).stock = 5;
+  r = await buy([{ id: BOX, qty: 1 }]); const O7 = DB['訂單'][DB['訂單'].length - 1].order_id;
+  Object.assign(lineOf(O7, BOX), { ordered_status: '已叫貨', ordered_by: 'cow', ordered_at: '2026-12-04 12:00:00' });
+  const st7 = Number(DB['商品'].find(p => p.id === BOX).stock), k0 = DB['庫存進貨'].length;
+  r = await call('adminDeleteOrder', tk, O7); const k7 = DB['庫存進貨'].slice(k0);
+  ok(r.ok && k7.length === 1 && Number(k7[0].qty) === 1 && k7[0].arrival_status === '待到貨' && Number(k7[0].cost) === 700 && /已叫貨/.test(r.result.msg || ''), 'delete order with ordered-but-not-arrived line → 庫存進貨 待到貨: ' + (r.result && r.result.msg));
+  ok(Number(DB['商品'].find(p => p.id === BOX).stock) === st7, 'quota not returned for ordered line');
+  r = await buy([{ id: BOX, qty: 1 }]); const O8 = DB['訂單'][DB['訂單'].length - 1].order_id; const st8 = Number(DB['商品'].find(p => p.id === BOX).stock), k8 = DB['庫存進貨'].length;
+  r = await call('adminDeleteOrder', tk, O8);
+  ok(r.ok && DB['庫存進貨'].length === k8 && Number(DB['商品'].find(p => p.id === BOX).stock) === st8 + 1, 'not-ordered line: quota returned, no stock record'); }
 ok(lineOf(O4, BOX).ordered_by === '預購現貨', 'lines taken from ready stock are marked 叫貨人=預購現貨');
 { // 庫存進貨已到貨時,有訂單在等就先照下單順序分給訂單,剩下的才變現貨
   DB['商品'].find(p => p.id === HAT).stock = 10;
