@@ -156,4 +156,13 @@ ok(lineOf(O4, BOX).ordered_by === '預購現貨', 'lines taken from ready stock 
   const sh = await shop('貓耳毛帽'); const rdy = sh.ready || {};
   ok(sh.rdyOnly === true && sh.specs.every(k => sh.specQty[k] === Number(rdy[k] || 0)), 'ready-only: specs without ready stock are sold out ' + JSON.stringify(sh.specQty) + ' ' + JSON.stringify(rdy));
   hp.stock = keep; }
+{ // 商品原本沒成本,下單後才補上:明細的成本一起補
+  r = await call('adminSaveProduct', tk, { name: '鴨絨外套', price: 2490, stock: '', unlimited: true, type: '預購', tiers: '', cats: ['外套'], on: true, vendor: '酷柏', cost: '', taxIncl: true, source: '', newBrand: 'Guess' });
+  const PID = (await shop('鴨絨外套')).id;
+  r = await buy([{ id: PID, qty: 1 }]); const OC = DB['訂單'][DB['訂單'].length - 1].order_id;
+  ok(lineOf(OC, PID).cost === '' || lineOf(OC, PID).cost == null, 'line has no cost at first');
+  r = await call('adminSaveProduct', tk, { id: PID, name: '鴨絨外套', price: 2490, stock: '', unlimited: true, type: '預購', tiers: '', cats: ['外套'], on: true, vendor: '酷柏', cost: 1768, taxIncl: true, source: '', brand: 'Guess' });
+  ok(r.ok && Number(lineOf(OC, PID).cost) === 1768, 'cost filled into existing line: ' + (r.error || lineOf(OC, PID).cost));
+  r = await call('adminSaveProduct', tk, { id: PID, name: '鴨絨外套', price: 2490, stock: '', unlimited: true, type: '預購', tiers: '', cats: ['外套'], on: true, vendor: '酷柏', cost: 1800, taxIncl: true, source: '', brand: 'Guess' });
+  ok(Number(lineOf(OC, PID).cost) === 1768, 'later cost change does not overwrite line cost'); }
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

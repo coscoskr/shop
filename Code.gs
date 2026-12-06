@@ -978,6 +978,11 @@ function adminSaveProduct(tk, d) {
     row.上架時間 = old && old.上架 === 'Y' && row.上架 === 'Y' ? String(old.上架時間 || '') : '';
     put_('商品', old ? old._r : 0, row);
     put_('商品_內部', oi ? oi._r : 0, inn);
+    // 商品原本沒填成本、這次補上:已經下單但明細沒成本的(還沒付廠商款),一起補上這個成本,報表利潤才不會是 0
+    var fillN = 0;
+    if (inn.成本 !== '' && !(oi && oi.成本 !== '' && oi.成本 != null)) rows_('訂單明細').forEach(function (l) {
+      if (bp_(l.商品ID) !== id || (l.成本 !== '' && l.成本 != null) || String(l.廠商付款ID || '')) return;
+      var n = cp_(l); n.成本 = inn.成本; n.成本含稅 = inn.成本含稅; if (!String(n.廠商 || '')) n.廠商 = inn.廠商; put_('訂單明細', l._r, n); fillN += Number(l.數量) || 0; });
     var lim0 = limOf_(id), lim1 = (d.limit === '' || d.limit == null) ? 0 : Math.floor(Number(d.limit));
     if (!(lim1 >= 0) || lim1 > 999) throw new Error('每人限購件數不正確');
     if (lim1 !== lim0) setSet_(LIM_ + id, lim1 ? String(lim1) : '');
@@ -989,7 +994,7 @@ function adminSaveProduct(tk, d) {
     if (wa1 !== wa0) setSet_(WAS_ + id, wa1 ? String(wa1) : '');
     var nc0 = String(settings_()[NOCODE_ + id] || '') === 'Y', nc1 = d.nocode === undefined ? nc0 : !!d.nocode;
     if (nc1 !== nc0) setSet_(NOCODE_ + id, nc1 ? 'Y' : '');
-    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', nc1 !== nc0 ? (nc1 ? '設為不能使用折扣碼' : '取消不能使用折扣碼') : '', rdyMv].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
+    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', fillN ? '已下單沒成本的 ' + fillN + ' 件補上成本 ' + inn.成本 : '', nc1 !== nc0 ? (nc1 ? '設為不能使用折扣碼' : '取消不能使用折扣碼') : '', rdyMv].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
     [].concat(d.cb || []).slice(0, 20).forEach(function (x) { if (x && x.proid) cbBindDo_(u, id, x); }); // 同一次儲存一起綁定酷柏商品(可一次綁多個顏色;規格不對會整筆不存,畫面會顯示原因)
     return adminProducts_();
   } finally { L.releaseLock(); }
