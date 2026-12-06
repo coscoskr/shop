@@ -757,8 +757,9 @@ function detail(p) {
 /* 有全館/類別折扣活動的商品:顯示原價劃線＋折扣價(實際折扣在結帳時套用) */
 function priceHtml(p) {
   var now = p.sale && p.sale.price < p.price ? p.sale.price : p.price, was = Math.max(p.was || 0, p.price);
-  if (!(was > now)) return '<span class="pr">' + money(p.price) + '</span>';
-  return '<s class="opr">' + money(was) + '</s> <span class="pr spr">' + money(now) + '</span>';
+  var nc = p.nocode ? ' <small class="ncd" style="color:#a33;font-size:.8em;white-space:nowrap">不適用折扣碼</small>' : '';
+  if (!(was > now)) return '<span class="pr">' + money(p.price) + '</span>' + nc;
+  return '<s class="opr">' + money(was) + '</s> <span class="pr spr">' + money(now) + '</span>' + nc;
 }
 function itemRow(p, id, u, n, edit) {
   var orig = p.price > u ? '<s>' + money(p.price) + '</s>' : '';

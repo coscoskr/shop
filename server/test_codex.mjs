@@ -26,4 +26,12 @@ r = await call('quote', '', [{ id: 'P1', qty: 1 }, { id: 'P2', qty: 2 }], 0, 'XM
 r = await call('quote', '', [{ id: 'P1', qty: 1 }], 0, 'XMAS80'); ok(r.result.discount === 0 && r.result.codeOk === false, 'luxury only: not usable');
 r = await call('placeOrder', { name: '王', phone: '0912345678', email: 'a@b.co', items: [{ id: 'P2', qty: 1 }], code: 'XMAS80' }); ok(r.ok, 'order with code');
 r = await call('quote', '', [{ id: 'P2', qty: 1 }], 0, 'XMAS80'); ok(r.result.discount === 0 && r.result.codeOk === false, 'limit 1 reached: ' + JSON.stringify([r.result.discount, r.result.codeOk]));
+// 商品層級「不能使用任何折扣碼」:沒有排除分類的折扣碼也不算這個商品
+DB['商品'].push({ id: 'P3', name: '水桶包', categories: '精品/包包', sale_type: '預購', price: 18500, stock: 1, arrival: '', on_sale: 'Y', specs: '' });
+r = await call('adminSaveCode', tk, { code: 'LOVE5', type: '百分比', value: 5, note: 't', limit: '', min: '', start: '', end: '', excl: '' });
+r = await call('quote', '', [{ id: 'P3', qty: 1 }, { id: 'P2', qty: 2 }], 0, 'LOVE5'); ok(r.result.discount === 925 + 50, 'before flag: bag discounted ' + r.result.discount);
+DB['設定'].push({ key: '不適用折扣碼 P3', value: 'Y', ord: 999 });
+r = await call('quote', '', [{ id: 'P3', qty: 1 }, { id: 'P2', qty: 2 }], 0, 'LOVE5'); ok(r.result.discount === 50, 'flagged bag excluded from code: ' + r.result.discount);
+r = await call('quote', '', [{ id: 'P3', qty: 1 }], 0, 'LOVE5'); ok(r.result.discount === 0 && r.result.codeOk === false, 'bag only: code not usable');
+r = await call('getShop'); ok(r.result.products.find(p => p.id === 'P3').nocode === true, 'shop shows nocode flag');
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
