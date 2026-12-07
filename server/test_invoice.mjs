@@ -21,6 +21,9 @@ import { ecpayCfg, encData, decData } from './ecpay.js';
 const cfg = ecpayCfg({}); const seen = [];
 let mode = 'ok';
 globalThis.fetch = async (url, init) => { const b = JSON.parse(init.body); const d = await decData(cfg, b.Data); seen.push({ url, d });
+  if (mode === 'dup' || mode === 'void') { const isGet = /GetIssue/.test(url);
+    const out2 = !isGet ? { RtnCode: 5000049, RtnMsg: '自訂編號重複' } : { RtnCode: 1, IIS_Number: 'ZZ99999999', IIS_Create_Date: '2026-12-01 10:00:00', IIS_Random_Number: '5678', IIS_Invalid_Status: mode === 'void' ? '1' : '0', IIS_Relate_Number: d.RelateNumber };
+    return { status: 200, text: async () => JSON.stringify({ TransCode: 1, Data: await encData(cfg, out2) }) }; }
   const out = mode === 'ok' ? { RtnCode: 1, RtnMsg: '開立發票成功', InvoiceNo: 'AB' + String(10000000 + seen.length), InvoiceDate: '2026-11-18 12:00:00', RandomNumber: '1234' } : { RtnCode: 5000001, RtnMsg: '格式錯誤' };
   return { status: 200, text: async () => JSON.stringify({ TransCode: 1, Data: await encData(cfg, out) }) }; };
 let r; const r0 = await call('adminLogin', 'admin', 'Passw0rd!'); const tk = r0.result.token;
@@ -43,4 +46,15 @@ r = await call('adminDeleteShip', tk, 'S1'); ok(!r.ok, 'cannot delete invoiced: 
 r = await call('adminOrders', tk, {}); 
 mode = 'bad'; S('S2').status = '已出貨';
 r = await call('adminIssueInvoice', tk, ['S2']); ok(r.ok && /開立失敗 1/.test(r.result.msg) && !S('S2').invoice_no, 'failure reported: ' + r.result.msg.split('\n').slice(-1));
+// ---- 不可重複開立 ----
+// 1) 同一張出貨單在一次請求裡出現兩次 → 只送一次
+mode = 'ok'; DB['出貨單'].push(ship('S6', '已出貨')); let n0 = seen.length;
+r = await call('adminIssueInvoice', tk, ['S6', 'S6']); ok(r.ok && seen.length === n0 + 1 && S('S6').invoice_no, 'same id twice in one batch -> issued once');
+// 2) 綠界那邊已經開過(例如兩個人同時按、或上次寫回失敗),我們資料庫還沒記到 → 不再開新的,改查回原本那張寫回
+DB['出貨單'].push(ship('S7', '已出貨')); mode = 'dup'; n0 = seen.length;
+r = await call('adminIssueInvoice', tk, ['S7']); ok(r.ok && /ZZ99999999/.test(S('S7').invoice_no) && seen.filter((x, i) => i >= n0 && /\/Issue$/.test(x.url)).length === 1, 'already issued at ECPay -> recovered existing number, no new invoice: ' + S('S7').invoice_no);
+r = await call('adminIssueInvoice', tk, ['S7']); ok(r.ok && /已開過發票/.test(r.result.msg), 'after recovery -> skipped');
+// 3) 綠界那張已作廢 → 不會自動重開,回報失敗讓人工處理
+DB['出貨單'].push(ship('S8', '已出貨')); mode = 'void';
+r = await call('adminIssueInvoice', tk, ['S8']); ok(r.ok && !S('S8').invoice_no && /開立失敗 1/.test(r.result.msg), 'voided at ECPay -> not re-issued automatically');
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

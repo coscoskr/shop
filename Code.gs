@@ -2493,6 +2493,7 @@ function adminMergeShips(tk, ids) {
       if (String(s.狀態) !== String(t.狀態)) throw new Error('狀態不同不能合併,請先改成相同狀態(' + t.出貨單ID + ' ' + t.狀態 + '、' + id + ' ' + s.狀態 + ')');
       if (f.indexOf(String(s.狀態)) >= si_(s.付款方式) || s.狀態 === '已退回' || s.狀態 === '可自取') throw new Error('出貨單 ' + id + ' 已出貨/可自取/已退回,不能合併');
       if (s.物流單號) throw new Error('出貨單 ' + id + ' 已填物流單號,不能合併');
+      if (String(s.發票號碼 || '')) throw new Error('出貨單 ' + id + ' 已開立發票(' + s.發票號碼 + '),不能合併');
     });
     var tid = String(t.出貨單ID), others = S.slice(1), oset = {}, oids = [], sub = 0, disc = 0, cred = 0, fee0 = 0, alloc = {}, cdet = {}, notes = [], l5 = [], items = [];
     var J = function (x) { try { return JSON.parse(x || '{}') || {}; } catch (e) { return {}; } };
