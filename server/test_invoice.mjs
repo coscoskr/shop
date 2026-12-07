@@ -29,7 +29,7 @@ globalThis.fetch = async (url, init) => { const b = JSON.parse(init.body); const
   const out = mode === 'ok' ? { RtnCode: 1, RtnMsg: '開立發票成功', InvoiceNo: 'AB' + String(10000000 + seen.length), InvoiceDate: '2026-11-18 12:00:00', RandomNumber: '1234' } : { RtnCode: 5000001, RtnMsg: '格式錯誤' };
   return { status: 200, text: async () => JSON.stringify({ TransCode: 1, Data: await encData(cfg, out) }) }; };
 let r; const r0 = await call('adminLogin', 'admin', 'Passw0rd!'); const tk = r0.result.token;
-const ship = (id, st, extra) => Object.assign({ ship_id: id, order_id: 'O1', status: st, name: '王小明', phone: '0912-345-678', pay_method: '匯款', receiver: 'x', subtotal: 1000, promo_discount: 100, credit_used: 50, shipping: 60, total: 910, line_id: '', invoice_no: '', invoice_date: '' }, extra || {});
+const ship = (id, st, extra) => Object.assign({ remit_info: '銀行:富邦銀行(012)\n帳號:8212', ship_id: id, order_id: 'O1', status: st, name: '王小明', phone: '0912-345-678', pay_method: '匯款', receiver: 'x', subtotal: 1000, promo_discount: 100, credit_used: 50, shipping: 60, total: 910, line_id: '', invoice_no: '', invoice_date: '' }, extra || {});
 DB['出貨單'].push(ship('S1', '已出貨'), ship('S2', '待匯款'), ship('S3', '已出貨', { phone: '04-1234567' }), ship('S4', '已出貨', { subtotal: 300, promo_discount: 0, credit_used: 0, shipping: 0, total: 300 }));
 DB['訂單明細'].push({ order_id: 'O1', product_name: '包包', qty: 1, unit_price: 700, line_total: 700, ship_id: 'S1', spec: '黑' }, { order_id: 'O1', product_name: '帽子', qty: 3, unit_price: 100, line_total: 300, ship_id: 'S1' },
   { order_id: 'O1', product_name: '襪子', qty: 3, unit_price: 100, line_total: 300, ship_id: 'S4' });
@@ -77,4 +77,8 @@ DB['設定'].push({ key: '自動開發票起始日', value: '2026-12-07' });
 r = await cron('K1');
 ok(r.ok && S('C2').invoice_no && S('H1').invoice_no && !S('C1').invoice_no && !S('H0').invoice_no && !S('R1').invoice_no, 'cron issues picked CVS + shipped home since start date only: ' + (r.ok ? r.result.ok : r.error));
 const n1 = seen.length; r = await cron('K1'); ok(r.ok && r.result.ok === 0 && seen.length === n1, 'cron second run issues nothing');
+// ---- 只開進富邦的款項 ----
+mode = 'ok'; DB['出貨單'].push(ship('M1', '已出貨', { remit_info: '銀行:中國信託(822)' }), ship('M2', '已出貨', { remit_info: '' }), ship('M3', '已自取付款', { pay_method: '付現金', ship_method: '自取' }), ship('M4', '已出貨', { pay_method: '刷卡', remit_info: '' }));
+r = await call('adminIssueInvoice', tk, ['M1', 'M2', 'M3', 'M4']);
+ok(r.ok && !S('M1').invoice_no && !S('M2').invoice_no && !S('M3').invoice_no && S('M4').invoice_no && /中國信託/.test(r.result.msg) && /付現金不開/.test(r.result.msg), 'only Fubon transfer / card / 賣貨便: ' + (r.ok ? r.result.msg.split('\n').filter(x => /M\d/.test(x)).join(' | ') : r.error));
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
