@@ -53,6 +53,11 @@ r = await cb('2068'); ok(r === '1|OK' && S('S1').status === '已出貨' && !!S('
 r = await cb('2068'); ok(r === '1|OK' && S('S1').status === '已出貨', '2068 repeat ok');
 r = await cb('2063'); ok(r === '1|OK', 'arrive cb');
 { const st0 = S('S1').status; S('S1').status = '已查帳待出貨'; S('S1').shipped_at = ''; r = await cb('3032'); ok(r === '1|OK' && S('S1').status === '已出貨', '全家 3032 賣家已到門市寄件 → 已出貨 ' + S('S1').status); }
+{ let pushed = 0; globalThis.fetch = async (u) => { if (/line\.me/.test(String(u))) pushed++; return { ok: true, status: 200, text: async () => '{}' }; };
+  S('S1').status = '已出貨'; r = await cb('2067'); ok(r === '1|OK' && S('S1').status === '已取貨' && !!S('S1').picked_at && pushed === 0, '2067 已取件 → 已取貨, no LINE ' + S('S1').status + ' pushed=' + pushed);
+  r = await cb('2067'); ok(r === '1|OK' && S('S1').status === '已取貨', '2067 repeat ok');
+  S('S1').status = '已查帳待出貨'; S('S1').shipped_at = ''; r = await cb('3022'); ok(S('S1').status === '已取貨' && !!S('S1').shipped_at, '3022 directly → 已取貨 with shipped time');
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => '{}' }); }
 S('S1').status = '已出貨'; r = await cb('2074'); ok(r === '1|OK' && S('S1').status === '已出貨', 'prepaid return: status kept');
 r = await handleEcpayLogi({ rawBody: 'MerchantID=' + cfg.mid + '&AllPayLogisticsID=1&CheckMacValue=BAD', db: fakeDb, env: {} }); ok(r.startsWith('0|'), 'bad mac');
 const html = await handleEcpayMap({ rawBody: 'LogisticsSubType=FAMIC2C&CVSStoreID=F012&CVSStoreName=' + encodeURIComponent('全家台中店') + '&CVSAddress=x', db: fakeDb, env: {} });

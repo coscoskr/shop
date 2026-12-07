@@ -66,4 +66,15 @@ ok(r.ok && r.result.no === 'AB10000001' && r.result.live && r.result.live.IIS_Ra
 ok(seen.length === n0 + 1 && /GetIssue/.test(seen[n0].url) && seen[n0].d.InvoiceNo === 'AB10000001' && seen[n0].d.InvoiceDate === '2026-11-18', 'test-mode invoice queried by number+date');
 r = await call('adminInvoiceInfo', tk, 'S2'); ok(!r.ok && /還沒開立/.test(r.error), 'not issued -> error');
 r = await call('adminInvoiceInfo', 'bad', 'S1'); ok(!r.ok, 'needs login');
+// ---- 超商要已取貨才開、每日自動開立 ----
+mode = 'ok';
+DB['出貨單'].push(ship('C1', '已出貨', { ship_method: '店到店', pay_method: '賣貨便', shipped_at: '2026-12-07 10:00:00' }), ship('C2', '已取貨', { ship_method: '店到店', pay_method: '賣貨便', shipped_at: '2026-12-05 10:00:00', picked_at: '2026-12-07 15:00:00' }),
+  ship('H1', '已出貨', { ship_method: '宅配', shipped_at: '2026-12-07 11:00:00' }), ship('H0', '已出貨', { ship_method: '宅配', shipped_at: '2026-12-01 11:00:00' }), ship('R1', '已退回', { ship_method: '店到店', pay_method: '賣貨便', shipped_at: '2026-12-07 11:00:00' }));
+r = await call('adminIssueInvoice', tk, ['C1']); ok(r.ok && /已取貨/.test(r.result.msg) && !S('C1').invoice_no, 'CVS not picked up -> skipped');
+const cron = async (k) => { const { body } = await execute({ fn: 'cronInvoice', args: [k], db: fakeDb, env: { props: { INV_CRON_KEY: 'K1', ECPAY_INV_MID: '1', ECPAY_INV_KEY: cfg.key, ECPAY_INV_IV: cfg.iv } } }); return body; };
+r = await cron('bad'); ok(!r.ok, 'cron needs key');
+DB['設定'].push({ key: '自動開發票起始日', value: '2026-12-07' });
+r = await cron('K1');
+ok(r.ok && S('C2').invoice_no && S('H1').invoice_no && !S('C1').invoice_no && !S('H0').invoice_no && !S('R1').invoice_no, 'cron issues picked CVS + shipped home since start date only: ' + (r.ok ? r.result.ok : r.error));
+const n1 = seen.length; r = await cron('K1'); ok(r.ok && r.result.ok === 0 && seen.length === n1, 'cron second run issues nothing');
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

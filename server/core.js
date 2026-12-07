@@ -112,6 +112,30 @@ const SPECIAL = {
     return withRt(rt, () => code.INTERNAL.invSave_(tk, prep, results, cfg.test));
   },
 
+  // 每天 22:00 排程:自動開立「宅配已出貨、超商已取貨、自取已完成」且還沒開過的發票(金鑰放 props 的 INV_CRON_KEY)
+  async cronInvoice({ rt, args, props }) {
+    const key = String(props.INV_CRON_KEY || '');
+    if (!key || String(args[0] || '') !== key) throw new Error('forbidden');
+    const cfg = ecpayCfg(props);
+    if (cfg.test) return { msg: '綠界電子發票是測試環境,不自動開立' };
+    const L = withRt(rt, () => code.INTERNAL.invAutoList_());
+    if (L.off) return { msg: '自動開發票未啟用(設定「自動開發票起始日」)' };
+    const tot = { ok: 0, bad: 0, skip: 0, msgs: [] };
+    for (let i = 0; i < L.ids.length; i += 30) {
+      const prep = withRt(rt, () => code.INTERNAL.invPrep_(null, L.ids.slice(i, i + 30), false, '自動開發票'));
+      const results = [];
+      for (const it of prep.list) {
+        try { results.push(Object.assign({ sid: it.sid }, await ecpayIssue(cfg, it.data))); }
+        catch (e) { results.push({ sid: it.sid, ok: false, msg: String(e && e.message || e) }); }
+      }
+      const r = withRt(rt, () => code.INTERNAL.invSave_(null, prep, results, false));
+      tot.ok += r.ok; tot.bad += r.bad; tot.skip += r.skip; tot.msgs.push(r.msg);
+    }
+    const sum = { ok: tot.ok, bad: tot.bad, skip: tot.skip, msg: '起始日 ' + L.from + ',共 ' + L.ids.length + ' 張\n' + (tot.msgs.join('\n\n') || '沒有要開的發票') };
+    withRt(rt, () => code.INTERNAL.invAutoNotify_(sum));
+    return sum;
+  },
+
   // 查詢一張出貨單的電子發票(即時向綠界查,含隨機碼、品項、作廢/折讓狀態)
   async adminInvoiceInfo({ rt, args, props }) {
     const [tk, sid] = args;
