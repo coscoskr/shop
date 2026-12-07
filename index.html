@@ -1064,7 +1064,7 @@ function payChangeHtml(o) {
 function cpInit(o) {
   var f = $('#cpf'); if (!f) return; var mv = f.dataset.m;
   [].forEach.call(f.querySelectorAll('input[name="pay"]'), function (r) {
-    var ok = r.value === '賣貨便' ? mv === '店到店' && (mhOk() || o.pay === '賣貨便') : r.value === '付現金' ? mv === '自取' : true, lb = r.closest('.payc');
+    var ok = r.value === '賣貨便' ? mv === '店到店' && (mhOk() || o.pay === '賣貨便') : r.value === '付現金' ? mv === '自取' && !(Number(o.total) > cashMax()) : true, lb = r.closest('.payc');
     if (lb) lb.hidden = !ok; r.checked = r.value === o.pay && (r.dataset.k || '') === (o.pay === '刷卡' ? (o.kind || 'Credit') : '');
   });
 }
@@ -1122,7 +1122,7 @@ function shipForm() {
     '<p id="mhs" class="ds" hidden style="background:var(--soft);padding:10px 12px;border-radius:10px;margin:8px 0">賣貨便不用選門市:出貨單成立後,我們會傳賣貨便下單連結給你,取貨門市在賣貨便下單時填寫即可。</p>' +
     '<div id="mhome" hidden><label>收件地址<input name="addr" maxlength="150" value="' + esc((MD.me && MD.me.addr) || '') + '"></label></div>' +
     (bal > 0 ? '<label>使用購物金(餘額 ' + money(bal) + ')<input name="credit" type="number" min="0" step="1" value="0" inputmode="numeric"></label><small class="ds" id="crh"></small>' + credNote() : '') +
-    '<fieldset class="payf"><legend>付款方式</legend><small class="ds" id="mhh" hidden style="color:var(--acc);display:block;margin-bottom:6px">配送方式選了賣貨便,付款方式固定為賣貨便(要改請先換配送方式)</small><div class="payg">' + payCards() + '</div>' + (payLim() ? limNote() : mhNote()) + '</fieldset>' +
+    '<fieldset class="payf"><legend>付款方式</legend><small class="ds" id="mhh" hidden style="color:var(--acc);display:block;margin-bottom:6px">配送方式選了賣貨便,付款方式固定為賣貨便(要改請先換配送方式)</small><div class="payg">' + payCards() + '</div>' + '<p id="cashn" class="ds" hidden style="color:var(--acc);margin:6px 0 0"></p>' + (payLim() ? limNote() : mhNote()) + '</fieldset>' +
     '<label>備註<textarea name="note" rows="2" maxlength="200"></textarea></label>' +
     '<p id="sfe" class="tg" role="alert"></p><button class="btn a">確認出貨</button> <button type="button" class="btn l" data-a="mb">返回</button></form>';
 }
@@ -1148,7 +1148,20 @@ function sfState(ch) {
   if (mf && f.cvs.value !== '7-11') { f.cvs.value = '7-11'; if (f.cvsid) { f.cvsid.value = ''; f.store.value = ''; var cn0 = $('#cvsn'); if (cn0) cn0.textContent = '尚未選擇門市(賣貨便只能選 7-11)'; } } if (fo) fo.disabled = mf;
   f.store.placeholder = mf ? '賣貨便只能寄 7-11,請填 7-11 店名或店號' : '';
   var mfe = $('#mfh'); if (mfe) { mfe.hidden = !mf; mfe.textContent = '賣貨便只能寄 7-11 門市'; mfe.style.color = 'var(--acc)'; }
+  cashChk();
   return { method: mh ? '店到店' : f.method.value, pay: f.pay.value, credit: f.credit ? Number(f.credit.value) || 0 : 0 };
+}
+/* 自取付現金上限:出貨應付金額超過(預設 $2,000)就不能選付現金,只能匯款或刷卡;選自取時顯示提醒 */
+var SQTOT = 0;
+function cashMax() { return Number(window.D && D.cashMax) || 2000; }
+function cashChk() {
+  var f = $('#sf'), n = $('#cashn'); if (!f || !n) return;
+  var self = f.method.value === '自取', over = self && SQTOT > cashMax();
+  var r = f.querySelector('input[name="pay"][value="付現金"]');
+  if (r) { var lb = r.closest('.payc'); if (lb) lb.classList.toggle('lk', over); r.disabled = over || r.hasAttribute('data-off');
+    if (over && r.checked) { r.checked = false; var bk = f.querySelector('input[name="pay"][value="匯款"]') || f.querySelector('input[name="pay"][value="刷卡"]'); if (bk) bk.checked = true; } }
+  n.hidden = !self;
+  n.textContent = over ? '⚠️ 這次出貨金額 ' + money(SQTOT) + ',超過 ' + money(cashMax()) + ',自取不能付現金,請選擇匯款或刷卡。' : '提醒:自取的出貨金額超過 ' + money(cashMax()) + ' 時,不能付現金,只能匯款或刷卡。';
 }
 var SQT = 0;
 function sfQuote(ch) {
@@ -1157,6 +1170,7 @@ function sfQuote(ch) {
   SQT = setTimeout(function () {
     google.script.run.withSuccessHandler(function (q) {
       if (!$('#sq')) return;
+      if (q.ok) { SQTOT = Number(q.total) || 0; cashChk(); }
       $('#sq').innerHTML = q.ok ? '商品合計 ' + money(q.sub) + (q.disc ? '<br>優惠折抵 -' + money(q.disc) : '') + (q.cred ? '<br>購物金折抵 -' + money(q.cred) : '') + '<br>運費 ' + (q.fee ? money(q.fee) : '免運') + '<br><b>應付 ' + money(q.total) + '</b>' : esc(q.msg);
       if (q.ok && $('#crh')) $('#crh').textContent = q.allowed > 0 ? '這張出貨單最多可用 ' + money(q.allowed) + '(超過會自動以上限計算)' : (q.balance > 0 ? '商品金額滿 ' + money(q.minSpend) + ' 才能使用購物金' : '');
     }).memberShipQuote(mt, items, st);

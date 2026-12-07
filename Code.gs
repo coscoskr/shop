@@ -412,7 +412,7 @@ function getShop() {
 function getShopPreview(tk) { me_(tk); XMZPV_ = true; try { var r = shopData_(); r.products = rows_('商品').filter(onSale0_).map(pub_); r.preview = true; return r; } finally { XMZPV_ = false; } }
 function shopData_() {
   var st = settings_(); RDYC_ = null; LIMS_ = st; SALEA_ = null;
-  return { bord: brands_(), payLive: prop_('ECPAY_PAY_LIVE') === '1', logiLive: logiOn_(), instLive: prop_('ECPAY_INST_LIVE') === '1', bnplLive: prop_('ECPAY_BNPL_LIVE') === '1',
+  return { cashMax: cashMax_(), bord: brands_(), payLive: prop_('ECPAY_PAY_LIVE') === '1', logiLive: logiOn_(), instLive: prop_('ECPAY_INST_LIVE') === '1', bnplLive: prop_('ECPAY_BNPL_LIVE') === '1',
     store: st.店名 || '', notice: st.公告 || '', deco: String(st.節慶裝飾 || ''), creditNote: st.購物金注意事項 === undefined ? defSet_('購物金注意事項') : String(st.購物金注意事項 || ''), free: Number(st.免運門檻) || 0, fee: Number(st.宅配運費) || 0, feeCvs: Number(st.店到店運費) || 0,
     line: { on: lineOn_(), liff: prop_('LIFF_ID'), friend: String(st.加好友連結 || ''), community: String(st.LINE社群連結 || '') },
     biz: { name: String(st.公司名稱 || ''), addr: String(st.公司地址 || ''), tax: /^\d+$/.test(String(st.統一編號 || '')) ? ('00000000' + st.統一編號).slice(-8) : String(st.統一編號 || ''), ig: String(st.IG連結 || '') },
@@ -1356,6 +1356,7 @@ function memberChangePay(tk, sid, d) {
     if (pay === '賣貨便' && m !== '店到店') throw new Error((logiOn_(d) ? '超商取貨付款' : '賣貨便') + '只能搭配超商店到店');
     if (pay === '賣貨便' && !logiOn_(d) && c && c.cvs !== '7-11') throw new Error('賣貨便只能寄 7-11,你的取貨門市是 ' + c.cvs + ',請改選其他付款方式');
     if (pay === '付現金' && m !== '自取') throw new Error('付現金只能搭配到店自取');
+    if (pay === '付現金' && Number(s.總額) > cashMax_()) throw new Error(cashMsg_(Number(s.總額)));
     if (pay !== '賣貨便' && c && c.store.indexOf(MH_STORE) >= 0) throw new Error('這張賣貨便出貨單沒有選超商門市,不能改成其他付款方式,請聯繫客服');
     if (pay === '刷卡' && prop_('ECPAY_PAY_LIVE') !== '1' && !d.paytest) throw new Error('線上付款即將開放,請選擇其他付款方式');
     var kind = pay === '刷卡' ? kindOk_(d) : '';
@@ -1770,6 +1771,9 @@ var FLOW = {
 function rparts_(v) { try { var a = JSON.parse(String(v || '') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function defCo_(pay, method) { return pay === '賣貨便' ? '7-11' : method === '宅配' ? '新竹物流' : ''; }
 function lk_(fn) { var L = LockService.getScriptLock(); L.waitLock(20000); try { return fn(); } finally { L.releaseLock(); } }
+/** 自取付現金的金額上限(設定「付現金上限」,預設 2000):客人建立出貨單時,應付金額超過就只能匯款或刷卡 */
+function cashMax_() { var v = Number(settings_()['付現金上限']); return v > 0 ? v : 2000; }
+function cashMsg_(t) { return '出貨金額 $' + Math.round(t) + ' 超過 $' + cashMax_() + ',自取不能付現金,請選擇匯款或刷卡'; }
 function ri_(pay) { return (pay === '賣貨便' || pay === '付現金') ? 0 : pay === '匯款' ? 2 : 1; }   // 可出貨的狀態位置
 function si_(pay) { return pay === '賣貨便' ? 1 : pay === '付現金' ? 2 : pay === '匯款' ? 4 : 3; }   // 已出貨的狀態位置
 function paidOk_(o) { var f = FLOW[o.付款方式]; return !!f && f.indexOf(o.狀態) >= ri_(o.付款方式); }
@@ -3138,6 +3142,7 @@ function memberCreateShip0_(tk, items, d) {
   var sid;
   lk_(function () {
     var lines = pickLines_(ctx, items), c = shipCalc_(lines, { method: method, pay: pay, ctx: ctx, credit: d.credit }), o0 = ord_(String(lines[0].訂單ID));
+    if (pay === '付現金' && Number(c.total) > cashMax_()) throw new Error(cashMsg_(c.total));
     if (c.over) throw new Error('購物金超過可使用額度(最多 ' + c.allowed + ')');
     var cdetail = c.pick > 0 ? spend_(ctx.lid, c.pick) : {};
     sid = seq_('出貨單', 'S');
