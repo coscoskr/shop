@@ -1517,7 +1517,7 @@ function adminLineInfo(tk, keys, d) {
     var cost = null;
     if (d.cost !== '' && d.cost != null) { cost = Number(d.cost); if (!(cost >= 0)) throw new Error('成本不正確'); }
     var vendor = t_(d.vendor, 60), src = t_(d.src, 60), hasInfo = !!(vendor || src || cost !== null || ['Y', 'N'].indexOf(d.tax) >= 0);
-    var nm = t_(d.name, 200), ren = {}, synced = null;
+    var nm = t_(d.name, 200), ren = {}, synced = null, pcSync = null;
     if (!d.arr && !hasInfo && !nm) throw new Error('請至少填寫一項要修改的內容');
     var lm = lineMeta_(true);
     pickPurchase_(keys).forEach(function (l) {
@@ -1538,6 +1538,7 @@ function adminLineInfo(tk, keys, d) {
         else {
           n.廠商 = vendor || m.vendor; n.成本 = cost !== null ? cost : m.cost; n.成本含稅 = (d.tax === 'Y' || d.tax === 'N') ? d.tax : (m.tax ? 'Y' : 'N'); n.貨源 = src || m.src; touched = true; infoDone++;
           log_(u.acc, '修改進貨資料', tag, '廠商:' + m.vendor + '→' + n.廠商 + ';成本:' + m.cost + '→' + n.成本 + ';貨源:' + m.src + '→' + n.貨源);
+          if (cost !== null && cost > 0) (pcSync = pcSync || {})[bp_(l.商品ID)] = { c: cost, v: String(n.廠商 || '') };
         }
       }
       if (nm && String(l.品名) !== nm) { n.品名 = nm; touched = true; log_(u.acc, '修改品名', String(l.訂單ID), l.品名 + ' → ' + nm); if (l.出貨單ID) (ren[String(l.出貨單ID)] = ren[String(l.出貨單ID)] || []).push([String(l.品名), nm]); }
@@ -1545,6 +1546,7 @@ function adminLineInfo(tk, keys, d) {
     });
     if (synced) Object.keys(synced).forEach(function (oid) { syncOrderStatus_(oid, u.acc); });
     kArr.forEach(function (kid) { var t = kFifo_(kid, u.acc); if (t) kMsg.push(t); }); // 庫存改成已到貨:先照下單順序分給在等的訂單,剩下的才是現貨
+    if (pcSync) cbInnCost_(innSameVendor_(pcSync), u.acc, '進貨成本更新,同步成商品成本'); // 手動改進貨成本:同廠商的商品成本也跟著改成最新進價(鎖定的不動),之後新訂單帶這個成本
     // 改名後同步出貨單的「品項」文字
     if (Object.keys(ren).length) rows_('出貨單').forEach(function (s) {
       var rr = ren[String(s.出貨單ID)]; if (!rr) return;
@@ -4047,15 +4049,22 @@ function cbCost_(n, l, cost, meta) {
   n.廠商 = m.vendor; n.成本 = Number(cost); n.成本含稅 = m.tax ? 'Y' : 'N'; n.貨源 = m.src;
   return String(m.cost) === String(Number(cost)) ? '' : ';成本:' + m.cost + '→' + Number(cost) + '(酷柏實際進價)';
 }
+/** 只留下跟商品目前廠商相同(或商品還沒設廠商)的成本,避免別家廠商的進價蓋掉商品成本 */
+function innSameVendor_(m) {
+  var o = {}; Object.keys(m || {}).forEach(function (pid) {
+    var i = rows_('商品_內部').filter(function (r) { return String(r.商品ID) === pid; })[0], iv = i ? String(i.廠商 || '') : '';
+    if (!iv || !m[pid].v || iv === m[pid].v) o[pid] = m[pid].c;
+  }); return o;
+}
 /** 成本同步:商品的成本改成酷柏最新進價(鎖定的商品不動),之後新訂單就會帶這個成本 */
-function cbInnCost_(cost) {
+function cbInnCost_(cost, who, why) {
   Object.keys(cost || {}).forEach(function (pid) {
     var c = Number(cost[pid]); if (!(c > 0)) return;
     var i = rows_('商品_內部').filter(function (r) { return String(r.商品ID) === pid; })[0];
     if (i && (i.鎖定 === 'Y' || String(i.成本) === String(c))) return;
     var n = i ? cp_(i) : { '商品ID': pid, '廠商': '酷柏', '成本': '', '成本含稅': 'Y', '貨源': '', '鎖定': 'N' }, old = n.成本 === undefined ? '' : n.成本;
     n.成本 = c; put_('商品_內部', i ? i._r : 0, n);
-    log_('酷柏到貨', '同步成本', pid, '商品成本:' + old + '→' + c + '(酷柏最新進價)');
+    log_(who || '酷柏到貨', '同步成本', pid, '商品成本:' + old + '→' + c + '(' + (why || '酷柏最新進價') + ')');
   });
 }
 function cbNorm_(s) { return String(s || '').replace(/\s+/g, '').replace(/（/g, '(').replace(/）/g, ')').toLowerCase().slice(0, 80); }
