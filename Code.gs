@@ -447,6 +447,7 @@ function placeOrder0_(o) {
   if (o.token) { try { ctx = mem_(o.token); } catch (e) { ctx = null; } }
   if (ctx && !ctx.lid) ctx = null;
   var name = t_(o.name, 40), phone = t_(o.phone, 20), ship = '', pay = '', email = t_(o.email, 80);
+  if (ctx && banned_(ctx)) throw new Error(BAN_MSG);
   if (ctx) { // LINE 會員也要填姓名+聯絡電話才能下單;會員資料還沒有的話順便存起來,下次自動帶入
     if (!name) throw new Error('請填寫姓名');
     if (!/^[0-9+\-\s]{8,20}$/.test(phone)) throw new Error('請填寫正確的聯絡電話');
@@ -4630,10 +4631,13 @@ function refund_(json) {
 }
 /** 會員付款限制:付款限制=Y → 出貨只能超商店到店或宅配,付款只能匯款或刷卡(不能賣貨便/貨到付款、付現金、自取) */
 var PAYLIM_MSG = '您的帳號出貨只提供超商店到店或宅配,付款方式限匯款或信用卡,如有問題請聯繫客服';
-function payLim_(ctx) { if (!ctx || !ctx.lid) return false; var m = memberRow_(ctx.lid); return !!m && String(m.付款限制 || '') === 'Y'; }
+function payLim_(ctx) { if (!ctx || !ctx.lid) return false; var m = memberRow_(ctx.lid); var v = !!m && String(m.付款限制 || ''); return v === 'Y' || v === 'BAN'; }
+/** 禁止下單的會員(付款限制=BAN):不能再下任何訂單;已經有的訂單、出貨單照常處理 */
+var BAN_MSG = '您的帳號目前無法下單,如有問題請聯繫客服';
+function banned_(ctx) { if (!ctx || !ctx.lid) return false; var m = memberRow_(ctx.lid); return !!m && String(m.付款限制 || '') === 'BAN'; }
 function meInfo_(lid) {
   var m = memberRow_(lid) || {};
-  return { lim: String(m.付款限制 || '') === 'Y', name: String(m.暱稱 || ''), pname: String(m.姓名 || ''), phone: String(m.電話 || ''), email: String(m.Email || ''), addr: String(m.收件地址 || ''), pic: String(m.頭像 || ''), level: levelOf_(lid), friend: m.已加好友 === 'Y', balance: balance_(lid),
+  return { ban: String(m.付款限制 || '') === 'BAN', lim: String(m.付款限制 || '') === 'Y' || String(m.付款限制 || '') === 'BAN', name: String(m.暱稱 || ''), pname: String(m.姓名 || ''), phone: String(m.電話 || ''), email: String(m.Email || ''), addr: String(m.收件地址 || ''), pic: String(m.頭像 || ''), level: levelOf_(lid), friend: m.已加好友 === 'Y', balance: balance_(lid),
     grants: grants_(lid).map(function (g) { return { amt: Number(g.剩餘), exp: String(g.到期日), src: String(g.來源) }; }) };
 }
 
@@ -4770,7 +4774,7 @@ function adminMembers(tk) {
     levels: levels_().map(function (r) { return String(r.等級); }),
     members: rows_('會員').reverse().map(function (m) {
       var k = String(m['LINE ID']);
-      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), lim: String(m.付款限制 || '') === 'Y', balance: balance_(k), orders: cnt[k] || 0, spent: spent[k] || 0 };
+      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', balance: balance_(k), orders: cnt[k] || 0, spent: spent[k] || 0 };
     })
   };
 }
@@ -4889,14 +4893,14 @@ function adminPushText(tk, lid, text) {
   if (!ok) throw new Error('傳送失敗' + (m.已加好友 === 'Y' ? '' : '(這位客人沒有加官方 LINE 好友,收不到訊息)') + (LINE_ERR_ ? ':' + LINE_ERR_ : ''));
   return { ok: true, msg: '已傳送給 ' + m.暱稱 };
 }
-function adminSetLevel(tk, lid, level, note, lim) {
+function adminSetLevel(tk, lid, level, note, lim, ban) {
   var u = me_(tk);
   lk_(function () {
     var m = memberRow_(lid); if (!m) throw new Error('找不到會員');
     if (!levels_().some(function (r) { return String(r.等級) === level; })) throw new Error('沒有這個等級');
-    var n = cp_(m); n.等級 = level; n.備註 = t_(note, 100); if (lim !== undefined && lim !== null) n.付款限制 = lim ? 'Y' : ''; put_('會員', m._r, n);
+    var n = cp_(m); n.等級 = level; n.備註 = t_(note, 100); if (lim !== undefined && lim !== null) n.付款限制 = lim ? 'Y' : ''; if (ban !== undefined && ban !== null) { if (ban) n.付款限制 = 'BAN'; else if (String(n.付款限制) === 'BAN') n.付款限制 = lim ? 'Y' : ''; } put_('會員', m._r, n);
     if (String(m.等級) !== level) log_(u.acc, '修改會員等級', m.暱稱, m.等級 + '→' + level);
-    if (String(m.付款限制 || '') !== String(n.付款限制 || '')) log_(u.acc, '修改會員付款限制', m.暱稱, n.付款限制 === 'Y' ? '限制:只能店到店/宅配,付款只能匯款/刷卡' : '取消付款限制');
+    if (String(m.付款限制 || '') !== String(n.付款限制 || '')) log_(u.acc, '修改會員付款限制', m.暱稱, n.付款限制 === 'BAN' ? '禁止下單' : n.付款限制 === 'Y' ? '限制:只能店到店/宅配,付款只能匯款/刷卡' : String(m.付款限制) === 'BAN' ? '取消禁止下單' : '取消付款限制');
   });
   return adminMembers(tk);
 }
