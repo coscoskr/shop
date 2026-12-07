@@ -299,6 +299,21 @@ function rdyAll_() {
   return out;
 }
 /** 訂單品項退回庫存(刪訂單、改數量/規格):用現貨出的預購商品品項退回現貨,其餘照原本的數量邏輯 */
+var KPEND_WHO_ = '庫存待到貨'; // 預購品項用「已叫貨、還沒到」的庫存進貨給的:叫貨人記這個,小幫手就不會再叫一次
+/** 預購新訂單:同商品同規格有「待到貨」的庫存進貨(多叫的),整列夠就從庫存扣(先進先出),回傳這幾件的平均成本('' = 沒成本);不夠回 null、不動 */
+function kTakePending_(pid, sp, q) {
+  q = Math.floor(Number(q)); if (!(q >= 1)) return null;
+  var ks = rows_('庫存進貨').filter(function (k) { return String(k.商品ID) === String(pid) && String(k.規格 || '') === String(sp || '') && String(k.到貨狀態) === '待到貨' && !k.出貨單ID && Number(k.數量) > 0; })
+    .sort(function (a, b) { return String(a.訂單ID) < String(b.訂單ID) ? -1 : 1; });
+  if (ks.reduce(function (t, k) { return t + Number(k.數量); }, 0) < q) return null;
+  var left = q, sum = 0, known = 0, gone = [];
+  ks.forEach(function (k) { if (!left) return; var t = Math.min(left, Number(k.數量)); left -= t;
+    if (k.成本 !== '' && k.成本 != null) { sum += t * Number(k.成本); known += t; }
+    if (t >= Number(k.數量)) gone.push(k); else { var n = cp_(k); n.數量 = Number(k.數量) - t; put_('庫存進貨', k._r, n); }
+    log_('系統', '庫存分給訂單', k.訂單ID + ' ' + k.品名, '新訂單用掉待到貨庫存 ' + t + ' 件' + (t >= Number(k.數量) ? '(這筆庫存進貨已分完移除)' : ',剩 ' + (Number(k.數量) - t) + ' 件')); });
+  gone.sort(function (a, b) { return b._r - a._r; }).forEach(function (k) { sh_('庫存進貨').deleteRow(k._r); cbUnlinkK_(String(k.訂單ID)); });
+  return known === q ? Math.round(sum / q * 100) / 100 : '';
+}
 var RDY_WHO_ = '預購現貨'; // 用現貨出的預購商品品項,叫貨人記這個,才能跟「下單時商品還是現貨型態」的舊品項分開
 function rdyLine_(p, l) { return rdyIs_(p) && String(l.型態) === '現貨' && String(l.叫貨人 || '') === RDY_WHO_; }
 function lineBack_(p, l, sp, q) {
@@ -480,8 +495,9 @@ function placeCore_(want, ctx, o, name, phone, email, who, notePre) {
       var rq = inStock ? 0 : Math.min(l[1], rdyQty_(rdyGet_(String(p.商品ID)), sp0)), pre = l[1] - rq;
       var mk = function (id, qty, rc) {
         var st = inStock || rc !== null;
+        var kc = st ? null : kTakePending_(String(p.商品ID), sp0, qty); // 有多叫、還沒到的庫存:直接分給這筆,算已叫貨
         put_('訂單明細', 0, { '訂單ID': oid, '商品ID': id, '規格': sp0, '品名': p.名稱, '數量': qty, '單價': l[2], '小計': qty * l[2], '到貨狀態': st ? '已到貨' : '待到貨', '可出貨': st ? 'Y' : 'N', '型態': rc !== null ? '現貨' : p.銷售型態,
-          '廠商': inn0.廠商 || '', '成本': (rc !== null && rc !== '') ? rc : (inn0.成本 === undefined ? '' : inn0.成本), '成本含稅': inn0.成本含稅 || 'Y', '貨源': inn0.貨源 || '', '叫貨狀態': st ? '已叫貨' : '', '叫貨人': rc !== null ? RDY_WHO_ : st ? '系統' : '', '叫貨時間': st ? now_() : '' });
+          '廠商': inn0.廠商 || '', '成本': (rc !== null && rc !== '') ? rc : (kc !== null && kc !== '') ? kc : (inn0.成本 === undefined ? '' : inn0.成本), '成本含稅': inn0.成本含稅 || 'Y', '貨源': inn0.貨源 || '', '叫貨狀態': (st || kc !== null) ? '已叫貨' : '', '叫貨人': rc !== null ? RDY_WHO_ : kc !== null ? KPEND_WHO_ : st ? '系統' : '', '叫貨時間': (st || kc !== null) ? now_() : '' });
       };
       if (rq > 0) mk(lpid, rq, rdyTake_(String(p.商品ID), sp0, rq));
       if (pre > 0) { adjStock_(p, sp0, -pre); mk(rq > 0 ? String(p.商品ID) + '~' + sp0 + '~2' : lpid, pre, null); }

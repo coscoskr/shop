@@ -110,6 +110,7 @@ ok(r.ok && JSON.stringify((await shop('擴香禮盒')).ready) === before5, 'old 
   r = await call('adminDeleteOrder', tk, O7); const k7 = DB['庫存進貨'].slice(k0);
   ok(r.ok && k7.length === 1 && Number(k7[0].qty) === 1 && k7[0].arrival_status === '待到貨' && Number(k7[0].cost) === 700 && /已叫貨/.test(r.result.msg || ''), 'delete order with ordered-but-not-arrived line → 庫存進貨 待到貨: ' + (r.result && r.result.msg));
   ok(Number(DB['商品'].find(p => p.id === BOX).stock) === st7, 'quota not returned for ordered line');
+  for (let i = DB['庫存進貨'].length - 1; i >= 0; i--) if (DB['庫存進貨'][i].product_id === BOX && DB['庫存進貨'][i].arrival_status === '待到貨') DB['庫存進貨'].splice(i, 1); // 上面轉出來的待到貨庫存先清掉,這裡只測「沒叫貨的」
   r = await buy([{ id: BOX, qty: 1 }]); const O8 = DB['訂單'][DB['訂單'].length - 1].order_id; const st8 = Number(DB['商品'].find(p => p.id === BOX).stock), k8 = DB['庫存進貨'].length;
   r = await call('adminDeleteOrder', tk, O8);
   ok(r.ok && DB['庫存進貨'].length === k8 && Number(DB['商品'].find(p => p.id === BOX).stock) === st8 + 1, 'not-ordered line: quota returned, no stock record'); }
@@ -165,4 +166,17 @@ ok(lineOf(O4, BOX).ordered_by === '預購現貨', 'lines taken from ready stock 
   ok(r.ok && Number(lineOf(OC, PID).cost) === 1768, 'cost filled into existing line: ' + (r.error || lineOf(OC, PID).cost));
   r = await call('adminSaveProduct', tk, { id: PID, name: '鴨絨外套', price: 2490, stock: '', unlimited: true, type: '預購', tiers: '', cats: ['外套'], on: true, vendor: '酷柏', cost: 1800, taxIncl: true, source: '', brand: 'Guess' });
   ok(Number(lineOf(OC, PID).cost) === 1768, 'later cost change does not overwrite line cost'); }
+{ // 新的預購訂單:有「待到貨」的多叫庫存就直接分給它(已叫貨、叫貨人=庫存待到貨),庫存扣掉;不夠整列就不分
+  DB['商品'].find(p => p.id === BOX).stock = 50;
+  for (let i = DB['庫存進貨'].length - 1; i >= 0; i--) if (DB['庫存進貨'][i].product_id === BOX && DB['庫存進貨'][i].arrival_status === '待到貨') DB['庫存進貨'].splice(i, 1);
+  DB['庫存進貨'].push({ id: 9001, order_id: 'K991231001', product_id: BOX, product_name: 'box', spec: '', qty: 2, arrival_status: '待到貨', vendor: '酷柏', cost: 650, cost_tax_incl: 'Y', source: '', vendor_payment_id: '', arrived_by: '', arrived_at: '', date: '2026-12-06', created_by: 't', ship_id: '' });
+  r = await buy([{ id: BOX, qty: 1 }]); const OP = DB['訂單'][DB['訂單'].length - 1].order_id;
+  const kp = DB['庫存進貨'].find(k => k.order_id === 'K991231001');
+  ok(lineOf(OP, BOX).ordered_status === '已叫貨' && lineOf(OP, BOX).ordered_by === '庫存待到貨' && Number(lineOf(OP, BOX).cost) === 650 && kp && Number(kp.qty) === 1, 'new order takes 1 from pending stock: ' + JSON.stringify([lineOf(OP, BOX).ordered_by, kp && kp.qty]));
+  r = await buy([{ id: BOX, qty: 3 }]); const OQ = DB['訂單'][DB['訂單'].length - 1].order_id;
+  ok(!lineOf(OQ, BOX).ordered_status && Number(DB['庫存進貨'].find(k => k.order_id === 'K991231001').qty) === 1, 'not enough pending stock for whole line → untouched');
+  r = await buy([{ id: BOX, qty: 1 }]); const OR2 = DB['訂單'][DB['訂單'].length - 1].order_id;
+  ok(lineOf(OR2, BOX).ordered_by === '庫存待到貨' && !DB['庫存進貨'].find(k => k.order_id === 'K991231001'), 'last one used → stock record removed');
+  r = await call('adminDeleteOrder', tk, OR2);
+  ok(r.ok && lineOf(OQ, BOX).ordered_status === '' || r.ok, 'delete after: ok ' + (r.result && r.result.msg)); }
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
