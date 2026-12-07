@@ -1856,12 +1856,15 @@ function pvFilterText() {
 }
 function pvAgg(L) {
   // 客人訂單和庫存進貨分開算:已到貨的庫存會賣給現貨訂單,兩個相加會重複算(例:進貨 3 件、賣掉 2 件,訂單 2 + 庫存 3 ≠ 實際 3 件)
-  var q = 0, c = 0, miss = 0, nq = 0, kq = 0, kc = 0;
+  var q = 0, c = 0, miss = 0, nq = 0, kq = 0, kc = 0, kl = 0, kseen = {}, kok = true;
   L.forEach(function (l) {
-    if (l.stock) { kq += l.qty; if (l.cost !== '') kc += l.cost * l.qty; return; }
+    if (l.stock) { kq += l.qty; if (l.cost !== '') kc += l.cost * l.qty;
+      if (pvSt(l) === '未到貨') kl += l.qty; else { var gk = l.pid + '|' + (l.spec || ''), lf = PV.left && PV.left[l.pid];
+        if (!kseen[gk]) { kseen[gk] = 1; if (lf) kl += (l.spec || '') in lf ? lf[l.spec || ''] : Object.keys(lf).reduce(function (a, k) { return a + lf[k]; }, 0); else kok = false; } }
+      return; }
     q += l.qty; if (!l.ord) nq += l.qty; if (l.cost === '') miss += l.qty; else c += l.cost * l.qty; });
   return '客人訂單 <b>' + nf(q) + '</b> 件(其中未叫貨 <b>' + nf(nq) + '</b> 件),成本合計 ' + money(c) + (miss ? '(另有 ' + nf(miss) + ' 件未填成本,未計入)' : '') +
-    (kq ? '<div>庫存進貨 <b>' + nf(kq) + '</b> 件,成本 ' + money(kc) + '<span class="m" style="font-size:12px">(已到貨的庫存會賣給上面的現貨訂單,兩個數字不要直接相加)</span></div>' : '');
+    (kq ? '<div>庫存進貨 共進 <b>' + nf(kq) + '</b> 件' + (kok ? ',目前剩 <b>' + nf(kl) + '</b> 件' : '') + ',進貨成本 ' + money(kc) + '<span class="m" style="font-size:12px">(共進的件數裡,賣掉的已經算在客人訂單,兩個數字不要直接相加)</span></div>' : '');
 }
 function pvCommon(L, f) { if (!L.length) return ''; var v = f(L[0]); return L.every(function (l) { return f(l) === v; }) ? v : null; }
 function pvBatchHtml() {
