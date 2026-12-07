@@ -1502,6 +1502,27 @@ function purchaseList_() {
   return { lines: lines, payments: pays, vendors: Object.keys(vs).sort(), vlist: vendors_(), left: left };
 }
 function adminPurchaseList(tk) { me_(tk); return purchaseList_(); }
+/** 批發清單「已取消」:從重大事件(刪除訂單/刪除訂單品項時存下的刪除前資料)列出被取消的訂單品項 */
+function adminCancelledLines(tk) {
+  me_(tk);
+  var mem = {}, ords = {}; rows_('會員').forEach(function (m) { mem[String(m['LINE ID'])] = m; }); rows_('訂單').forEach(function (o) { ords[String(o.訂單ID)] = o; });
+  var out = [];
+  rows_('重大事件').forEach(function (e) {
+    var ty = String(e.類型 || ''); if (ty !== '刪除訂單' && ty !== '刪除訂單品項') return;
+    var j = null; try { j = JSON.parse(String(e.刪除前資料 || '')); } catch (x) {} if (!j) return;
+    if (j.product_id !== undefined) j = { lines: [{ 訂單ID: j.order_id, 商品ID: j.product_id, 品名: j.product_name, 規格: j.spec, 數量: j.qty, 單價: j.unit_price, 到貨狀態: j.arrival_status, 型態: j.sale_type, 廠商: j.vendor, 出貨單ID: j.ship_id }] };
+    if (j.訂單ID !== undefined && j.商品ID !== undefined) j = { lines: [j] };
+    var o = j.order || j.訂單 || ords[String(e.對象)] || {}, ls = j.lines || (j.line ? [j.line] : []) || [];
+    ls.forEach(function (l, i) {
+      out.push({ key: 'X|' + String(e.時間) + '|' + String(l.訂單ID || o.訂單ID || e.對象) + '|' + String(l.商品ID) + '|' + i,
+        oid: String(l.訂單ID || o.訂單ID || e.對象 || ''), pid: String(l.商品ID || ''), name: String(l.品名 || ''), spec: String(l.規格 || ''),
+        qty: Number(l.數量) || 0, unit: Number(l.單價) || 0, arr: String(l.到貨狀態 || ''), type: String(l.型態 || ''), vendor: String(l.廠商 || ''),
+        at: String(o.下單時間 || '').slice(0, 16), buyer: buyerName_(o, mem) || String(o.姓名 || ''), buyer0: String(o.姓名 || ''),
+        delAt: String(e.時間 || ''), delBy: String(e.帳號 || ''), how: ty, shipped: !!l.出貨單ID || String(l.到貨狀態) === '已出貨', sid: String(l.出貨單ID || '') });
+    });
+  });
+  return out.sort(function (a, b) { return a.delAt < b.delAt ? 1 : -1; });
+}
 function pickPurchase_(keys) {
   var want = {}; (keys || []).slice(0, 500).forEach(function (k) { want[String(k)] = 1; });
   var lines = allPurch_().filter(function (l) { return want[String(l.訂單ID) + '|' + String(l.商品ID)]; });

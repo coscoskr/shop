@@ -137,7 +137,7 @@ function busy(d) {
   BUSY += d; if (BUSY < 0) BUSY = 0; clearTimeout(BT);
   if (BUSY > 0) BT = setTimeout(function () { $('#busy').classList.add('on'); }, 400); else $('#busy').classList.remove('on');
 }
-var READFN = /^(admin(InvoiceInfo|Monthly|MonthlyDetail|Init|Orders|Products|PurchaseList|StockView|Report|Settings|Levels|Vendors|Brands|Cats|Carriers|Members|MemberGrants|Logs|Codes|Activities|LineHistory|LineInfo|ShipHistory|ShipQuote|ProxyQuote|HistBindList|Admins|Login|ShipPrinted|CbBinds|CbSearch)|quote)$/, DQN = 0;
+var READFN = /^(admin(CancelledLines|InvoiceInfo|Monthly|MonthlyDetail|Init|Orders|Products|PurchaseList|StockView|Report|Settings|Levels|Vendors|Brands|Cats|Carriers|Members|MemberGrants|Logs|Codes|Activities|LineHistory|LineInfo|ShipHistory|ShipQuote|ProxyQuote|HistBindList|Admins|Login|ShipPrinted|CbBinds|CbSearch)|quote)$/, DQN = 0;
 function call(fn) {
   var a = [].slice.call(arguments, 1), q = $('#dq'), mine = !READFN.test(fn) && !q.open;
   busy(1);
@@ -1759,7 +1759,7 @@ function pvDraw() {
   h += '<div class="fb" id="pvf"><label>廠商<select data-k="vendor">' + opts(PV.vendors, VF.vendor, '全部') + '</select></label>' +
     '<label>付款<select data-k="pay"><option value="">全部</option><option value="unpaid"' + (VF.pay === 'unpaid' ? ' selected' : '') + '>未付款</option><option value="paid"' + (VF.pay === 'paid' ? ' selected' : '') + '>已付款</option></select></label>' +
     '<label>成本<select data-k="cost"><option value="">全部</option><option value="has"' + (VF.cost === 'has' ? ' selected' : '') + '>有填成本</option><option value="none"' + (VF.cost === 'none' ? ' selected' : '') + '>沒填成本</option></select></label>' +
-    '<label>狀態<select data-k="arr">' + opts(['未到貨', '已到貨', '待出貨', '已出貨'], VF.arr, '全部') + '</select></label>' +
+    '<label>狀態<select data-k="arr">' + opts(['未到貨', '已到貨', '待出貨', '已出貨', '已取消'], VF.arr, '全部') + '</select></label>' +
     '<label>叫貨<select data-k="ord"><option value="">全部</option><option value="no"' + (VF.ord === 'no' ? ' selected' : '') + '>未叫貨</option><option value="yes"' + (VF.ord === 'yes' ? ' selected' : '') + '>已叫貨</option></select></label>' +
     '<label>下單從<input type="date" data-k="from" value="' + esc(VF.from) + '"></label><label>到<input type="date" data-k="to" value="' + esc(VF.to) + '"></label>' +
     '<label>訂單編號<input data-k="qo" placeholder="例如:O2611" value="' + esc(VF.qo) + '" style="width:130px"></label><label>訂購人<input data-k="qb" placeholder="LINE 名稱或購買人" value="' + esc(VF.qb) + '" style="width:150px"></label><label>品名<input data-k="qn" placeholder="可用空格分隔多個字" value="' + esc(VF.qn) + '" style="width:170px"></label><label>規格<input data-k="qs" placeholder="例如:黑色" value="' + esc(VF.qs) + '" style="width:130px"></label><button class="btn l" data-pv="rs">清除篩選</button></div>' +
@@ -1814,7 +1814,24 @@ function pvMRow(m) {
   var allOn = m.keys.every(function (k) { return PSEL[k]; });
   return '<tr style="background:#fbf8f4"><td><input type="checkbox" class="pvk" data-ks="' + esc(m.keys.join(',')) + '"' + (allOn ? ' checked' : '') + ' title="勾選這 ' + m.n + ' 筆庫存進貨"></td><td><span class="m">—</span></td><td><span class="m">合併 ' + m.n + ' 筆進貨</span></td><td>' + esc(m.at) + '</td><td><span class="chip">庫存</span></td><td>' + esc(m.brand) + '</td><td style="white-space:normal">' + esc(m.name) + '</td><td>' + esc(m.spec) + '</td><td><b>' + nf(m.qty) + '</b><div class="m" style="font-size:11px">剩餘現貨(共進貨 ' + nf(m.bought) + ')</div></td><td>' + (m.cost !== '' ? nf(m.cost) : '<span class="m">多種</span>') + '</td><td>—</td><td>—</td><td></td><td></td><td>—</td><td><span class="m">—</span></td><td><span class="chip' + (m.gone ? '' : ' d') + '">' + (m.gone ? '商品已刪除' : m.qty > 0 ? '現貨' : '已售完') + '</span></td><td><button class="btn l s" data-pv="mgo" data-g="' + esc(m.gk) + '">展開</button></td></tr>';
 }
+/* 「已取消」:被刪除的訂單品項(從刪除前的備份讀出來;唯讀) */
+var PVX = null;
+function pvCancelled() {
+  var t = $('#pvt'); if (!t) return;
+  if (!PVX) { t.innerHTML = '<p class="m">讀取已取消的品項…</p>'; call('adminCancelledLines', T).then(function (r) { PVX = r || []; if (VF.arr === '已取消') pvCancelled(); }).catch(function (e) { t.innerHTML = '<p class="er">' + esc(e.message) + '</p>'; }); return; }
+  var f = VF, L = PVX.filter(function (l) {
+    if (f.vendor && f.vendor !== '__none' && l.vendor !== f.vendor) return false;
+    if (f.from && l.delAt.slice(0, 10) < f.from) return false; if (f.to && l.delAt.slice(0, 10) > f.to) return false;
+    return qHit(l.oid, f.qo) && qHit(l.buyer + ' ' + l.buyer0, f.qb) && qHit(l.name, f.qn) && qHit(l.spec, f.qs);
+  });
+  var q = L.reduce(function (a, l) { return a + l.qty; }, 0);
+  var fl = $('#pvflt'); if (fl) fl.innerHTML = '<b>已取消的品項</b><div class="m" style="font-size:12px">訂單或品項被刪除時系統自動備份的資料(唯讀)。日期篩選以「取消時間」為準。</div><div>' + nf(L.length) + ' 筆,共 ' + nf(q) + ' 件</div>';
+  var sm = $('#pvsum'); if (sm) sm.innerHTML = '<div class="m" style="font-size:12px">現貨商品取消時,數量會自動退回庫存;如果取消前貨已經交給客人,要另外調整庫存。</div>';
+  t.innerHTML = '<table><thead><tr><th>取消時間</th><th>取消人</th><th>方式</th><th>訂單編號</th><th>訂購日期</th><th>訂購人</th><th>品名</th><th>規格</th><th class="n">數量</th><th class="n">單價</th><th>型態</th><th>取消前狀態</th></tr></thead><tbody>' +
+    (L.map(function (l) { return '<tr><td>' + esc(l.delAt.slice(0, 16)) + '</td><td>' + esc(l.delBy) + '</td><td>' + esc(l.how === '刪除訂單' ? '整筆訂單' : '單一品項') + '</td><td>' + esc(l.oid) + '</td><td>' + esc(l.at.slice(0, 10)) + '</td><td>' + esc(l.buyer) + '</td><td>' + esc(l.name) + '</td><td>' + esc(l.spec) + '</td><td class="n">' + nf(l.qty) + '</td><td class="n">' + nf(l.unit) + '</td><td>' + esc(l.type) + '</td><td>' + esc(l.arr || '—') + (l.shipped ? ' <b style="color:#b33">已出貨' + (l.sid ? ' ' + esc(l.sid) : '') + '</b>' : '') + '</td></tr>'; }).join('') || '<tr><td colspan="12" class="m">沒有符合的已取消品項</td></tr>') + '</tbody></table>';
+}
 function pvRows() {
+  if (VF.arr === '已取消') { pvCancelled(); return; }
   var L = pvLines(), tot = 0, cost = 0, profit = 0, nc = 0;
   var vis0 = {}; L.forEach(function (l) { vis0[l.key] = 1; }); Object.keys(PSEL).forEach(function (k) { if (!vis0[k]) delete PSEL[k]; });
   L.forEach(function (l) { if (l.stock) return; tot += l.qty * l.unit; if (l.cost === '') nc++; else { cost += l.cost * l.qty; profit += (l.unit - l.cost) * l.qty; } });
@@ -1915,7 +1932,7 @@ function pvSum() {
 document.addEventListener('input', function (e) { var c = e.target.classList; if (!c) return; if (c.contains('spi')) { SPL[Number(e.target.dataset.i)].n = e.target.value; syncStock(); } else if (c.contains('spq')) { SPL[Number(e.target.dataset.i)].q = e.target.value; syncStock(); } });
 document.addEventListener('input', function (e) {
   var k = e.target.dataset && e.target.dataset.k, f = e.target.closest && e.target.closest('#pvf'); if (!f || !k) return;
-  VF[k] = e.target.value; if (e.target.type === 'date' || e.target.tagName === 'SELECT' || k === 'qo' || k === 'qb' || k === 'qn' || k === 'qs') pvRows();
+  VF[k] = e.target.value; if (k === 'arr' && VF.arr === '已取消') PVX = null; if (e.target.type === 'date' || e.target.tagName === 'SELECT' || k === 'qo' || k === 'qb' || k === 'qn' || k === 'qs') pvRows();
 });
 document.addEventListener('change', function (e) {
   if (e.target.id === 'sall') { var on = e.target.checked; (window.SROWS || []).forEach(function (x) { SSEL[x] = on; }); document.querySelectorAll('.ssel').forEach(function (c) { c.checked = on; }); $('#ssn').textContent = selShips().length; }
