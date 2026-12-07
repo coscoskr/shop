@@ -32,7 +32,7 @@ h1{font-size:18px;margin:0;white-space:nowrap;letter-spacing:.5px}
 .btn{border:1px solid var(--ink);background:var(--ink);color:#fff;padding:8px 16px;border-radius:999px;cursor:pointer}
 .btn.l{background:none;color:var(--ink)}
 .payc.lk{opacity:.4;pointer-events:none}
-.sgl{font-size:13px;color:var(--mute);margin:10px 0 6px}.sg{display:flex;flex-wrap:wrap;gap:8px}.sgb{border:1px solid var(--line);background:#fff;color:var(--ink);padding:8px 14px;border-radius:6px;cursor:pointer;font-size:15px;min-width:56px}.sgb.on{border-color:var(--acc);color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}.sgb:disabled{opacity:.35;text-decoration:line-through;cursor:not-allowed}.btn.a{background:var(--acc);border-color:var(--acc)}
+.sgl{font-size:13px;color:var(--mute);margin:10px 0 6px}.sgb .rdy{display:inline-block;margin-left:5px;padding:0 5px;border-radius:4px;background:#e3f3e6;color:#1e7b34;font-size:11px;line-height:18px;vertical-align:1px}.sg{display:flex;flex-wrap:wrap;gap:8px}.sgb{border:1px solid var(--line);background:#fff;color:var(--ink);padding:8px 14px;border-radius:6px;cursor:pointer;font-size:15px;min-width:56px}.sgb.on{border-color:var(--acc);color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}.sgb:disabled{opacity:.35;text-decoration:line-through;cursor:not-allowed}.btn.a{background:var(--acc);border-color:var(--acc)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 #notice{background:#fde8e4;color:#8a2c1c;padding:9px 16px;font-size:14px;font-weight:700;text-align:center}
 #pm{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(60,40,20,.5);opacity:0;transition:opacity .25s}
@@ -266,7 +266,8 @@ function maxQ(p) { return Math.min(p.stock === null ? 99 : Math.min(99, p.stock)
 function rdyN(p, sp) { var r = p && p.ready, n = 0; if (!r) return 0; if (sp !== undefined) return r[sp] || 0; for (var k in r) n += r[k]; return n; }
 function isPre(p) { return !!p && p.type === '預購' && !p.rdyOnly; } // 預購商品(只賣現貨的不算)
 function rdyNote(n) { return n ? '有現貨 <b>' + n + '</b> 件,可直接出貨;超過 ' + n + ' 件的數量為預購' : ''; }
-function tag(p) { if (p.rdyOnly) return '現貨'; return p.type === '預購' ? (rdyN(p) ? '有現貨 ' + rdyN(p) + ' 件・其餘' : '') + '預購' + (p.arrival === '排隊中' ? ',暫不確定,排隊中' : etaW(p.arrival) ? ',下單後約 ' + etaW(p.arrival) + ' 週到貨' : p.arrival ? ',預計' + md(p.arrival) + '左右' : '') : '現貨'; }
+function preEta(p) { return p.arrival === '排隊中' ? ',暫不確定,排隊中' : etaW(p.arrival) ? ',下單後約 ' + etaW(p.arrival) + ' 週到貨' : p.arrival ? ',預計' + md(p.arrival) + '左右' : ''; }
+function tag(p) { if (p.rdyOnly) return '現貨'; if (p.type !== '預購') return '現貨'; var n = rdyN(p); return n && p.specs && p.specs.length ? '預購' + preEta(p) + '・部分規格有現貨' : (n ? '有現貨 ' + n + ' 件・其餘' : '') + '預購' + preEta(p); }
 
 function promoChip() { var c = $('#pchip'), f = $('#fab'); c.style.bottom = ((f && !f.hidden ? f.offsetHeight : 0) + 28) + 'px'; }
 function promo(t) {
@@ -714,15 +715,16 @@ function szRank(z) { var t = String(z).trim().toUpperCase().replace(/號|碼/g, 
 function szSort(zs) { return zs.every(function (z) { return szRank(z) >= 0; }) ? zs.slice().sort(function (a, b) { return szRank(a) - szRank(b); }) : zs; }
 function spTwo(p) { return p.specs.length > 0 && p.specs.every(function (x) { return String(x).split(SPSEP).length === 2; }); }
 function spOut(p, x) { var q = (p.specQty || {})[x]; return q === 0 || specRoom(p, x) <= 0; }
-function spBtn(v, on, off, k) { return '<button type="button" class="sgb' + (on ? ' on' : '') + '" data-sg="' + k + '" data-v="' + esc(v) + '"' + (off ? ' disabled' : '') + '>' + esc(v) + '</button>'; }
+function spBtn(v, on, off, k, rd) { return '<button type="button" class="sgb' + (on ? ' on' : '') + '" data-sg="' + k + '" data-v="' + esc(v) + '"' + (off ? ' disabled' : '') + '>' + esc(v) + (rd && !off ? '<small class="rdy">現貨</small>' : '') + '</button>'; }
 function specPick(p) {
-  if (!spTwo(p)) return '<div class="sgl">規格:' + esc(SPZ || '請選擇') + '</div><div class="sg">' + p.specs.map(function (x) { return spBtn(x, SPZ === x, spOut(p, x), 'z'); }).join('') + '</div>';
+  var mix = isPre(p) && rdyN(p) > 0, rd = function (k) { return mix && rdyN(p, k) > 0; }; // 預購商品部分規格有現貨:在那些規格按鈕上標「現貨」
+  if (!spTwo(p)) return '<div class="sgl">規格:' + esc(SPZ || '請選擇') + '</div><div class="sg">' + p.specs.map(function (x) { return spBtn(x, SPZ === x, spOut(p, x), 'z', rd(x)); }).join('') + '</div>' + (mix ? '<p class="m" style="margin:6px 0 0;font-size:13px">標「現貨」的規格可直接出貨,其他規格為預購</p>' : '');
   var cs = [], zs = [];
   p.specs.forEach(function (x) { var a = x.split(SPSEP); if (cs.indexOf(a[0]) < 0) cs.push(a[0]); if (zs.indexOf(a[1]) < 0) zs.push(a[1]); });
   zs = szSort(zs);
   function has(c, z) { var k = c + SPSEP + z; return p.specs.indexOf(k) >= 0 && !spOut(p, k); }
-  return '<div class="sgl">顏色:' + esc(SPC || '請選擇') + '</div><div class="sg">' + cs.map(function (c) { return spBtn(c, SPC === c, !zs.some(function (z) { return has(c, z); }), 'c'); }).join('') + '</div>' +
-    '<div class="sgl">尺寸:' + esc(SPZ || '請選擇') + '</div><div class="sg">' + zs.map(function (z) { return spBtn(z, SPZ === z, SPC ? !has(SPC, z) : !cs.some(function (c) { return has(c, z); }), 'z'); }).join('') + '</div>';
+  return '<div class="sgl">顏色:' + esc(SPC || '請選擇') + '</div><div class="sg">' + cs.map(function (c) { return spBtn(c, SPC === c, !zs.some(function (z) { return has(c, z); }), 'c', zs.some(function (z) { return rd(c + SPSEP + z); })); }).join('') + '</div>' +
+    '<div class="sgl">尺寸:' + esc(SPZ || '請選擇') + '</div><div class="sg">' + zs.map(function (z) { return spBtn(z, SPZ === z, SPC ? !has(SPC, z) : !cs.some(function (c) { return has(c, z); }), 'z', SPC ? rd(SPC + SPSEP + z) : cs.some(function (c) { return rd(c + SPSEP + z); })); }).join('') + '</div>' + (mix ? '<p class="m" style="margin:6px 0 0;font-size:13px">標「現貨」的可直接出貨,其他為預購</p>' : '');
 }
 function spSet(k, v) {
   var p = cur; if (!p) return;
@@ -1242,7 +1244,7 @@ document.addEventListener('change', function (e) {
   var n = $('#spn'), v = e.target.value, q = cur && cur.specQty ? cur.specQty[v] : null;
   var lim0 = v ? specRoom(cur, v) : 99; if (v && dq > Math.max(lim0, 1)) { dq = Math.max(lim0, 1); var qn = $('#qn'); if (qn) qn.textContent = dq; }
   var pre = isPre(cur), pq = function (x) { return (pre ? '預購・' : '') + '剩餘數量:<b>' + x + '</b> 件'; };
-  if (n) n.innerHTML = !v ? '請選擇規格查看剩餘數量' : rdyN(cur, v) && q !== 0 ? rdyNote(rdyN(cur, v)) : (q == null ? (cur.stock === null ? (pre ? '預購' : '庫存充足') : pq(cur.stock)) : q === 0 ? '此規格已售完' : pq(q)); // 預購商品不寫「庫存充足」
+  if (n) n.innerHTML = !v ? '請選擇規格查看剩餘數量' : rdyN(cur, v) && q !== 0 ? '<b style="color:#1e7b34">現貨</b>・' + rdyNote(rdyN(cur, v)) : (q == null ? (cur.stock === null ? (pre ? '<b>預購</b>' + preEta(cur) : '庫存充足') : pq(cur.stock)) : q === 0 ? '此規格已售完' : pq(q)); // 預購商品不寫「庫存充足」;選到有現貨的規格標「現貨」,沒有的標「預購+到貨時間」
 });
 document.addEventListener('input', function (e) { if (e.target.name === 'l5') e.target.value = e.target.value.replace(/\D/g, '').slice(0, 5); });
 document.addEventListener('change', function (e) { if (e.target.id === 'ucr') { useCr = e.target.checked; refreshQuote(); } });
