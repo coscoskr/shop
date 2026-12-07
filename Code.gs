@@ -2416,6 +2416,15 @@ function invPrep_(tk, ids, test) {
   });
   return { acc: u.acc, list: list, skip: skip };
 }
+/** 後台查發票:回傳我們系統記的資料(號碼、日期、金額、客人),即時資料由 core.js 向綠界查 */
+function invInfo_(tk, sid) {
+  me_(tk);
+  var s = rows_('出貨單').filter(function (x) { return String(x.出貨單ID) === String(sid); })[0];
+  if (!s) throw new Error('找不到出貨單 ' + sid);
+  var no = String(s.發票號碼 || ''); if (!no) throw new Error('這張出貨單還沒開立發票');
+  var test = /^測試/.test(no);
+  return { sid: String(s.出貨單ID), no: no.replace(/^測試/, ''), test: test, date: String(s.發票日期 || ''), total: Number(s.總額) || 0, name: String(s.姓名 || ''), phone: nz_(s.電話), oid: String(s.訂單ID || '') };
+}
 /** 把綠界回傳結果寫回出貨單,回傳最新訂單資料與摘要訊息 */
 function invSave_(tk, prep, results, test) {
   var ok = [], bad = [];

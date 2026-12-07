@@ -21,6 +21,8 @@ import { ecpayCfg, encData, decData } from './ecpay.js';
 const cfg = ecpayCfg({}); const seen = [];
 let mode = 'ok';
 globalThis.fetch = async (url, init) => { const b = JSON.parse(init.body); const d = await decData(cfg, b.Data); seen.push({ url, d });
+  if (mode === 'q') { const out3 = { RtnCode: 1, IIS_Number: 'AB10000001', IIS_Create_Date: '2026-11-18 12:00:00', IIS_Random_Number: '1234', IIS_Sales_Amount: 910, IIS_Tax_Amount: 43, IIS_Invalid_Status: '0', IIS_Customer_Name: '王小明', IIS_Customer_Phone: '0912345678', IIS_Carrier_Type: '1', IIS_Remain_Allowance_Amt: 910, Items: [{ ItemName: '包包 黑', ItemCount: 1, ItemPrice: 595, ItemAmount: 595 }], q: d };
+    return { status: 200, text: async () => JSON.stringify({ TransCode: 1, Data: await encData(cfg, out3) }) }; }
   if (mode === 'dup' || mode === 'void') { const isGet = /GetIssue/.test(url);
     const out2 = !isGet ? { RtnCode: 5000049, RtnMsg: '自訂編號重複' } : { RtnCode: 1, IIS_Number: 'ZZ99999999', IIS_Create_Date: '2026-12-01 10:00:00', IIS_Random_Number: '5678', IIS_Invalid_Status: mode === 'void' ? '1' : '0', IIS_Relate_Number: d.RelateNumber };
     return { status: 200, text: async () => JSON.stringify({ TransCode: 1, Data: await encData(cfg, out2) }) }; }
@@ -57,4 +59,11 @@ r = await call('adminIssueInvoice', tk, ['S7']); ok(r.ok && /已開過發票/.te
 // 3) 綠界那張已作廢 → 不會自動重開,回報失敗讓人工處理
 DB['出貨單'].push(ship('S8', '已出貨')); mode = 'void';
 r = await call('adminIssueInvoice', tk, ['S8']); ok(r.ok && !S('S8').invoice_no && /開立失敗 1/.test(r.result.msg), 'voided at ECPay -> not re-issued automatically');
+// ---- 查詢發票 ----
+mode = 'q'; n0 = seen.length;
+r = await call('adminInvoiceInfo', tk, 'S1');
+ok(r.ok && r.result.no === 'AB10000001' && r.result.live && r.result.live.IIS_Random_Number === '1234' && r.result.live.Items.length === 1, 'invoice info from ECPay: ' + (r.ok ? r.result.no : r.error));
+ok(seen.length === n0 + 1 && /GetIssue/.test(seen[n0].url) && seen[n0].d.InvoiceNo === 'AB10000001' && seen[n0].d.InvoiceDate === '2026-11-18', 'test-mode invoice queried by number+date');
+r = await call('adminInvoiceInfo', tk, 'S2'); ok(!r.ok && /還沒開立/.test(r.error), 'not issued -> error');
+r = await call('adminInvoiceInfo', 'bad', 'S1'); ok(!r.ok, 'needs login');
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

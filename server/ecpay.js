@@ -34,6 +34,19 @@ async function post(cfg, path, data, fetchFn) {
   return j.Data ? await decData(cfg, j.Data) : {};
 }
 
+/** 查詢一張已開立的發票(完整資料:號碼、時間、隨機碼、金額、品項、作廢狀態…)。先用出貨單號(自訂編號)查,查不到再用發票號碼+日期查 */
+export async function ecpayQuery(cfg, q, fetchFn) {
+  const tries = [];
+  if (q.relate) tries.push({ RelateNumber: q.relate });
+  if (q.no && q.date) tries.push({ InvoiceNo: q.no, InvoiceDate: String(q.date).slice(0, 10) });
+  let last = null;
+  for (const t of tries) {
+    try { const r = await post(cfg, '/B2CInvoice/GetIssue', t, fetchFn); if (Number(r.RtnCode) === 1 && r.IIS_Number) return { ok: true, d: r }; last = r.RtnMsg || ''; }
+    catch (e) { last = String(e && e.message || e); }
+  }
+  return { ok: false, msg: last || '綠界查不到這張發票' };
+}
+
 /** 開立一張發票。成功回 { ok, no, date, rand };失敗時再用自訂編號查一次(避免上次其實已開成功卻沒記錄) */
 export async function ecpayIssue(cfg, data, fetchFn) {
   let r, err;

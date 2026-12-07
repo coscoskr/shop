@@ -1,7 +1,7 @@
 // 請求處理核心:一次呼叫 = 一個資料庫交易(取得鎖 → 讀資料 → 執行原本的商業邏輯 → 寫回)
 import * as code from './code.js';
 import { createRuntime } from './adapter.js';
-import { ecpayCfg, ecpayIssue, payCfg, payFields, payVerify, logiCfg, logiVerify, logiMapFields, logiCreate, logiPrintFields } from './ecpay.js';
+import { ecpayCfg, ecpayIssue, ecpayQuery, payCfg, payFields, payVerify, logiCfg, logiVerify, logiMapFields, logiCreate, logiPrintFields } from './ecpay.js';
 
 // 在記憶體裡「同步」執行商業邏輯前,先把服務物件掛到全域,並重置模組內的快取
 function withRt(rt, fn) {
@@ -110,6 +110,15 @@ const SPECIAL = {
       catch (e) { results.push({ sid: it.sid, ok: false, msg: String(e && e.message || e) }); }
     }
     return withRt(rt, () => code.INTERNAL.invSave_(tk, prep, results, cfg.test));
+  },
+
+  // 查詢一張出貨單的電子發票(即時向綠界查,含隨機碼、品項、作廢/折讓狀態)
+  async adminInvoiceInfo({ rt, args, props }) {
+    const [tk, sid] = args;
+    const cfg = ecpayCfg(props);
+    const s = withRt(rt, () => code.INTERNAL.invInfo_(tk, sid));
+    const q = await ecpayQuery(cfg, { relate: s.test ? '' : s.sid, no: s.no, date: s.date });
+    return Object.assign({}, s, { live: q.ok ? q.d : null, err: q.ok ? '' : q.msg, envTest: cfg.test });
   },
 
   // LINE 登入完成後的回呼:用網址上的 code 換使用者資料
