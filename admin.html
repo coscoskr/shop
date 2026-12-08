@@ -826,6 +826,12 @@ function spgGen() {
 function syncStock() {
   var f = $('#pf'); if (!f) return;
   var has = SPL.some(function (x) { return String(x.n).trim(); }), st = f.elements.stock, un = f.elements.unlimited, h = $('#sph');
+  var none = SPL.every(function (x) { return !String(x.n).trim() || x.q === '' || x.q == null; });
+  if (has && none && f.dataset.rdy === '1') { // 只賣現貨:各規格都沒填數量時保持預購名額 0,不要自動變成無限預購
+    st.disabled = un.checked; un.disabled = false; if (!un.checked) st.value = 0;
+    if (h) h.textContent = un.checked ? '⚠️ 勾了無限數量:會開放無限預購(不再只賣現貨)。' : '目前「只賣現貨」:預購名額 0,現貨賣完就售完。要開放預購請勾「無限數量」或填各規格數量。';
+    return;
+  }
   if (has) {
     var all = true, sum = 0; SPL.forEach(function (x) { if (!String(x.n).trim()) return; if (x.q === '' || x.q == null) all = false; else sum += Number(x.q) || 0; });
     st.disabled = true; un.disabled = true; st.value = all ? sum : ''; un.checked = !all;
@@ -836,7 +842,7 @@ function editProd(id) {
   CUR = id;
   var p = id ? P.filter(function (x) { return x.id === id; })[0] : { name: '', cats: [], type: '現貨', price: '', stock: '', arrival: '', close: '', desc: '', tiers: '', img: '', on: true, vendor: '', cost: '', taxIncl: true, source: '', specs: [] };
   var d = $('#dlg');
-  d.innerHTML = '<h3>' + (id ? '編輯 ' + esc(p.id) : '新增商品') + '</h3><form id="pf"><div class="g" style="grid-template-columns:1fr 1fr">' +
+  d.innerHTML = '<h3>' + (id ? '編輯 ' + esc(p.id) : '新增商品') + '</h3><form id="pf" data-rdy="' + ((id && p.type === '預購' && String(p.stock) === '0') ? '1' : '') + '"><div class="g" style="grid-template-columns:1fr 1fr">' +
     '<div class="f"><span class="m">品牌(從清單選;清單沒有就在右邊空白格輸入新品牌,按「新增」)</span><div style="display:flex;gap:8px;margin-top:4px"><select name="brand" id="brsel" style="flex:1">' + brOpts(p.brand) + '</select><button type="button" class="btn l s" data-cp="brsel" title="複製目前選的品牌名稱">複製</button><input name="newBrand" id="brnew" placeholder="新品牌:直接輸入" maxlength="40" autocomplete="off" style="flex:1"><button type="button" class="btn a" data-a="bradd">新增</button></div><span class="m" id="brmsg">輸入的品牌若和清單裡的只差大小寫(例:lloyd / LLOYD),會自動用清單裡的寫法。</span></div>' +
         '<div>' + fld('品名', 'name', p.name) + '<div style="margin-top:10px"><span class="m">規格(可新增,沒有上限;沒有規格就留空)</span><div id="spl"></div><button type="button" class="btn l s" data-a="spadd">+ 新增規格</button>' +
           '<div style="margin-top:10px;padding:10px;border:1px dashed #d9c9bd;border-radius:8px"><b style="font-size:13px">顏色 × 尺寸 快速產生</b><span class="m" style="display:block;font-size:12px;margin:2px 0 6px">輸入一個按 Enter(或「加入」),可加很多個;再按「加入組合」就會把每個顏色×尺寸加到上面的規格清單(原本的規格會保留)。不同顏色尺寸不同時,可以分次加入。</span>' +
@@ -864,7 +870,7 @@ function editProd(id) {
   SIMG = {}; Object.keys(p.specImg || {}).forEach(function (k) { SIMG[k] = p.specImg[k]; });
   SPL = (p.specs || []).map(function (n) { var q = (p.specQty || {})[n]; return { n: n, q: q == null ? '' : q }; }); spgFill(); drawImgs(); if (!p.id) brandAutoSizes(p.brand); if (innerWidth > 860) d.style.width = 'min(760px,96vw)'; d.addEventListener('close', function () { d.style.width = ''; }, { once: true }); d.showModal(); drawImgs(); drawCats();
   var f = $('#pf');
-  f.elements.unlimited.onchange = function () { f.elements.stock.disabled = this.checked; if (this.checked) f.elements.stock.value = ''; };
+  f.elements.unlimited.onchange = function () { f.elements.stock.disabled = this.checked; if (this.checked) f.elements.stock.value = ''; else if (f.dataset.rdy === '1' && !f.elements.stock.value) f.elements.stock.value = 0; syncStock(); };
   drawSpecs();
   cbBind(p, id);
 }
