@@ -342,7 +342,7 @@ function drawFt() {
   if (b.addr) i.push('<span>' + esc(b.addr) + '</span>');
   if (/^https:\/\//.test(b.ig || '')) k.push('<a href="' + esc(b.ig) + '" target="_blank" rel="noopener">Instagram</a>');
   ft.innerHTML = (mk ? '<img class="fl" src="' + mk.src + '" alt="">' : '') + '<div class="fw">coscos select</div><div class="fs">KOREA SELECT SHOP</div>' +
-    (D.pages && D.pages.length ? '<div class="fh"><div class="ft2">顧客服務</div>' + D.pages.map(function (p, n) { return '<a href="#" data-a="pg" data-i="' + n + '">' + esc(p.t) + '</a>'; }).join('') + '</div>' : '') +
+    (D.pages && D.pages.length ? '<div class="fh"><div class="ft2">顧客服務</div>' + D.pages.map(function (p, n) { return '<a href="#" data-a="svc" data-i="' + n + '">' + esc(p.t) + '</a>'; }).join('') + '</div>' : '') +
     (i.length ? '<div class="fi">' + i.join('') + '</div>' : '') + (k.length ? '<div class="fk">' + k.join('') + '</div>' : '') +
     '<div class="fc">© ' + new Date().getFullYear() + ' ' + esc(b.name || D.store || 'coscos') + '</div>';
   ft.hidden = false;
@@ -917,7 +917,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'cdok') { var w = $('#cdw'); if (w) w.remove(); var i = $('#cdi'); if (i) { i.focus(); } }
   else if (a === 'co') { if (LT) friendGate(function () { QT = null; showCheckout(); }); else show(loginHtml('請先用 LINE 登入才能下單。登入後可收到到貨、出貨通知,也能使用購物金與會員優惠。', false)); } // 已關閉遊客下單
   else if (a === 'x') $('#dlg').close();
-  else if (a === 'pg') { e.preventDefault(); var pg = D.pages && D.pages[+b.dataset.i]; if (pg) show('<div class="tb"><button type="button" class="xb" data-a="x" aria-label="關閉">✕</button></div><h2>' + esc(pg.t) + '</h2><div class="pgb">' + esc(pg.b).replace(/https:\/\/[^\s<]+/g, function (u) { return '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>'; }) + '</div>'); }
+  else if (a === 'svc') { e.preventDefault(); var pg = D.pages && D.pages[+b.dataset.i]; if (pg) show('<div class="tb"><button type="button" class="xb" data-a="x" aria-label="關閉">✕</button></div><h2>' + esc(pg.t) + '</h2><div class="pgb">' + esc(pg.b).replace(/https:\/\/[^\s<]+/g, function (u) { return '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>'; }) + '</div>'); }
   else if (a === 'sg') { cat = b.dataset.c || ''; q = ''; $('#q').value = ''; $('#sg').style.display = 'none'; PAGE = 1; nav(); grid(); }
   else if (a === 'sp') { $('#sg').style.display = 'none'; cur = byId(id); dq = 1; show(detail(cur)); }
 });
