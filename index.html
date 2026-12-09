@@ -1053,6 +1053,8 @@ function memList() {
         '<label>聯絡電話<input name="phone" inputmode="tel" autocomplete="tel" maxlength="20" value="' + esc(m.phone || f.ph || '') + '"></label>' +
         '<label>電子郵件(選填)<input name="email" type="email" maxlength="80" autocomplete="email" value="' + esc(m.email || '') + '"></label>' +
         '<label>預設收件地址(選填)<input name="addr" maxlength="150" autocomplete="street-address" value="' + esc(m.addr || '') + '"></label>' +
+        '<label>電子發票手機條碼(選填)<input name="carrier" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="例:/ABC1234" value="' + esc(m.carrier || '') + '"></label>' +
+        '<p class="ds" style="margin-top:-4px">填了之後發票會直接存到您的手機條碼;沒填會存在綠界載具(您的手機號碼),也可以自己歸戶到手機條碼。</p>' +
         '<p><button class="btn a" type="submit">儲存修改</button> <span id="pfe" class="ds"></span></p></form>' +
         (!m.friend ? '<p class="ds">你還沒加我們的官方帳號好友,加入後才收得到到貨通知。' + (D.line && D.line.friend ? ' <a href="' + esc(D.line.friend) + '" target="_blank" rel="noopener">立即加入</a>' : '') + '</p>' : '');
     } else {
@@ -1121,7 +1123,7 @@ function shipPo(s) {
 function shipDetail(s) {
   var h = '<h2>' + esc(s.id) + '</h2><span class="chip">' + esc(s.st) + '</span>' + steps(s) + memAct(s) + shipPo(s);
   if (s.co || s.no) h += '<p style="margin-top:10px">物流:<b>' + esc(s.co) + '</b>' + (s.no ? ' 單號 <b>' + esc(s.no) + '</b> <button type="button" class="cp" data-a="cp" data-v="' + esc(s.no) + '">複製</button>' : '') + (s.at ? '<br><small>出貨時間 ' + esc(s.at) + '</small>' : '') + '</p>' + (s.trk ? '<p><a class="btn l" style="display:inline-block;text-decoration:none;line-height:26px" href="' + esc(s.trk) + '" target="_blank" rel="noopener">查詢物流動態</a></p>' : '');
-  if (s.inv && s.inv.indexOf('測試') !== 0) h += '<p style="margin-top:10px">電子發票:<b>' + esc(s.inv) + '</b>' + (s.invd ? '<br><small>開立日期 ' + esc(s.invd.slice(0, 10)) + ',金額 ' + money(s.total) + ',已存綠界載具(手機號碼)</small>' : '') + '</p>';
+  if (s.inv && s.inv.indexOf('測試') !== 0) h += '<p style="margin-top:10px">電子發票:<b>' + esc(s.inv) + '</b>' + (s.invd ? '<br><small>開立日期 ' + esc(s.invd.slice(0, 10)) + ',金額 ' + money(s.total) + ',' + (s.icar ? '已存到手機條碼 ' + esc(s.icar) : '已存綠界載具(手機號碼)') + '</small>' : '') + '</p>';
   return h + '<p><button class="btn l" data-a="mb">返回</button> <button class="btn l" data-a="x">關閉</button></p>';
 }
 function shipForm() {
@@ -1219,7 +1221,7 @@ document.addEventListener('submit', function (e) {
   if (f.id === 'mf' || f.id === 'rf' || f.id === 'pf') e.preventDefault();
   if (f.id === 'pf') {
     $('#pfe').textContent = '儲存中…';
-    google.script.run.withSuccessHandler(function (me) { MD.me = me; $('#pfe').textContent = '已儲存 ✓'; }).withFailureHandler(function (er) { $('#pfe').textContent = er.message; warn(er.message); }).memberSaveProfile(mt, { name: f.name.value, phone: f.phone.value, email: f.email.value, addr: f.addr.value });
+    google.script.run.withSuccessHandler(function (me) { MD.me = me; if (f.carrier) f.carrier.value = me.carrier || ''; $('#pfe').textContent = '已儲存 ✓'; }).withFailureHandler(function (er) { $('#pfe').textContent = er.message; warn(er.message); }).memberSaveProfile(mt, { name: f.name.value, phone: f.phone.value, email: f.email.value, addr: f.addr.value, carrier: f.carrier ? f.carrier.value : undefined });
     return;
   }
   if (f.id === 'mf') {

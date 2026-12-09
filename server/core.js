@@ -1,13 +1,21 @@
 // 請求處理核心:一次呼叫 = 一個資料庫交易(取得鎖 → 讀資料 → 執行原本的商業邏輯 → 寫回)
 import * as code from './code.js';
 import { createRuntime } from './adapter.js';
-import { ecpayCfg, ecpayIssue, ecpayQuery, payCfg, payFields, payVerify, logiCfg, logiVerify, logiMapFields, logiCreate, logiPrintFields } from './ecpay.js';
+import { ecpayCfg, ecpayIssue, ecpayQuery, ecpayCheckBarcode, payCfg, payFields, payVerify, logiCfg, logiVerify, logiMapFields, logiCreate, logiPrintFields } from './ecpay.js';
 
 // 在記憶體裡「同步」執行商業邏輯前,先把服務物件掛到全域,並重置模組內的快取
 function withRt(rt, fn) {
   Object.assign(globalThis, rt.globals);
   code.__reset();
   return fn();
+}
+
+async function carrierCheck_(rt, props, v) {
+  const c = withRt(rt, () => code.INTERNAL.carrier_(v)); // 格式錯誤會在這裡丟出錯誤
+  if (!c) return;
+  const cfg = ecpayCfg(props);
+  if (cfg.test) return; // 測試環境查不到真的條碼,只檢查格式
+  if ((await ecpayCheckBarcode(cfg, c)) === 'N') throw new Error('手機條碼 ' + c + ' 不存在,請確認是否輸入正確(可在「統一發票兌獎」App 查看)');
 }
 
 const LINE_TOKEN_URL = 'https://api.line.me/oauth2/v2.1/token';
@@ -97,6 +105,19 @@ const SPECIAL = {
     const o = withRt(rt, () => code.INTERNAL.logiPrintPrep_(tk, sid));
     const f = logiPrintFields(logiCfg(props), o);
     return f;
+  },
+
+  // 會員資料存檔:有填手機條碼就先向綠界(財政部)確認條碼存在,不存在就擋下;查不到(維護中)只檢查格式
+  async memberSaveProfile({ rt, args, props }) {
+    const [tk, d] = args;
+    if (d && d.carrier !== undefined) await carrierCheck_(rt, props, d.carrier);
+    return withRt(rt, () => code.API.memberSaveProfile(tk, d));
+  },
+  async adminSetCarrier({ rt, args, props }) {
+    const [tk, lid, v] = args;
+    withRt(rt, () => code.INTERNAL.me_(tk));
+    await carrierCheck_(rt, props, v);
+    return withRt(rt, () => code.API.adminSetCarrier(tk, lid, v));
   },
 
   // 批次開立電子發票(綠界):先整理資料 → 逐張向綠界開立 → 把發票號碼寫回出貨單

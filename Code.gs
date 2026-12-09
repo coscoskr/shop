@@ -21,8 +21,8 @@ var H = {
   '固定支出': ['固定ID', '名稱', '金額', '備註', '啟用', '月份'],
   '人事': ['人員ID', '姓名', '薪資', '勞保', '健保', '勞退', '其他', '備註', '啟用', '月份'],
   '廠商付款': ['付款ID', '付款日期', '廠商', '金額', '匯款備註', '品項數', '應付成本', '品項', '建立人', '建立時間', '圖片'],
-  '出貨單': ['出貨單ID', '訂單ID', '狀態', '物流', '物流單號', '品項', '建立時間', '出貨時間', 'LINE ID', '姓名', '電話', '付款方式', '收件資訊', '備註', '商品金額', '優惠折抵', '購物金折抵', '運費', '總額', '付款連結', '匯款後五碼', '會員等級', '折抵明細', '配送方式', '購物金明細', '匯款日期', '收款帳號', '列印時間', '出貨單圖片', '發票號碼', '發票日期', '付款類型', '綠界物流ID', '匯款明細', '取貨時間'],
-  '會員': ['LINE ID', '暱稱', '頭像', '等級', '加入時間', '最近登入', '已加好友', '備註', '姓名', '電話', 'Email', '收件地址', '封鎖時間', '付款限制'],
+  '出貨單': ['出貨單ID', '訂單ID', '狀態', '物流', '物流單號', '品項', '建立時間', '出貨時間', 'LINE ID', '姓名', '電話', '付款方式', '收件資訊', '備註', '商品金額', '優惠折抵', '購物金折抵', '運費', '總額', '付款連結', '匯款後五碼', '會員等級', '折抵明細', '配送方式', '購物金明細', '匯款日期', '收款帳號', '列印時間', '出貨單圖片', '發票號碼', '發票日期', '付款類型', '綠界物流ID', '匯款明細', '取貨時間', '發票載具'],
+  '會員': ['LINE ID', '暱稱', '頭像', '等級', '加入時間', '最近登入', '已加好友', '備註', '姓名', '電話', 'Email', '收件地址', '封鎖時間', '付款限制', '發票載具'],
   '購物金': ['序號', 'LINE ID', '發放時間', '金額', '剩餘', '到期日', '來源', '備註', '操作人', '訂單ID', '活動ID'],
   '等級': ['等級', '折扣率', '適用類別'],
   '活動': ['活動ID', '名稱', '開始', '結束', '範圍', '範圍值', '適用等級', '類型', '數值', '最低消費', '觸發', '有效天數', '啟用'],
@@ -1324,7 +1324,7 @@ function memberLogin(phone, oid) {
 }
 function shipObj_(r) {
   return { id: String(r.出貨單ID), oids: String(r.訂單ID).split(','), st: String(r.狀態), pay: String(r.付款方式), co: String(r.物流 || ''), no: String(r.物流單號 || ''), it: String(r.品項 || ''),
-    cr: String(r.建立時間 || ''), at: String(r.出貨時間 || ''), name: String(r.姓名 || ''), phone: String(r.電話 || ''), ship: String(r.收件資訊 || ''), note: String(r.備註 || ''), inv: String(r.發票號碼 || ''), invd: String(r.發票日期 || ''), kind: String(r.付款類型 || ''), lgid: String(r.綠界物流ID || ''),
+    cr: String(r.建立時間 || ''), at: String(r.出貨時間 || ''), name: String(r.姓名 || ''), phone: String(r.電話 || ''), ship: String(r.收件資訊 || ''), note: String(r.備註 || ''), inv: String(r.發票號碼 || ''), invd: String(r.發票日期 || ''), icar: String(r.發票載具 || ''), kind: String(r.付款類型 || ''), lgid: String(r.綠界物流ID || ''),
     sub: Number(r.商品金額), disc: Number(r.優惠折抵), cred: Number(r.購物金折抵), fee: Number(r.運費), total: Number(r.總額),
     link: /^https:\/\//.test(String(r.付款連結)) ? String(r.付款連結) : '', last5: String(r.匯款後五碼 || ''), rdate: String(r.匯款日期 || ''), rparts: rparts_(r.匯款明細), bank: String(r.收款帳號 || ''), pr: String(r.列印時間 || ''), img: String(r.出貨單圖片 || ''), method: String(r.配送方式 || ''), trk: shortTrack_(r), mh: shipMh_(r) };
 }
@@ -1351,9 +1351,29 @@ function memberSaveProfile(tk, d) {
   if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) throw new Error('請填寫正確的電子郵件');
   lk_(function () {
     var m = memberRow_(ctx.lid); if (!m) throw new Error('找不到會員資料');
-    var n = cp_(m); n.姓名 = nm; n.電話 = ph; n.Email = em; n.收件地址 = ad; put_('會員', m._r, n);
+    var n = cp_(m); n.姓名 = nm; n.電話 = ph; n.Email = em; n.收件地址 = ad;
+    if (d.carrier !== undefined) { n.發票載具 = carrier_(d.carrier); if (n.發票載具 !== String(m.發票載具 || '')) log_('客人 ' + String(m.暱稱 || ''), '修改發票載具', String(m.暱稱 || ctx.lid), (String(m.發票載具 || '') || '綠界載具') + '→' + (n.發票載具 || '綠界載具')); }
+    put_('會員', m._r, n);
   });
   return meInfo_(ctx.lid);
+}
+/** 手機條碼載具:去空白、轉大寫、全形斜線轉半形;空字串=不用(存綠界載具)。格式:第 1 碼「/」+ 7 碼(0-9、A-Z、+、-、.) */
+function carrier_(v) {
+  var c = String(v == null ? '' : v).replace(/\s+/g, '').replace(/／/g, '/').toUpperCase();
+  if (!c) return '';
+  if (!/^\/[0-9A-Z+\-.]{7}$/.test(c)) throw new Error('手機條碼格式不正確:要 8 碼,第 1 碼是「/」,後面 7 碼是數字、大寫英文或 + - .');
+  return c;
+}
+/** 後台幫客人設定手機條碼載具(空白=取消,改回綠界載具) */
+function adminSetCarrier(tk, lid, v) {
+  var u = me_(tk), c = carrier_(v);
+  lk_(function () {
+    var m = memberRow_(String(lid || '')); if (!m) throw new Error('找不到會員');
+    if (c === String(m.發票載具 || '')) return;
+    var n = cp_(m); n.發票載具 = c; put_('會員', m._r, n);
+    log_(u.acc, '修改發票載具', String(m.暱稱 || lid), (String(m.發票載具 || '') || '綠界載具') + '→' + (c || '綠界載具'));
+  });
+  return adminMembers(tk);
 }
 /** 客人更改付款方式:只限還沒付款/還沒處理的出貨單;運費、應付、狀態跟著重算 */
 function memberChangePay(tk, sid, d) {
@@ -2442,7 +2462,8 @@ function invPrep_(tk, ids, test, sysAcc) {
     var phone = nz_(s.電話), m = mem[String(s['LINE ID'] || '')] || {}, email = String(m.Email || '').trim();
     if (!/^09\d{8}$/.test(phone)) phone = /^09\d{8}$/.test(nz_(m.電話)) ? nz_(m.電話) : '';
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) email = '';
-    if (!phone && !email) { skip.push({ sid: id, why: '沒有手機號碼(09 開頭)或 Email,無法寄發票通知' }); return; }
+    var car = ''; try { car = carrier_(m.發票載具); } catch (e) { car = ''; } // 客人設定的手機條碼載具;沒設定就存綠界載具
+    if (!phone && !email && !car) { skip.push({ sid: id, why: '沒有手機號碼(09 開頭)或 Email,無法寄發票通知' }); return; }
     if (fee > total) fee = 0;
     var net = total - fee, ls = lines.filter(function (l) { return String(l.出貨單ID) === id; });
     var P = ls.reduce(function (t, l) { return t + Math.max(0, Number(l.小計) || 0); }, 0), items = [];
@@ -2469,8 +2490,8 @@ function invPrep_(tk, ids, test, sysAcc) {
     list.push({ sid: id, data: {
       RelateNumber: test ? (id + 'T' + Date.now().toString(36)).slice(0, 30) : id,
       CustomerID: '', CustomerIdentifier: '', CustomerName: String(s.姓名 || '').slice(0, 30), CustomerAddr: '', CustomerPhone: phone, CustomerEmail: phone ? '' : email,
-      ClearanceMark: '', Print: '0', Donation: '0', LoveCode: '', CarrierType: '1', CarrierNum: '', TaxType: '1', SalesAmount: total,
-      InvoiceRemark: '出貨單 ' + id, InvType: '07', vat: '1', Items: Items } });
+      ClearanceMark: '', Print: '0', Donation: '0', LoveCode: '', CarrierType: car ? '3' : '1', CarrierNum: car, TaxType: '1', SalesAmount: total,
+      InvoiceRemark: '出貨單 ' + id, InvType: '07', vat: '1', Items: Items }, car: car });
   });
   return { acc: u.acc, list: list, skip: skip };
 }
@@ -2485,18 +2506,19 @@ function invInfo_(tk, sid) {
 }
 /** 把綠界回傳結果寫回出貨單,回傳最新訂單資料與摘要訊息 */
 function invSave_(tk, prep, results, test) {
-  var ok = [], bad = [];
+  var ok = [], bad = [], cars = {};
+  (prep.list || []).forEach(function (it) { cars[it.sid] = String(it.car || ''); });
   lk_(function () {
     var all = rows_('出貨單');
     results.forEach(function (r) {
       if (!r.ok) { bad.push(r.sid + ':' + r.msg); log_(prep.acc, '發票開立失敗', r.sid, String(r.msg || '')); return; }
       var s = all.filter(function (x) { return String(x.出貨單ID) === r.sid; })[0]; if (!s) return;
-      var n = cp_(s); n.發票號碼 = (test ? '測試' : '') + r.no; n.發票日期 = String(r.date || now_()).slice(0, 19); put_('出貨單', s._r, n);
+      var n = cp_(s); n.發票號碼 = (test ? '測試' : '') + r.no; n.發票日期 = String(r.date || now_()).slice(0, 19); n.發票載具 = cars[r.sid] || ''; put_('出貨單', s._r, n); s.發票載具 = n.發票載具;
       ok.push(r.sid + ' ' + r.no);
       var lid = String(s['LINE ID'] || '');
       if (!test && lid) {
         var st = settings_(), tpl = String(st.發票開立通知內容 === undefined ? defSet_('發票開立通知內容') : st.發票開立通知內容 || '').trim();
-        if (tpl) { var itx = tpl.split('{出貨單號}').join(r.sid).split('{發票號碼}').join(r.no).split('{發票日期}').join(String(r.date || '').slice(0, 10)).split('{金額}').join(String(s.總額)).split('{姓名}').join(String(s.姓名 || '')).split('{連結}').join(appUrl_()); pushLine_(lid, itx, null, invFlex_(s, r, itx)); }
+        if (tpl) { var itx = tpl.split('{出貨單號}').join(r.sid).split('{發票號碼}').join(r.no).split('{發票日期}').join(String(r.date || '').slice(0, 10)).split('{金額}').join(String(s.總額)).split('{姓名}').join(String(s.姓名 || '')).split('{連結}').join(appUrl_()); if (s.發票載具) itx = itx.replace(/發票已存在綠界載具[^\n]*/, '發票已存到您的手機條碼 ' + s.發票載具); pushLine_(lid, itx, null, invFlex_(s, r, itx)); }
       }
       log_(prep.acc, '開立發票', r.sid, (test ? '(測試環境)' : '') + r.no + ' 隨機碼 ' + (r.rand || '') + ' 金額 ' + s.總額 + (r.recovered ? '(查回先前已開立)' : ''));
     });
@@ -3575,15 +3597,15 @@ function shipFlex_(s, alt, shipImg) {
 function invFlex_(s, inv, alt) {
   try {
     var T = flexT_, sid = String(s.出貨單ID), no = String(inv.no || ''), d = String(inv.date || '').slice(0, 10);
-    var ph = nz_(s.電話), car = /^09\d{8}$/.test(ph) ? '手機 ' + ph.slice(0, 4) + '***' + ph.slice(7) : '綠界載具';
+    var ph = nz_(s.電話), mc = String(s.發票載具 || ''), car = mc ? '手機條碼 ' + mc : '綠界載具 ' + (/^09\d{8}$/.test(ph) ? '手機 ' + ph.slice(0, 4) + '***' + ph.slice(7) : '');
     var b = { type: 'bubble', size: 'giga',
       header: { type: 'box', layout: 'horizontal', backgroundColor: BR_.acc, paddingAll: '14px', contents: [T('🧾 電子發票已開立', { color: '#FFFFFF', weight: 'bold', flex: 0 }), T(sid, { color: '#F6DCD5', size: 'xs', align: 'end', gravity: 'center' })] },
       hero: flexHero_('發票號碼', no.replace(/^([A-Z]{2})(\d+)$/, '$1-$2')),
       body: { type: 'box', layout: 'vertical', backgroundColor: BR_.paper, paddingAll: '16px', contents: [
-        flexRow_('開立日期', d, { margin: 'none' }), flexRow_('隨機碼', String(inv.rand || '—')), { type: 'box', layout: 'horizontal', margin: 'sm', contents: [T('發票載具', { size: 'sm', color: BR_.mute, flex: 0 }), T('綠界載具 ' + car, { size: 'sm', color: BR_.ink, align: 'end', wrap: true })] },
+        flexRow_('開立日期', d, { margin: 'none' }), flexRow_('隨機碼', String(inv.rand || '—')), { type: 'box', layout: 'horizontal', margin: 'sm', contents: [T('發票載具', { size: 'sm', color: BR_.mute, flex: 0 }), T(car, { size: 'sm', color: BR_.ink, align: 'end', wrap: true })] },
         { type: 'separator', margin: 'md', color: BR_.line },
         flexRow_('發票金額', money_(s.總額), { bold: true, size: 'lg', margin: 'md' }),
-        T('發票已存在綠界載具,可歸戶到財政部手機條碼,用「統一發票兌獎」App 自動對獎', { size: 'xxs', color: BR_.mute, wrap: true, margin: 'md' })] } };
+        T(mc ? '發票已存到您的手機條碼,「統一發票兌獎」App 會自動對獎' : '發票已存在綠界載具,可歸戶到財政部手機條碼,用「統一發票兌獎」App 自動對獎', { size: 'xxs', color: BR_.mute, wrap: true, margin: 'md' })] } };
     var base = appUrl_(); if (/^https:\/\//.test(base)) b.footer = { type: 'box', layout: 'vertical', backgroundColor: BR_.paper, contents: [flexBtn_('', { type: 'uri', label: '到會員專區查看', uri: base + (base.indexOf('?') >= 0 ? '&' : '?') + 's=' + encodeURIComponent(sid) }, true)] };
     return { type: 'flex', altText: String(alt || '電子發票已開立').slice(0, 390), contents: b };
   } catch (e) { return null; }
@@ -4671,7 +4693,7 @@ var BAN_MSG = '您的帳號目前無法下單,如有問題請聯繫客服';
 function banned_(ctx) { if (!ctx || !ctx.lid) return false; var m = memberRow_(ctx.lid); return !!m && String(m.付款限制 || '') === 'BAN'; }
 function meInfo_(lid) {
   var m = memberRow_(lid) || {};
-  return { ban: String(m.付款限制 || '') === 'BAN', lim: String(m.付款限制 || '') === 'Y' || String(m.付款限制 || '') === 'BAN', name: String(m.暱稱 || ''), pname: String(m.姓名 || ''), phone: String(m.電話 || ''), email: String(m.Email || ''), addr: String(m.收件地址 || ''), pic: String(m.頭像 || ''), level: levelOf_(lid), friend: m.已加好友 === 'Y', balance: balance_(lid),
+  return { ban: String(m.付款限制 || '') === 'BAN', lim: String(m.付款限制 || '') === 'Y' || String(m.付款限制 || '') === 'BAN', name: String(m.暱稱 || ''), pname: String(m.姓名 || ''), phone: String(m.電話 || ''), email: String(m.Email || ''), addr: String(m.收件地址 || ''), carrier: String(m.發票載具 || ''), pic: String(m.頭像 || ''), level: levelOf_(lid), friend: m.已加好友 === 'Y', balance: balance_(lid),
     grants: grants_(lid).map(function (g) { return { amt: Number(g.剩餘), exp: String(g.到期日), src: String(g.來源) }; }) };
 }
 
@@ -4808,7 +4830,7 @@ function adminMembers(tk) {
     levels: levels_().map(function (r) { return String(r.等級); }),
     members: rows_('會員').reverse().map(function (m) {
       var k = String(m['LINE ID']);
-      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', balance: balance_(k), orders: cnt[k] || 0, spent: spent[k] || 0 };
+      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), carrier: String(m.發票載具 || ''), lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', balance: balance_(k), orders: cnt[k] || 0, spent: spent[k] || 0 };
     })
   };
 }

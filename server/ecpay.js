@@ -47,6 +47,12 @@ export async function ecpayQuery(cfg, q, fetchFn) {
   return { ok: false, msg: last || '綠界查不到這張發票' };
 }
 
+/** 手機條碼驗證:回 'Y' 存在、'N' 不存在、'' 查不到(財政部維護或連線失敗,不擋客人) */
+export async function ecpayCheckBarcode(cfg, code, fetchFn) {
+  try { const r = await post(cfg, '/B2CInvoice/CheckBarcode', { BarCode: code }, fetchFn); return Number(r.RtnCode) === 1 ? String(r.IsExist || '') : ''; }
+  catch (e) { return ''; }
+}
+
 /** 開立一張發票。成功回 { ok, no, date, rand };失敗時再用自訂編號查一次(避免上次其實已開成功卻沒記錄) */
 export async function ecpayIssue(cfg, data, fetchFn) {
   let r, err;
