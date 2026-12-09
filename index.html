@@ -1086,6 +1086,7 @@ function cpInit(o) {
   var f = $('#cpf'); if (!f) return; var mv = f.dataset.m;
   [].forEach.call(f.querySelectorAll('input[name="pay"]'), function (r) {
     var ok = r.value === '賣貨便' ? mv === '店到店' && (mhOk() || o.pay === '賣貨便') : r.value === '付現金' ? mv === '自取' && !(Number(o.total) > cashMax()) : true, lb = r.closest('.payc');
+    if (r.value === '賣貨便' && Number(o.total) > codMax()) ok = false; // 超過貨到付款上限
     if (lb) lb.hidden = !ok; r.checked = r.value === o.pay && (r.dataset.k || '') === (o.pay === '刷卡' ? (o.kind || 'Credit') : '');
   });
 }
@@ -1175,14 +1176,20 @@ function sfState(ch) {
 /* 自取付現金上限:出貨應付金額超過(預設 $2,000)就不能選付現金,只能匯款或刷卡;選自取時顯示提醒 */
 var SQTOT = 0;
 function cashMax() { return Number(window.D && D.cashMax) || 2000; }
+function codMax() { return Number(window.D && D.codMax) || 20000; }
 function cashChk() {
   var f = $('#sf'), n = $('#cashn'); if (!f || !n) return;
   var self = f.method.value === '自取', over = self && SQTOT > cashMax();
   var r = f.querySelector('input[name="pay"][value="付現金"]');
   if (r) { var lb = r.closest('.payc'); if (lb) lb.classList.toggle('lk', over); r.disabled = over || r.hasAttribute('data-off');
     if (over && r.checked) { r.checked = false; var bk = f.querySelector('input[name="pay"][value="匯款"]') || f.querySelector('input[name="pay"][value="刷卡"]'); if (bk) bk.checked = true; } }
-  n.hidden = !self;
-  n.textContent = over ? '⚠️ 這次出貨金額 ' + money(SQTOT) + ',超過 ' + money(cashMax()) + ',自取不能付現金,請選擇匯款或刷卡。' : '提醒:自取的出貨金額超過 ' + money(cashMax()) + ' 時,不能付現金,只能匯款或刷卡。';
+  // 貨到付款(超商取貨付款/賣貨便)上限
+  var cod = SQTOT > codMax(), rc = f.querySelector('input[name="pay"][value="賣貨便"]');
+  if (rc && cod) { var lc = rc.closest('.payc'); if (lc) lc.classList.add('lk'); rc.disabled = true;
+    if (rc.checked) { rc.checked = false; var bk2 = f.querySelector('input[name="pay"][value="匯款"]') || f.querySelector('input[name="pay"][value="刷卡"]'); if (bk2) bk2.checked = true; } }
+  n.hidden = !self && !cod;
+  n.textContent = (cod ? '⚠️ 這次出貨金額 ' + money(SQTOT) + ',超過 ' + money(codMax()) + ',不能使用貨到付款,請選擇匯款或刷卡。' + (self ? '\n' : '') : '') +
+    (self ? (over ? '⚠️ 這次出貨金額 ' + money(SQTOT) + ',超過 ' + money(cashMax()) + ',自取不能付現金,請選擇匯款或刷卡。' : '提醒:自取的出貨金額超過 ' + money(cashMax()) + ' 時,不能付現金,只能匯款或刷卡。') : '');
 }
 var SQT = 0;
 function sfQuote(ch) {
