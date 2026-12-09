@@ -103,4 +103,12 @@ r = await prodCall('adminSetCarrier', tk, 'UCAR', '/ZZZ9999'); ok(!r.ok && /不�
 bc = 'Y'; r = await prodCall('adminSetCarrier', tk, 'UCAR', '/ZZZ9999'); ok(r.ok && DB['會員'].find(m => m.line_id === 'UCAR').inv_carrier === '/ZZZ9999', 'existing barcode saved');
 bc = 'X'; r = await prodCall('adminSetCarrier', tk, 'UCAR', '/YYY8888'); ok(r.ok && DB['會員'].find(m => m.line_id === 'UCAR').inv_carrier === '/YYY8888', 'check unavailable -> format only');
 globalThis.fetch = f0;
+// ---- 精品分類整張不開 ----
+DB['商品'].push({ id: 'PLUX', name: 'GOYARD 包', categories: '精品/包包', price: 50000, stock: 0, on_sale: 'Y' }, { id: 'PNORM', name: '沐浴乳', categories: '韓國美妝香氛保養品', price: 280, stock: 0, on_sale: 'Y' });
+DB['出貨單'].push(ship('L1', '已出貨'), ship('L2', '已出貨'), ship('L3', '已出貨', { shipped_at: '2026-12-08 10:00:00' }));
+DB['訂單明細'].push({ order_id: 'O1', product_id: 'PLUX', product_name: 'GOYARD 包', qty: 1, ship_id: 'L1' }, { order_id: 'O1', product_id: 'PNORM', product_name: '沐浴乳', qty: 1, ship_id: 'L1' }, { order_id: 'O1', product_id: 'PNORM', product_name: '沐浴乳', qty: 1, ship_id: 'L2' }, { order_id: 'O1', product_id: 'PLUX', product_name: 'GOYARD 包', qty: 1, ship_id: 'L3' });
+mode = 'ok'; r = await call('adminIssueInvoice', tk, ['L1', 'L2']);
+ok(r.ok && !S('L1').invoice_no && S('L2').invoice_no && /精品/.test(r.result.msg), 'luxury mixed shipment skipped, normal issued: ' + (r.ok ? r.result.msg.split('\n').filter(x => /L1/.test(x)).join('|') : r.error));
+nv = seen.length; r = await cron('K1'); ok(r.ok && !S('L3').invoice_no, 'cron skips luxury shipment');
+DB['設定'].push({ key: '發票排除分類', value: '' }); r = await call('adminIssueInvoice', tk, ['L1']); ok(r.ok && S('L1').invoice_no, 'empty exclusion setting -> luxury issued');
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

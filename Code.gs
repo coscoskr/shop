@@ -1805,7 +1805,7 @@ function adminReport(tk, f) {
   // 出貨統計:依「出貨時間」(狀態改成已出貨的那天)落在期間內的出貨單;有填出貨日期就用出貨日期,否則用上方的日期區間
   var a0 = (f.sFrom || f.sTo) ? f.sFrom : f.oFrom, a1 = (f.sFrom || f.sTo) ? f.sTo : f.oTo, lnBy = {};
   rows_('訂單明細').forEach(function (l) { if (l.出貨單ID) (lnBy[String(l.出貨單ID)] = lnBy[String(l.出貨單ID)] || []).push(l); });
-  sum.ships = 0; sum.shipRev = 0; sum.shipCost = 0; sum.shipProfit = 0; sum.shipNoCost = 0; sum.shipFee = 0;
+  sum.ships = 0; sum.shipQty = 0; sum.shipRev = 0; sum.shipCost = 0; sum.shipProfit = 0; sum.shipNoCost = 0; sum.shipFee = 0;
   Object.keys(ships).forEach(function (sid) {
     var s = ships[sid], sd = String(s.出貨時間 || '').slice(0, 10);
     if (!sd || (a0 && sd < a0) || (a1 && sd > a1)) return;
@@ -1813,7 +1813,7 @@ function adminReport(tk, f) {
     if (f.pay && String(s.付款方式) !== f.pay) return;
     if (q && (sid + s.姓名 + (s.品項 || '')).toLowerCase().indexOf(q) < 0) return;
     var rev = (Number(s.商品金額) || 0) - (Number(s.優惠折抵) || 0), cost = 0, miss = 0;
-    (lnBy[sid] || []).forEach(function (l) { var m = lm(l); if (m.cost === '') miss++; else cost += m.cost * Number(l.數量); });
+    (lnBy[sid] || []).forEach(function (l) { var m = lm(l); sum.shipQty += Number(l.數量) || 0; if (m.cost === '') miss++; else cost += m.cost * Number(l.數量); });
     sum.ships++; sum.shipRev += rev; sum.shipCost += cost; sum.shipProfit += rev - cost; sum.shipNoCost += miss; sum.shipFee += Number(s.運費) || 0;
   });
   var statuses = ['尚未建立出貨單']; Object.keys(FLOW).forEach(function (k) { FLOW[k].forEach(function (x) { if (statuses.indexOf(x) < 0) statuses.push(x); }); });
@@ -2444,19 +2444,27 @@ function invReady_(s) {
   if (cvs) return st === '已取貨' ? '' : '超商店到店要客人「已取貨」才開(目前「' + st + '」)';
   return f.indexOf(st) >= si_(s.付款方式) ? '' : '狀態是「' + st + '」,要「已出貨」才能開';
 }
+/** 出貨單裡有「發票排除分類」(預設:精品)的商品就整張不開。回傳 '' = 可以開,否則是原因。ls=這張出貨單的訂單明細,pm=商品ID→商品 */
+function invCatWhy_(ls, pm) {
+  var st = settings_(), ex = cs_(st.發票排除分類 === undefined ? '精品' : st.發票排除分類);
+  if (!ex.length) return '';
+  var hit = (ls || []).filter(function (l) { var p = pm[String(l.商品ID)]; return p && catHit_(cs_(p.類別), ex); })[0];
+  return hit ? '含' + ex.join('、') + '分類商品(' + String(hit.品名 || '') + '),整張不開發票' : '';
+}
+function invPm_() { var pm = {}; rows_('商品').forEach(function (p) { pm[String(p.商品ID)] = p; }); return pm; }
 /** 整理要開發票的出貨單:只開「已出貨/已自取付款」且還沒開過的;金額=出貨單應付(含運費,已扣優惠與購物金) */
 function invPrep_(tk, ids, test, sysAcc) {
   var u = sysAcc ? { acc: String(sysAcc) } : me_(tk);
   ids = (ids || []).map(String).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
   if (!ids.length) throw new Error('請先勾選出貨單');
   if (ids.length > 30) throw new Error('一次最多開 30 張,請分批開立');
-  var all = rows_('出貨單'), lines = rows_('訂單明細'), mem = {}, list = [], skip = [];
+  var all = rows_('出貨單'), lines = rows_('訂單明細'), pm = invPm_(), mem = {}, list = [], skip = [];
   rows_('會員').forEach(function (m) { mem[String(m['LINE ID'])] = m; });
   ids.forEach(function (id) {
     var s = all.filter(function (x) { return String(x.出貨單ID) === id; })[0];
     if (!s) { skip.push({ sid: id, why: '找不到出貨單' }); return; }
     if (String(s.發票號碼 || '')) { skip.push({ sid: id, why: '已開過發票 ' + s.發票號碼 }); return; }
-    var nr = invReady_(s); if (nr) { skip.push({ sid: id, why: nr }); return; }
+    var nr = invReady_(s) || invCatWhy_(lines.filter(function (l) { return String(l.出貨單ID) === id; }), pm); if (nr) { skip.push({ sid: id, why: nr }); return; }
     var total = Math.round(Number(s.總額) || 0), fee = Math.round(Number(s.運費) || 0);
     if (total <= 0) { skip.push({ sid: id, why: '應付金額是 0,不用開發票' }); return; }
     var phone = nz_(s.電話), m = mem[String(s['LINE ID'] || '')] || {}, email = String(m.Email || '').trim();
@@ -2533,8 +2541,10 @@ function invSave_(tk, prep, results, test) {
 function invAutoList_() {
   var st = settings_(), from = String(st.自動開發票起始日 || '').trim();
   if (String(st.自動開發票 || '') === '關閉' || !/^\d{4}-\d{2}-\d{2}$/.test(from)) return { ids: [], from: from, off: true };
+  var pm = invPm_(), byS = {};
+  rows_('訂單明細').forEach(function (l) { var k = String(l.出貨單ID || ''); if (k) (byS[k] = byS[k] || []).push(l); });
   var ids = rows_('出貨單').filter(function (s) {
-    if (String(s.發票號碼 || '') || Math.round(Number(s.總額) || 0) <= 0 || invReady_(s)) return false;
+    if (String(s.發票號碼 || '') || Math.round(Number(s.總額) || 0) <= 0 || invReady_(s) || invCatWhy_(byS[String(s.出貨單ID)], pm)) return false;
     var d = String(String(s.狀態) === '已取貨' ? (s.取貨時間 || s.出貨時間) : s.出貨時間 || '').slice(0, 10);
     return !!d && d >= from;
   }).map(function (s) { return String(s.出貨單ID); });
@@ -5050,7 +5060,7 @@ function adminDeleteActivity(tk, id) {
   });
   return adminActivities(tk);
 }
-var SET_KEYS = ['自動開發票', '自動開發票起始日', '發票收款帳號', '店名', '店到店運費', '賣貨便運費', '宅配運費', '免運門檻', '匯款資訊', '公告', '購物金折抵級距', '購物金使用門檻', '購物金折抵上限', '購物金預設有效天數', '購物金注意事項', '到貨通知內容', '下單成功通知內容', '出貨通知內容', '出貨單成立通知內容', '賣貨便成立通知內容', '分享回饋通知內容', '可自取通知內容', '發票開立通知內容', '到店通知內容', '寄件人姓名', '寄件人手機', '退回通知內容', '送達通知內容', '未收到匯款通知內容', '物流追蹤連結', '加好友連結', '公司名稱', '公司地址', '統一編號', 'IG連結', 'LINE社群連結', '節慶裝飾', '購買須知', '配送方式說明', '退換貨須知'];
+var SET_KEYS = ['自動開發票', '自動開發票起始日', '發票收款帳號', '發票排除分類', '店名', '店到店運費', '賣貨便運費', '宅配運費', '免運門檻', '匯款資訊', '公告', '購物金折抵級距', '購物金使用門檻', '購物金折抵上限', '購物金預設有效天數', '購物金注意事項', '到貨通知內容', '下單成功通知內容', '出貨通知內容', '出貨單成立通知內容', '賣貨便成立通知內容', '分享回饋通知內容', '可自取通知內容', '發票開立通知內容', '到店通知內容', '寄件人姓名', '寄件人手機', '退回通知內容', '送達通知內容', '未收到匯款通知內容', '物流追蹤連結', '加好友連結', '公司名稱', '公司地址', '統一編號', 'IG連結', 'LINE社群連結', '節慶裝飾', '購買須知', '配送方式說明', '退換貨須知'];
 function defSet_(k) { var r = DEFAULT_SETTINGS.filter(function (x) { return x[0] === k; })[0]; return r ? r[1] : ''; }
 function adminSettings(tk) {
   me_(tk); var s = settings_(), o = {};
