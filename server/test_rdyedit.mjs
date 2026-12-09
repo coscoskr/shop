@@ -54,6 +54,13 @@ ok(r.ok && sp && JSON.stringify(sp.specImg) === '{"杏":"https://x.com/b.png"}',
 r = await call('adminMembers', tk); const mm = r.result.members.find(x => x.lid === 'UM1'); ok(mm && mm.blocked && !mm.friend, '後台看得到已封鎖:' + JSON.stringify(mm && mm.blocked));
 { const rt = createRuntime({ H: code.H, tableData: Object.fromEntries(Object.keys(TABLES).map(n => [n, DB[n].map(r => ({ ...r }))])), kv: KV, props: {}, fetchMap: {} }); Object.assign(globalThis, rt.globals); code.__reset();
   code.INTERNAL.contactSeen_('UM1', '', '', true); const up = rt.collectOps().find(o => o.table === 'members'); ok(up && up.rec.friend === 'Y' && up.rec.blocked_at === '', '解除封鎖清掉時間'); }
+// 待禁止名單:第一次私訊官方 LINE、暱稱相同 → 自動禁止下單並從名單移除
+{ DB['設定'].push({ key: '待禁止名單', value: JSON.stringify([{ name: '善澤', why: '棄單' }, { name: '子萱', why: '棄單' }]) });
+  const rt = createRuntime({ H: code.H, tableData: Object.fromEntries(Object.keys(TABLES).map(n => [n, DB[n].map(r => ({ ...r }))])), kv: KV, props: {}, fetchMap: {} }); Object.assign(globalThis, rt.globals); code.__reset();
+  code.INTERNAL.contactSeen_('UPB1', '善澤', '', true); code.INTERNAL.contactSeen_('UPB2', '小明', '', true);
+  const ops = rt.collectOps(), m1 = ops.find(o => o.table === 'members' && o.rec && o.rec.line_id === 'UPB1'), m2 = ops.find(o => o.table === 'members' && o.rec && o.rec.line_id === 'UPB2');
+  const st = ops.filter(o => o.table === 'settings').pop();
+  ok(m1 && m1.rec.pay_limit === 'BAN' && m2 && m2.rec.pay_limit !== 'BAN' && st && !/善澤/.test(JSON.stringify(st.rec)) && /子萱/.test(JSON.stringify(st.rec)), '待禁止名單自動套用:' + JSON.stringify([m1 && m1.rec.pay_limit, m2 && m2.rec.pay_limit, st && st.rec])); }
 // ---- 舊編輯畫面不能蓋掉新資料 ----
 { let rr = await call('adminProductOne', tk, 'P001'); const v0 = rr.result.ver; ok(rr.ok && v0, 'product ver');
   const base = { id: 'P001', name: rr.result.name, price: rr.result.price, stock: rr.result.stock === '' ? '' : rr.result.stock, unlimited: rr.result.stock === '', type: rr.result.type, tiers: '', cats: rr.result.cats, on: rr.result.on, vendor: rr.result.vendor, cost: rr.result.cost, taxIncl: rr.result.taxIncl, source: rr.result.source, newBrand: '', specs: rr.result.specs.map(n => ({ n, q: rr.result.specQty[n] == null ? '' : rr.result.specQty[n] })) };

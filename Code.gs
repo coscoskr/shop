@@ -588,7 +588,20 @@ function contactSeen_(lid, name, pic, follow) {
     if (ch) put_('會員', m._r, n);
     return;
   }
-  put_('會員', 0, { 'LINE ID': lid, '暱稱': name || 'LINE使用者', '頭像': pic || '', '等級': '一般會員', '加入時間': now_(), '最近登入': '', '已加好友': follow === false ? 'N' : 'Y', '備註': '由 LINE 私訊自動建立', '封鎖時間': follow === false ? now_() : '' });
+  put_('會員', 0, preBan_({ 'LINE ID': lid, '暱稱': name || 'LINE使用者', '頭像': pic || '', '等級': '一般會員', '加入時間': now_(), '最近登入': '', '已加好友': follow === false ? 'N' : 'Y', '備註': '由 LINE 私訊自動建立', '封鎖時間': follow === false ? now_() : '' }));
+}
+/** 待禁止名單(設定「待禁止名單」,JSON [{name, why}]):還沒登入過網站、也沒私訊過官方 LINE 的人,
+ *  等他第一次出現(登入網站或私訊/加好友)時,LINE 暱稱完全相同就自動設成禁止下單,並從名單移除 */
+function preBan_(o) {
+  var L; try { L = JSON.parse(String(settings_()['待禁止名單'] || '[]')); } catch (e) { L = []; } if (!Array.isArray(L) || !L.length) return o;
+  var nm = String(o.暱稱 || '').trim(), i = -1;
+  L.forEach(function (x, k) { if (i < 0 && x && String(x.name || '').trim() === nm && nm) i = k; });
+  if (i < 0) return o;
+  var hit = L.splice(i, 1)[0];
+  o.付款限制 = 'BAN'; o.備註 = (String(o.備註 || '') ? String(o.備註) + ';' : '') + '自動禁止下單(待禁止名單:' + String(hit.why || '') + ')';
+  setSet_('待禁止名單', JSON.stringify(L));
+  log_('系統', '修改會員', nm, '禁止下單:否→是(待禁止名單自動套用:' + String(hit.why || '') + ')');
+  return o;
 }
 
 /* ---------- 管理員帳號 ---------- */
@@ -3485,7 +3498,7 @@ function upsertMember_(lid, name, pic, friend) {
   if (m) { var n = cp_(m); n.暱稱 = name; n.頭像 = pic; n.最近登入 = now_();
     if (friend) n.封鎖時間 = ''; else if (m.已加好友 === 'Y' && !String(m.封鎖時間 || '')) n.封鎖時間 = now_(); // 原本是好友、登入時變成不是 = 封鎖(漏收通知時補記)
     n.已加好友 = friend ? 'Y' : 'N'; put_('會員', m._r, n); return n; }
-  var o = { 'LINE ID': lid, '暱稱': name, '頭像': pic, '等級': '一般會員', '加入時間': now_(), '最近登入': now_(), '已加好友': friend ? 'Y' : 'N', '備註': '' };
+  var o = preBan_({ 'LINE ID': lid, '暱稱': name, '頭像': pic, '等級': '一般會員', '加入時間': now_(), '最近登入': now_(), '已加好友': friend ? 'Y' : 'N', '備註': '' });
   put_('會員', 0, o); return o;
 }
 function memberRow_(lid) { return rows_('會員').filter(function (r) { return String(r['LINE ID']) === lid; })[0]; }
