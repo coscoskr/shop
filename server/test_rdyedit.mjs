@@ -54,4 +54,11 @@ ok(r.ok && sp && JSON.stringify(sp.specImg) === '{"杏":"https://x.com/b.png"}',
 r = await call('adminMembers', tk); const mm = r.result.members.find(x => x.lid === 'UM1'); ok(mm && mm.blocked && !mm.friend, '後台看得到已封鎖:' + JSON.stringify(mm && mm.blocked));
 { const rt = createRuntime({ H: code.H, tableData: Object.fromEntries(Object.keys(TABLES).map(n => [n, DB[n].map(r => ({ ...r }))])), kv: KV, props: {}, fetchMap: {} }); Object.assign(globalThis, rt.globals); code.__reset();
   code.INTERNAL.contactSeen_('UM1', '', '', true); const up = rt.collectOps().find(o => o.table === 'members'); ok(up && up.rec.friend === 'Y' && up.rec.blocked_at === '', '解除封鎖清掉時間'); }
+// ---- 舊編輯畫面不能蓋掉新資料 ----
+{ let rr = await call('adminProductOne', tk, 'P001'); const v0 = rr.result.ver; ok(rr.ok && v0, 'product ver');
+  const base = { id: 'P001', name: rr.result.name, price: rr.result.price, stock: rr.result.stock === '' ? '' : rr.result.stock, unlimited: rr.result.stock === '', type: rr.result.type, tiers: '', cats: rr.result.cats, on: rr.result.on, vendor: rr.result.vendor, cost: rr.result.cost, taxIncl: rr.result.taxIncl, source: rr.result.source, newBrand: '', specs: rr.result.specs.map(n => ({ n, q: rr.result.specQty[n] == null ? '' : rr.result.specQty[n] })) };
+  rr = await call('adminSaveProduct', tk, Object.assign({}, base, { price: 777, ver: v0 })); ok(rr.ok, 'save with current ver ok ' + (rr.error || ''));
+  rr = await call('adminSaveProduct', tk, Object.assign({}, base, { price: 555, ver: v0 })); ok(!rr.ok && /已經被修改過/.test(rr.error), 'stale ver blocked');
+  rr = await call('adminProductOne', tk, 'P001'); ok(rr.result.price === 777 && rr.result.ver !== v0, 'new data kept');
+  rr = await call('adminSaveProduct', tk, Object.assign({}, base, { price: 556 })); ok(rr.ok, 'no ver (old client) still saves'); }
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

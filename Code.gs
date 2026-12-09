@@ -630,6 +630,20 @@ function me_(tk) {
 }
 
 /* ---------- 後台 API ---------- */
+/** 後台打開商品編輯前,先抓這個商品的最新資料(畫面上的商品清單可能是很久以前載入的) */
+function adminProductOne(tk, id) {
+  me_(tk); id = String(id || '');
+  var p = rows_('商品').filter(function (x) { return String(x.商品ID) === id; })[0]; if (!p) return null;
+  return adminProducts_().filter(function (x) { return x.id === id; })[0] || null;
+}
+/** 商品版本碼:打開編輯畫面時記下,存檔時比對;不一樣 = 這段時間有人(或下單扣庫存)改過,擋下避免舊畫面蓋掉新資料 */
+function pver_(p, i) {
+  i = i || {};
+  var t = ['名稱', '類別', '銷售型態', '單價', '數量', '到貨日期', '說明', '階梯價', '圖片', '上架', '規格', '品牌', '關團日期', '規格圖片'].map(function (k) { return String(p[k] == null ? '' : p[k]); })
+    .concat(['廠商', '成本', '成本含稅', '貨源'].map(function (k) { return String(i[k] == null ? '' : i[k]); })).join('\u0001'), h = 5381;
+  for (var k = 0; k < t.length; k++) h = ((h * 33) ^ t.charCodeAt(k)) >>> 0;
+  return h.toString(36) + t.length.toString(36);
+}
 function adminProducts_() {
   var inn = {};
   rows_('商品_內部').forEach(function (r) { inn[r.商品ID] = r; });
@@ -637,7 +651,7 @@ function adminProducts_() {
   return rows_('商品').map(function (p) {
     var i = inn[p.商品ID] || {};
     return {
-      id: p.商品ID, name: p.名稱, cats: cs_(p.類別), type: p.銷售型態, price: Number(p.單價),
+      id: p.商品ID, ver: pver_(p, i), name: p.名稱, cats: cs_(p.類別), type: p.銷售型態, price: Number(p.單價),
       stock: p.數量 === '' ? '' : Number(p.數量), arrival: p.到貨日期, desc: p.說明, tiers: String(p.階梯價 || ''),
       img: String(p.圖片 || ''), on: p.上架 === 'Y', close: String(p.關團日期 || ''), closed: closed_(p), xmzWait: p.上架 === 'Y' && xmzHide_(p), brand: String(p.品牌 || ''), vendor: String(i.廠商 || ''),
       cost: (i.成本 === undefined || i.成本 === '') ? '' : Number(i.成本), taxIncl: i.成本含稅 === 'Y',
@@ -970,6 +984,7 @@ function adminSaveProduct(tk, d) {
       id = 'P' + ('000' + (mx + 1)).slice(-3);
     }
     var oi = rows_('商品_內部').filter(function (r) { return r.商品ID === id; })[0] || null;
+    if (old && d.ver && String(d.ver) !== pver_(old, oi)) throw new Error('這個商品在你打開編輯畫面之後,已經被修改過(可能是其他人改了,或有客人下單扣了庫存)。\n為了不把新的資料蓋掉,這次沒有儲存。\n請關閉這個視窗、重新打開商品再修改一次。');
     var rdyMv = '';
     if (old && String(old.銷售型態) !== '現貨' && d.type === '現貨') {
       // 預購 → 現貨:預購到貨多出來的現貨(另外記錄)轉成現貨數量,不然改完型態這些庫存會在前台「消失」

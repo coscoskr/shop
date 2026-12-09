@@ -840,11 +840,18 @@ function syncStock() {
     if (h) h.textContent = all ? '有規格時,總數量由各規格數量加總。' : '有規格留空 = 該規格不限量,總數量視為無限。';
   } else { un.disabled = false; st.disabled = un.checked; if (h) h.textContent = ''; }
 }
+var EPF = false;
 function editProd(id) {
+  /* 先抓這個商品的最新資料再打開(清單可能是很久以前載入的,用舊資料存檔會把別人剛改的蓋掉) */
+  if (id && !EPF) {
+    var go = function () { EPF = true; try { editProd(id); } finally { EPF = false; } };
+    call('adminProductOne', T, id).then(function (np) { if (np) { var i = P.findIndex(function (x) { return x.id === id; }); if (i >= 0) P[i] = np; else P.push(np); } go(); }).catch(go);
+    return;
+  }
   CUR = id;
   var p = id ? P.filter(function (x) { return x.id === id; })[0] : { name: '', cats: [], type: '現貨', price: '', stock: '', arrival: '', close: '', desc: '', tiers: '', img: '', on: true, vendor: '', cost: '', taxIncl: true, source: '', specs: [] };
   var d = $('#dlg');
-  d.innerHTML = '<h3>' + (id ? '編輯 ' + esc(p.id) : '新增商品') + '</h3><form id="pf" data-rdy="' + ((id && p.type === '預購' && String(p.stock) === '0') ? '1' : '') + '"><div class="g" style="grid-template-columns:1fr 1fr">' +
+  d.innerHTML = '<h3>' + (id ? '編輯 ' + esc(p.id) : '新增商品') + '</h3><form id="pf" data-ver="' + esc(id ? p.ver || '' : '') + '" data-rdy="' + ((id && p.type === '預購' && String(p.stock) === '0') ? '1' : '') + '"><div class="g" style="grid-template-columns:1fr 1fr">' +
     '<div class="f"><span class="m">品牌(從清單選;清單沒有就在右邊空白格輸入新品牌,按「新增」)</span><div style="display:flex;gap:8px;margin-top:4px"><select name="brand" id="brsel" style="flex:1">' + brOpts(p.brand) + '</select><button type="button" class="btn l s" data-cp="brsel" title="複製目前選的品牌名稱">複製</button><input name="newBrand" id="brnew" placeholder="新品牌:直接輸入" maxlength="40" autocomplete="off" style="flex:1"><button type="button" class="btn a" data-a="bradd">新增</button></div><span class="m" id="brmsg">輸入的品牌若和清單裡的只差大小寫(例:lloyd / LLOYD),會自動用清單裡的寫法。</span></div>' +
         '<div>' + fld('品名', 'name', p.name) + '<div style="margin-top:10px"><span class="m">規格(可新增,沒有上限;沒有規格就留空)</span><div id="spl"></div><button type="button" class="btn l s" data-a="spadd">+ 新增規格</button>' +
           '<div style="margin-top:10px;padding:10px;border:1px dashed #d9c9bd;border-radius:8px"><b style="font-size:13px">顏色 × 尺寸 快速產生</b><span class="m" style="display:block;font-size:12px;margin:2px 0 6px">輸入一個按 Enter(或「加入」),可加很多個;再按「加入組合」就會把每個顏色×尺寸加到上面的規格清單(原本的規格會保留)。不同顏色尺寸不同時,可以分次加入。</span>' +
@@ -1532,7 +1539,7 @@ document.addEventListener('submit', function (e) {
     if (g('imgurl') && g('imgurl').value.trim()) { imgSet(imgGet().concat([g('imgurl').value.trim()])); g('imgurl').value = ''; }
     var o2 = { id: CUR, name: g('name').value, price: g('price').value, stock: g('stock').value, arrival: g('arrivalq').checked ? '排隊中' : +g('arrw').value > 0 ? '下單後' + Math.round(+g('arrw').value) + '週' : g('arrival').value, close: g('close').value ? g('close').value + (g('closet') && g('closet').value && g('closet').value !== '14:00' ? ' ' + g('closet').value : '') : '', tiers: g('tiers').value, limit: g('limit') ? g('limit').value : '', wish: g('wish') ? g('wish').value : undefined, was: g('was') ? g('was').value : undefined, nocode: g('nocode') ? g('nocode').checked : undefined, unlimited: g('unlimited').checked, brand: g('brand').value, newBrand: g('newBrand').value, specs: SPL.filter(function (x) { return String(x.n).trim(); }).map(function (x) { return { n: x.n.trim(), q: x.q }; }), specImg: (function () { var o = {}, ks = simgKeys(), im = g('img').value.split('|'); Object.keys(SIMG).forEach(function (k) { if (ks.indexOf(k) >= 0 && im.indexOf(SIMG[k]) >= 0) o[k] = SIMG[k]; }); return o; })(), img: g('img').value, desc: g('desc').value, type: g('type').value, on: g('on').checked,
       cats: CSEL.slice(),
-      vendor: g('vendor').value, source: g('source').value, cost: g('cost').value, taxIncl: g('tax').value === 'Y'};
+      vendor: g('vendor').value, source: g('source').value, cost: g('cost').value, taxIncl: g('tax').value === 'Y', ver: f.dataset.ver || ''};
     if (window.cbCollect) { var cbd = window.cbCollect(); if (cbd) o2.cb = cbd; }
     var cbAll = (o2.cb || []).filter(function (c) { return c.rows && !c.rows.some(function (r) { return r.cspec != null && r.cspec !== '__none'; }); })[0];
     if (cbAll) { $('#pe').textContent = '下方勾選了酷柏商品「' + cbAll.title + '」,但它的每個規格都選「不綁定」。請在每個酷柏規格旁的選單選對應的規格;不想綁定這個就取消勾選再儲存。'; var cbx = $('#cbr'); if (cbx) cbx.scrollIntoView({ block: 'center' }); return; }
