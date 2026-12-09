@@ -60,6 +60,8 @@ dialog{border:0;border-radius:2px;padding:24px;width:min(1500px,98vw);max-height
 #dq::backdrop{background:rgba(42,31,37,.6)}
 #busy{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(42,31,37,.35)}#busy.on{display:flex}#busy div{background:#fff;color:var(--ink);padding:18px 28px;border-radius:4px;font-weight:700;box-shadow:0 4px 20px rgba(0,0,0,.2)}
 .rp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}.rp div{background:var(--soft);padding:12px;border-radius:4px}.rp b{display:block;font-size:20px;margin-top:4px}
+#rpb .rp,#rpb>p{max-width:1300px}.rtop{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:12px;max-width:1300px}.rtb h4{margin:0 0 4px;font-size:15px}.rtb table{width:100%;min-width:0;table-layout:fixed}.rtb th,.rtb td{padding:6px 8px}.rtb th:first-child,.rtb td:first-child{width:28px}.rtb th:last-child,.rtb td.rtv{width:90px;text-align:right}.rtn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:900px){.rtop{grid-template-columns:1fr}}
 @media(max-width:860px){
 #app{display:block}
 #side{position:sticky;top:0;z-index:20;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:8px 10px 0;flex-direction:row;flex-wrap:wrap;align-items:center;gap:0 10px}
@@ -2612,8 +2614,13 @@ function loadReport() {
       '<h3 style="margin:16px 0 6px">出貨(依改成已出貨的日期)</h3><div class="rp"><div>出貨營收<b>' + money(m.shipRev) + '</b></div><div>出貨利潤<b>' + money(m.shipProfit) + '</b></div><div>出貨單數<b>' + nf(m.ships) + '</b></div></div>' +
       '<p class="m">出貨統計:狀態在這段期間改成「已出貨/已自取付款」的出貨單(已退回不算);有填「出貨日期」時改用出貨日期區間。出貨營收=商品金額扣折扣(未扣購物金、不含運費),出貨利潤=出貨營收扣成本' + (m.shipNoCost ? ',其中 ' + nf(m.shipNoCost) + ' 項未填成本未計入' : '') + '。</p>' +
       '<p class="m">營收為訂單金額(商品小計扣掉折扣,未扣購物金、未含運費);利潤也是用扣掉折扣後的金額計算;' + (m.noCost ? nf(m.noCost) + ' 項未填成本,未計入成本與利潤。' : '') + '出貨日期篩選只會包含已建立出貨單的品項。</p>' +
-      '<table><thead><tr><th>商品</th><th>數量</th><th>營收</th><th>成本</th><th>利潤</th></tr></thead><tbody>' + (r.prods.map(function (p) { return '<tr><td style="white-space:normal">' + esc(p.name) + '</td><td>' + nf(p.qty) + '</td><td>' + nf(p.revenue) + '</td><td>' + nf(p.cost) + '</td><td>' + nf(p.profit) + '</td></tr>'; }).join('') || '<tr><td colspan="5" class="m">沒有資料</td></tr>') + '</tbody></table>';
+      '<div class="rtop">' + rpTop(r.prods, 'qty', '賣出數量最多 前10', '數量') + rpTop(r.prods, 'revenue', '營收最高 前10', '營收') + rpTop(r.prods, 'profit', '利潤最高 前10', '利潤') + '</div>';
   }).catch(function (e) { $('#rpb').innerHTML = '<p class="er">' + esc(e.message) + '</p>'; });
+}
+function rpTop(prods, k, title, lab) {
+  var a = (prods || []).filter(function (p) { return (Number(p[k]) || 0) > 0; }).sort(function (x, y) { return (Number(y[k]) || 0) - (Number(x[k]) || 0); }).slice(0, 10);
+  return '<div class="rtb"><h4>' + title + '</h4><table><thead><tr><th>#</th><th>商品</th><th>' + lab + '</th></tr></thead><tbody>' +
+    (a.map(function (p, i) { return '<tr><td class="m">' + (i + 1) + '</td><td class="rtn" title="' + esc(p.name) + '">' + esc(p.name) + '</td><td class="rtv">' + nf(p[k]) + '</td></tr>'; }).join('') || '<tr><td colspan="3" class="m">沒有資料</td></tr>') + '</tbody></table></div>';
 }
 document.addEventListener('change', function (e) { var k = e.target.dataset && e.target.dataset.r; if (!k || !e.target.closest('#rpf')) return; RF[k] = e.target.value; loadReport(); });
 document.addEventListener('click', function (e) { var rp0 = e.target.dataset && e.target.dataset.rp, nw = new Date();
