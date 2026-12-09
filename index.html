@@ -1007,7 +1007,7 @@ function memLogin() {
 function memHead() {
   var m = MD.me; if (!m) return '';
   return '<div class="oc" style="cursor:default"><div class="ln" style="border:0;padding:0"><b>' + esc(m.name) + '</b><span class="chip">' + esc(m.level) + '</span></div>' +
-    '<div>購物金 <b>' + money(m.balance) + '</b></div>' + (m.grants.length ? '<small>' + m.grants.map(function (g) { return money(g.amt) + ' 到期 ' + esc(g.exp); }).join('<br>') + '</small>' : '') + '</div>' +
+    '<div>購物金 <b>' + money(m.balance) + '</b></div>' + (m.grants.length ? '<small>' + m.grants.map(function (g) { return money(g.amt) + (g.exp >= '9999' ? ' 無期限' : ' 到期 ' + esc(g.exp)); }).join('<br>') + '</small>' : '') + '</div>' +
     credNote() +
     (m.friend ? '' : '<p class="ds">你還沒加我們的官方帳號好友,加入後才收得到到貨通知。' + (D.line && D.line.friend ? ' <a href="' + esc(D.line.friend) + '" target="_blank" rel="noopener">立即加入</a>' : '') + '</p>');
 }
@@ -1047,7 +1047,7 @@ function memList() {
   } else {
     var m = MD.me, f = MD.orders[0] || {};
     if (m) {
-      h += '<div class="oc" style="cursor:default"><p>會員等級:<span class="chip">' + esc(m.level) + '</span> 購物金:<b>' + money(m.balance) + '</b></p>' + (m.grants.length ? '<small>' + m.grants.map(function (g) { return money(g.amt) + ' 到期 ' + esc(g.exp); }).join('<br>') + '</small>' : '') + '</div>' +
+      h += '<div class="oc" style="cursor:default"><p>會員等級:<span class="chip">' + esc(m.level) + '</span> 購物金:<b>' + money(m.balance) + '</b></p>' + (m.grants.length ? '<small>' + m.grants.map(function (g) { return money(g.amt) + (g.exp >= '9999' ? ' 無期限' : ' 到期 ' + esc(g.exp)); }).join('<br>') + '</small>' : '') + '</div>' +
         '<form id="pf"><p class="ds">在這裡修改的資料,下次出貨結帳時會自動帶入。</p>' +
         '<label>姓名<input name="name" required maxlength="40" autocomplete="name" value="' + esc(m.pname || f.nm || m.name || '') + '"></label>' +
         '<label>聯絡電話<input name="phone" inputmode="tel" autocomplete="tel" maxlength="20" value="' + esc(m.phone || f.ph || '') + '"></label>' +

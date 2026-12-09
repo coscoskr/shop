@@ -4676,7 +4676,7 @@ function grants_(lid) {
 }
 function balance_(lid) { return grants_(lid).reduce(function (s, g) { return s + Number(g.剩餘); }, 0); }
 function addGrant_(lid, amt, days, src, note, acc, oid, actId) {
-  var exp = Utilities.formatDate(new Date(Date.now() + days * 86400000), TZ, 'yyyy-MM-dd');
+  var exp = Number(days) === 0 ? '9999-12-31' : Utilities.formatDate(new Date(Date.now() + days * 86400000), TZ, 'yyyy-MM-dd'); // 0 天 = 無期限
   put_('購物金', 0, { '序號': seq_('購物金', 'G'), 'LINE ID': lid, '發放時間': now_(), '金額': amt, '剩餘': amt, '到期日': exp, '來源': src, '備註': note || '', '操作人': acc, '訂單ID': oid || '', '活動ID': actId || '' });
 }
 function spend_(lid, amt) {
@@ -4977,7 +4977,7 @@ function adminGrant(tk, lid, amt, days, note, force, cnt) {
     var m = memberRow_(lid); if (!m) throw new Error('找不到會員');
     var a = Math.floor(Number(amt)), dd = Math.floor(Number(days));
     if (!(a >= 1 && a <= 100000)) throw new Error('金額需為 1-100000');
-    if (!(dd >= 1 && dd <= 3650)) throw new Error('有效天數需為 1-3650');
+    if (!(dd >= 0 && dd <= 3650)) throw new Error('有效天數需為 0-3650(0 = 無期限)');
     // 防呆:10 秒內同一位會員、同金額、同備註、同操作人的手動發放,視為連點重複,不再發第二筆
     var nowMs = Date.now(), dupG = rows_('購物金').filter(function (g) {
       if (String(g['LINE ID']) !== String(lid) || String(g.來源) !== '手動發放' || Number(g.金額) !== a || String(g.備註 || '') !== t_(note, 100) || String(g.操作人) !== u.acc) return false;
@@ -4985,7 +4985,7 @@ function adminGrant(tk, lid, amt, days, note, force, cnt) {
     });
     if (dupG.length && !force) throw new Error('DUPGRANT:剛剛(10 秒內)已經發放過一筆相同金額的購物金(' + dupG[0].序號 + ')');
     for (var k = 0; k < n; k++) addGrant_(lid, a, dd, '手動發放', t_(note, 100), u.acc, '', '');
-    log_(u.acc, '發放購物金', m.暱稱, a + ' 元' + (n > 1 ? ' ×' + n + ' 張(共 ' + a * n + ' 元)' : '') + ',' + dd + ' 天;' + t_(note, 100) + (dupG.length ? '(確認後再發一次)' : ''));
+    log_(u.acc, '發放購物金', m.暱稱, a + ' 元' + (n > 1 ? ' ×' + n + ' 張(共 ' + a * n + ' 元)' : '') + ',' + (dd === 0 ? '無期限' : dd + ' 天') + ';' + t_(note, 100) + (dupG.length ? '(確認後再發一次)' : ''));
   });
   return adminMembers(tk);
 }
