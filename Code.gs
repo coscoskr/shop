@@ -3016,9 +3016,10 @@ function shipCalc_(lines, opt) {
   // 出貨時由客人選擇要用多少購物金(只折商品金額,不折運費)
   var lid = opt.ctx && opt.ctx.lid ? opt.ctx.lid : '', goods = Math.max(0, sub - disc - cred), bal = lid ? balance_(lid) : 0;
   var cr = creditRule_(st, goods), minSpend = cr.min;
-  var allowed = lid && cr.ok ? Math.max(0, Math.min(bal, cr.cap, goods)) : 0;
+  var sp = lid ? balSplit_(lid) : { ref: 0, norm: 0 }, normCap = cr.ok ? Math.min(sp.norm, cr.cap) : 0; // 一般購物金照級距;退款購物金不受限
+  var allowed = lid ? Math.max(0, Math.min(bal, goods, sp.ref + normCap)) : 0;
   var want = Math.max(0, Math.floor(Number(opt.credit) || 0)), pick = Math.min(want, allowed);
-  return { sub: sub, disc: disc, cred: cred, pick: pick, over: want > allowed, allowed: allowed, balance: bal, minSpend: minSpend, fee: fee, total: Math.max(0, goods - pick) + fee, alloc: alloc, promo: pHit && base > 0 && !(free > 0 && sub - disc >= free) ? pf.name : '', pmiss: pMiss && !pHit && fee > 0 ? pf.name : '' };
+  return { sub: sub, disc: disc, cred: cred, pick: pick, over: want > allowed, allowed: allowed, balance: bal, minSpend: minSpend, fee: fee, total: Math.max(0, goods - pick) + fee, alloc: alloc, promo: pHit && base > 0 && !(free > 0 && sub - disc >= free) ? pf.name : '', pmiss: pMiss && !pHit && fee > 0 ? pf.name : '', normCap: normCap, refBal: sp.ref };
 }
 /** 購物金可折抵上限:有設「購物金折抵級距」(例:500=50,1000=150)就照級距,否則用「購物金使用門檻」+「購物金折抵上限」 */
 function creditTiers_(st) {
@@ -3316,7 +3317,7 @@ function memberCreateShip0_(tk, items, d) {
     if (pay === '付現金' && Number(c.total) > cashMax_()) throw new Error(cashMsg_(c.total));
     if (pay === '賣貨便' && Number(c.total) > codMax_()) throw new Error(codMsg_(c.total));
     if (c.over) throw new Error('購物金超過可使用額度(最多 ' + c.allowed + ')');
-    var cdetail = c.pick > 0 ? spend_(ctx.lid, c.pick) : {};
+    var cdetail = c.pick > 0 ? spend_(ctx.lid, c.pick, c.normCap) : {};
     sid = seq_('出貨單', 'S');
     var oids = {}; lines.forEach(function (l) { oids[String(l.訂單ID)] = 1; });
     put_('出貨單', 0, { '出貨單ID': sid, '訂單ID': Object.keys(oids).join(','), '狀態': PAY[pay], '物流': defCo_(pay, method), '物流單號': '', '品項': lines.map(function (l) { return l.品名 + '×' + l.數量; }).join('、'), '建立時間': now_(), '出貨時間': '',
@@ -3498,7 +3499,7 @@ function adminCreateShipFor(tk, items, d) {
     var lines = pickLines_(ctx, items), c = shipCalc_(lines, { method: method, pay: pay, ctx: ctx, credit: d.credit }), o0 = ord_(String(lines[0].訂單ID));
     if (pay === '賣貨便' && Number(c.total) > codMax_()) throw new Error(codMsg_(c.total));
     if (c.over) throw new Error('購物金超過可使用額度(最多 ' + c.allowed + ')');
-    var cdetail = c.pick > 0 ? spend_(ctx.lid, c.pick) : {};
+    var cdetail = c.pick > 0 ? spend_(ctx.lid, c.pick, c.normCap) : {};
     sid = seq_('出貨單', 'S');
     var oids = {}; lines.forEach(function (l) { oids[String(l.訂單ID)] = 1; });
     itemsTxt = lines.map(function (l) { return l.品名 + '×' + l.數量; }).join('、'); total = c.total; name = String(o0.姓名); lidOut = ctx.lid || ''; oidsOut = Object.keys(oids).join(',');
@@ -4816,17 +4817,25 @@ function grants_(lid) {
     .sort(function (a, b) { return String(a.到期日) < String(b.到期日) ? -1 : 1; });
 }
 function balance_(lid) { return grants_(lid).reduce(function (s, g) { return s + Number(g.剩餘); }, 0); }
+/** 退款轉成的購物金(來源「退款」):本來就是客人的錢,不受「購物金折抵級距/門檻/上限」限制,可一次全額折抵 */
+var REFUND_SRC = '退款';
+function balSplit_(lid) { var r = 0, n = 0; grants_(lid).forEach(function (g) { if (String(g.來源) === REFUND_SRC) r += Number(g.剩餘); else n += Number(g.剩餘); }); return { ref: r, norm: n }; }
 function addGrant_(lid, amt, days, src, note, acc, oid, actId) {
   var exp = Number(days) === 0 ? '9999-12-31' : Utilities.formatDate(new Date(Date.now() + days * 86400000), TZ, 'yyyy-MM-dd'); // 0 天 = 無期限
   put_('購物金', 0, { '序號': seq_('購物金', 'G'), 'LINE ID': lid, '發放時間': now_(), '金額': amt, '剩餘': amt, '到期日': exp, '來源': src, '備註': note || '', '操作人': acc, '訂單ID': oid || '', '活動ID': actId || '' });
 }
-function spend_(lid, amt) {
-  var left = amt, detail = {};
-  grants_(lid).forEach(function (g) {
-    if (left <= 0) return;
-    var use = Math.min(left, Number(g.剩餘)), n = cp_(g); n.剩餘 = Number(g.剩餘) - use; put_('購物金', g._r, n);
-    detail[String(g.序號)] = use; left -= use;
-  });
+function spend_(lid, amt, normMax) {
+  var left = amt, detail = {}, gs = grants_(lid);
+  var take = function (g, lim) {
+    var use = Math.min(left, Number(g.剩餘), lim), n = cp_(g); if (use <= 0) return 0; n.剩餘 = Number(g.剩餘) - use; put_('購物金', g._r, n);
+    detail[String(g.序號)] = (detail[String(g.序號)] || 0) + use; left -= use; return use;
+  };
+  if (normMax === undefined || normMax === null) gs.forEach(function (g) { if (left > 0) take(g, Infinity); });
+  else { // 出貨單:一般購物金最多用到級距上限(先用,較早到期),其餘用退款購物金
+    var nl = Math.max(0, Number(normMax) || 0);
+    gs.forEach(function (g) { if (left > 0 && nl > 0 && String(g.來源) !== REFUND_SRC) nl -= take(g, nl); });
+    gs.forEach(function (g) { if (left > 0 && String(g.來源) === REFUND_SRC) take(g, Infinity); });
+  }
   if (left > 0) throw new Error('購物金餘額不足');
   return detail;
 }
@@ -5111,8 +5120,8 @@ function adminSetLevel(tk, lid, level, note, lim, ban) {
   });
   return adminMembers(tk);
 }
-function adminGrant(tk, lid, amt, days, note, force, cnt) {
-  var u = me_(tk), n = Math.floor(Number(cnt || 1));
+function adminGrant(tk, lid, amt, days, note, force, cnt, refund) {
+  var u = me_(tk), n = Math.floor(Number(cnt || 1)), src = refund ? REFUND_SRC : '手動發放';
   if (!(n >= 1 && n <= 20)) throw new Error('張數需為 1-20');
   lk_(function () {
     var m = memberRow_(lid); if (!m) throw new Error('找不到會員');
@@ -5121,12 +5130,12 @@ function adminGrant(tk, lid, amt, days, note, force, cnt) {
     if (!(dd >= 0 && dd <= 3650)) throw new Error('有效天數需為 0-3650(0 = 無期限)');
     // 防呆:10 秒內同一位會員、同金額、同備註、同操作人的手動發放,視為連點重複,不再發第二筆
     var nowMs = Date.now(), dupG = rows_('購物金').filter(function (g) {
-      if (String(g['LINE ID']) !== String(lid) || String(g.來源) !== '手動發放' || Number(g.金額) !== a || String(g.備註 || '') !== t_(note, 100) || String(g.操作人) !== u.acc) return false;
+      if (String(g['LINE ID']) !== String(lid) || String(g.來源) !== src || Number(g.金額) !== a || String(g.備註 || '') !== t_(note, 100) || String(g.操作人) !== u.acc) return false;
       var tm = new Date(String(g.發放時間).replace(' ', 'T') + '+08:00').getTime(); return nowMs - tm >= 0 && nowMs - tm < 10000;
     });
     if (dupG.length && !force) throw new Error('DUPGRANT:剛剛(10 秒內)已經發放過一筆相同金額的購物金(' + dupG[0].序號 + ')');
-    for (var k = 0; k < n; k++) addGrant_(lid, a, dd, '手動發放', t_(note, 100), u.acc, '', '');
-    log_(u.acc, '發放購物金', m.暱稱, a + ' 元' + (n > 1 ? ' ×' + n + ' 張(共 ' + a * n + ' 元)' : '') + ',' + (dd === 0 ? '無期限' : dd + ' 天') + ';' + t_(note, 100) + (dupG.length ? '(確認後再發一次)' : ''));
+    for (var k = 0; k < n; k++) addGrant_(lid, a, dd, src, t_(note, 100), u.acc, '', '');
+    log_(u.acc, '發放購物金', m.暱稱, (refund ? '【退款】' : '') + a + ' 元' + (n > 1 ? ' ×' + n + ' 張(共 ' + a * n + ' 元)' : '') + ',' + (dd === 0 ? '無期限' : dd + ' 天') + ';' + t_(note, 100) + (dupG.length ? '(確認後再發一次)' : ''));
   });
   return adminMembers(tk);
 }
