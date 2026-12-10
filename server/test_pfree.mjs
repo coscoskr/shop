@@ -55,5 +55,8 @@ KV.clear(); r = await call('getShop'); ok(!r.result.pfree, 'ended promo hidden')
 const tk2 = (await call('adminLogin', 'admin', 'Passw0rd!')).result.token;
 r = await call('adminSaveSettings', tk2, { 店到店運費: 60, 賣貨便運費: 38, 宅配運費: 80, 免運門檻: 1500, 購物金使用門檻: 0, 購物金預設有效天數: 30, 購物金折抵上限: '', 活動免運結束: '2026/12/12' });
 ok(!r.ok && /活動免運結束/.test(r.error), 'bad date rejected: ' + JSON.stringify(r).slice(0, 80));
+setS('跑馬燈', '限時3天\n\n第二則 '); setS('跑馬燈結束', '');
+KV.clear(); r = await call('getShop'); ok(JSON.stringify(r.result.ticker.lines) === '["限時3天","第二則"]', 'ticker lines: ' + JSON.stringify(r.result.ticker));
+setS('跑馬燈結束', '2026-01-01 10:00'); KV.clear(); r = await call('getShop'); ok(r.result.ticker === null, 'ticker hidden after end');
 console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 

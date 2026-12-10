@@ -428,7 +428,7 @@ function getShopPreview(tk) { me_(tk); XMZPV_ = true; try { var r = shopData_();
 function shopData_() {
   var st = settings_(); RDYC_ = null; LIMS_ = st; SALEA_ = null;
   return { cashMax: cashMax_(), codMax: codMax_(), bord: brands_(), payLive: prop_('ECPAY_PAY_LIVE') === '1', logiLive: logiOn_(), instLive: prop_('ECPAY_INST_LIVE') === '1', bnplLive: prop_('ECPAY_BNPL_LIVE') === '1',
-    store: st.店名 || '', notice: st.公告 || '', deco: String(st.節慶裝飾 || ''), creditNote: st.購物金注意事項 === undefined ? defSet_('購物金注意事項') : String(st.購物金注意事項 || ''), free: Number(st.免運門檻) || 0, pfree: pfPub_(st), fee: Number(st.宅配運費) || 0, feeCvs: Number(st.店到店運費) || 0,
+    store: st.店名 || '', notice: st.公告 || '', deco: String(st.節慶裝飾 || ''), creditNote: st.購物金注意事項 === undefined ? defSet_('購物金注意事項') : String(st.購物金注意事項 || ''), free: Number(st.免運門檻) || 0, pfree: pfPub_(st), ticker: tickerPub_(st), fee: Number(st.宅配運費) || 0, feeCvs: Number(st.店到店運費) || 0,
     line: { on: lineOn_(), liff: prop_('LIFF_ID'), friend: String(st.加好友連結 || ''), community: String(st.LINE社群連結 || '') },
     pages: [['購買須知', '購買須知'], ['配送方式', '配送方式說明'], ['退換貨須知', '退換貨須知']].map(function (x) { var v = st[x[1]] === undefined ? defSet_(x[1]) : String(st[x[1]] || ''); return v.trim() ? { t: x[0], b: v } : null; }).filter(Boolean),
     biz: { name: String(st.公司名稱 || ''), addr: String(st.公司地址 || ''), tax: /^\d+$/.test(String(st.統一編號 || '')) ? ('00000000' + st.統一編號).slice(-8) : String(st.統一編號 || ''), ig: String(st.IG連結 || '') },
@@ -3379,6 +3379,14 @@ function promoFree_(st) {
   if (b.length === 10) b += ' 23:59:59'; else if (b.length === 16) b += ':59';
   return { m: m, a: a, b: b, name: String(st.活動免運名稱 || '').trim() || '活動免運' };
 }
+/** 官網上方跑馬燈:每行一則;有填結束時間的話,過了就不顯示 */
+function tickerPub_(st) {
+  var end = String(st.跑馬燈結束 || '').trim().replace('T', ' ');
+  if (end.length === 10) end += ' 23:59:59'; else if (end.length === 16) end += ':59';
+  if (end && now_() > end) return null;
+  var ls = String(st.跑馬燈 || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 10);
+  return ls.length ? { lines: ls, end: end } : null;
+}
 /** 給前台顯示的活動免運資訊(活動結束後就不顯示) */
 function pfPub_(st) { var pf = promoFree_(st); return pf && now_() <= pf.b ? { m: pf.m, a: pf.a, b: pf.b, name: pf.name, live: now_() >= pf.a } : null; }
 /** 訂單是否符合活動免運:活動期間下單,且訂單金額(扣掉優惠)滿門檻 */
@@ -5129,7 +5137,7 @@ function adminDeleteActivity(tk, id) {
   });
   return adminActivities(tk);
 }
-var SET_KEYS = ['自動開發票', '自動開發票起始日', '發票收款帳號', '發票排除分類', '店名', '店到店運費', '賣貨便運費', '宅配運費', '免運門檻', '匯款資訊', '公告', '購物金折抵級距', '購物金使用門檻', '購物金折抵上限', '購物金預設有效天數', '購物金注意事項', '到貨通知內容', '下單成功通知內容', '出貨通知內容', '出貨單成立通知內容', '賣貨便成立通知內容', '分享回饋通知內容', '可自取通知內容', '發票開立通知內容', '到店通知內容', '寄件人姓名', '寄件人手機', '退回通知內容', '送達通知內容', '未收到匯款通知內容', '物流追蹤連結', '加好友連結', '公司名稱', '公司地址', '統一編號', 'IG連結', 'LINE社群連結', '節慶裝飾', '購買須知', '配送方式說明', '退換貨須知', '活動免運名稱', '活動免運門檻', '活動免運開始', '活動免運結束'];
+var SET_KEYS = ['自動開發票', '自動開發票起始日', '發票收款帳號', '發票排除分類', '店名', '店到店運費', '賣貨便運費', '宅配運費', '免運門檻', '匯款資訊', '公告', '購物金折抵級距', '購物金使用門檻', '購物金折抵上限', '購物金預設有效天數', '購物金注意事項', '到貨通知內容', '下單成功通知內容', '出貨通知內容', '出貨單成立通知內容', '賣貨便成立通知內容', '分享回饋通知內容', '可自取通知內容', '發票開立通知內容', '到店通知內容', '寄件人姓名', '寄件人手機', '退回通知內容', '送達通知內容', '未收到匯款通知內容', '物流追蹤連結', '加好友連結', '公司名稱', '公司地址', '統一編號', 'IG連結', 'LINE社群連結', '節慶裝飾', '購買須知', '配送方式說明', '退換貨須知', '活動免運名稱', '活動免運門檻', '活動免運開始', '活動免運結束', '跑馬燈', '跑馬燈結束'];
 function defSet_(k) { var r = DEFAULT_SETTINGS.filter(function (x) { return x[0] === k; })[0]; return r ? r[1] : ''; }
 function adminSettings(tk) {
   me_(tk); var s = settings_(), o = {};
@@ -5147,7 +5155,7 @@ function adminSaveSettings(tk, v) {
     if (v.自動開發票 !== undefined && ['', '開啟', '關閉'].indexOf(String(v.自動開發票)) < 0) throw new Error('自動開發票只能選 開啟 或 關閉');
     if (String(v.自動開發票起始日 || '').trim() && !/^\d{4}-\d{2}-\d{2}$/.test(String(v.自動開發票起始日).trim())) throw new Error('自動開發票起始日格式不正確');
     if (String(v.活動免運門檻 || '').trim() && !(Number(v.活動免運門檻) > 0)) throw new Error('活動免運門檻請填數字,或留空代表不舉辦');
-    ['活動免運開始', '活動免運結束'].forEach(function (k) { var x = String(v[k] || '').trim().replace('T', ' '); if (x && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/.test(x)) throw new Error(k + '格式:2026-12-12 23:59'); if (v[k] !== undefined) v[k] = x; });
+    ['活動免運開始', '活動免運結束', '跑馬燈結束'].forEach(function (k) { var x = String(v[k] || '').trim().replace('T', ' '); if (x && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/.test(x)) throw new Error(k + '格式:2026-12-12 23:59'); if (v[k] !== undefined) v[k] = x; });
     var cur = rows_('設定'), ch = [];
     SET_KEYS.forEach(function (k) {
       if (v[k] === undefined) return;
