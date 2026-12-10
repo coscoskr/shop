@@ -279,6 +279,7 @@ function ticker(t) {
   var b = $('#tkr'); if (!b || !t || !t.lines || !t.lines.length) return;
   var pad = function (n) { return String(n).padStart(2, '0'); }, nd = new Date(), now = nd.getFullYear() + '-' + pad(nd.getMonth() + 1) + '-' + pad(nd.getDate()) + ' ' + pad(nd.getHours()) + ':' + pad(nd.getMinutes()) + ':' + pad(nd.getSeconds());
   if (t.end && now > t.end) return;
+  t.lines = t.lines.filter(function (x, k) { return !(t.ends && t.ends[k] && now > t.ends[k]); }); if (!t.lines.length) return;
   var ls = t.lines.concat(t.lines.length > 1 ? [t.lines[0]] : []), ul = b.querySelector('ul');
   ul.innerHTML = ls.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join(''); b.hidden = false;
   if (t.lines.length < 2 || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;

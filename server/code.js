@@ -3385,8 +3385,15 @@ function tickerPub_(st) {
   var end = String(st.跑馬燈結束 || '').trim().replace('T', ' ');
   if (end.length === 10) end += ' 23:59:59'; else if (end.length === 16) end += ':59';
   if (end && now_() > end) return null;
-  var ls = String(st.跑馬燈 || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 10);
-  return ls.length ? { lines: ls, end: end } : null;
+  // 每行最後可加「@2026-12-12 23:59」設定這一則自己的結束時間(不會顯示出來)
+  var now = now_(), ls = [], ends = [];
+  String(st.跑馬燈 || '').split(/\r?\n/).forEach(function (x) {
+    x = x.trim(); var m = x.match(/\s*@\s*(\d{4}-\d{1,2}-\d{1,2})(?:\s+(\d{1,2}:\d{2}))?\s*$/), e = '';
+    if (m) { var d = m[1].split('-'); e = d[0] + '-' + ('0' + d[1]).slice(-2) + '-' + ('0' + d[2]).slice(-2) + ' ' + (m[2] ? ('0' + m[2]).slice(-5) + ':59' : '23:59:59'); x = x.slice(0, m.index).trim(); }
+    if (!x || (e && now > e) || ls.length >= 10) return;
+    ls.push(x); ends.push(e);
+  });
+  return ls.length ? { lines: ls, ends: ends, end: end } : null;
 }
 /** 給前台顯示的活動免運資訊(活動結束後就不顯示) */
 function pfPub_(st) { var pf = promoFree_(st); return pf && now_() <= pf.b ? { m: pf.m, a: pf.a, b: pf.b, name: pf.name, live: now_() >= pf.a } : null; }

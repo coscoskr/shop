@@ -58,5 +58,7 @@ ok(!r.ok && /活動免運結束/.test(r.error), 'bad date rejected: ' + JSON.str
 setS('跑馬燈', '限時3天\n\n第二則 '); setS('跑馬燈結束', '');
 KV.clear(); r = await call('getShop'); ok(JSON.stringify(r.result.ticker.lines) === '["限時3天","第二則"]', 'ticker lines: ' + JSON.stringify(r.result.ticker));
 setS('跑馬燈結束', '2026-01-01 10:00'); KV.clear(); r = await call('getShop'); ok(r.result.ticker === null, 'ticker hidden after end');
+setS('跑馬燈結束', ''); setS('跑馬燈', 'A @2026-01-01 10:00\nB @2099-12-26\nC'); KV.clear(); r = await call('getShop');
+ok(JSON.stringify(r.result.ticker.lines) === '["B","C"]' && r.result.ticker.ends[0] === '2099-12-26 23:59:59', 'per-line end: ' + JSON.stringify(r.result.ticker));
 console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 
