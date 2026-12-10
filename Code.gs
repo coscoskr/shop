@@ -3413,6 +3413,47 @@ function promoShipOk_(st, oids, sids) {
     return ls.length > 0 && ls.every(function (l) { return set[String(l.出貨單ID)]; });
   });
 }
+/* --- 早鳥加碼:限時活動免運期間,依下單順序前幾名(每人一次),整筆訂單取貨完成後自動送購物金 --- */
+var EARLY_ACT_ = '早鳥加碼', EARLY_DONE_ = ['已取貨', '已自取付款'];
+function earlyCfg_(st) {
+  var pf = promoFree_(st), a = String(st.早鳥加碼 || '').split(/[,，\s]+/).map(Number).filter(function (x) { return x > 0; });
+  return pf && a.length ? { pf: pf, amts: a } : null;
+}
+/** 排名:活動期間下單、金額達門檻、有 LINE 帳號的訂單,依下單時間;同一人只算最早那筆。刪除(取消)的訂單不在,自動遞補 */
+function earlyRank_(st) {
+  var cfg = earlyCfg_(st); if (!cfg) return [];
+  var os = rows_('訂單').filter(function (o) { return String(o['LINE ID'] || '') && promoOrderOk_(o, cfg.pf); })
+    .sort(function (a, b) { var x = String(a.下單時間), y = String(b.下單時間); return x < y ? -1 : x > y ? 1 : String(a.訂單ID) < String(b.訂單ID) ? -1 : 1; });
+  var seen = {}, out = [], ships = {}, lines = {}, got = {};
+  rows_('出貨單').forEach(function (s) { ships[String(s.出貨單ID)] = String(s.狀態); });
+  rows_('訂單明細').forEach(function (l) { (lines[String(l.訂單ID)] = lines[String(l.訂單ID)] || []).push(l); });
+  rows_('購物金').forEach(function (g) { if (String(g.活動ID) === EARLY_ACT_) got[String(g.訂單ID)] = 1; });
+  os.forEach(function (o) {
+    var lid = String(o['LINE ID']); if (seen[lid] || out.length >= cfg.amts.length) return; seen[lid] = 1;
+    var ls = lines[String(o.訂單ID)] || [];
+    var done = ls.length > 0 && ls.every(function (l) { return EARLY_DONE_.indexOf(ships[String(l.出貨單ID || '')] || '') >= 0; });
+    out.push({ rank: out.length + 1, oid: String(o.訂單ID), lid: lid, name: String(o.姓名 || ''), at: String(o.下單時間), amt: cfg.amts[out.length], done: done, granted: !!got[String(o.訂單ID)] });
+  });
+  return out;
+}
+/** 排程(每小時):前幾名整筆取貨完成的,發購物金並用 LINE 通知。重複呼叫安全(已發過的跳過) */
+function earlyTick() {
+  return lk_(function () {
+    var st = settings_(), cfg = earlyCfg_(st); if (!cfg) return { n: 0 };
+    var days = Number(st.購物金預設有效天數 === undefined ? defSet_('購物金預設有效天數') : st.購物金預設有效天數) || 0, n = 0;
+    earlyRank_(st).forEach(function (r) {
+      if (!r.done || r.granted) return;
+      addGrant_(r.lid, r.amt, days, '活動', cfg.pf.name + ' 早鳥第 ' + r.rank + ' 位', '系統', r.oid, EARLY_ACT_);
+      log_('系統', '早鳥加碼', r.oid, r.name + ' 第 ' + r.rank + ' 位,送購物金 ' + r.amt);
+      var exp = days === 0 ? '' : '(有效至 ' + Utilities.formatDate(new Date(Date.now() + days * 86400000), TZ, 'yyyy-MM-dd') + ')';
+      pushLine_(r.lid, '🎁 早鳥加碼送到囉！\n\n恭喜您是「' + cfg.pf.name + '」第 ' + r.rank + ' 位下單滿額的客人🤍\n訂單 ' + r.oid + ' 已取貨完成，送您 $' + r.amt + ' 購物金' + exp + '，下次購物結帳時可以折抵喔💗\n\n謝謝您支持 coscos！');
+      n++;
+    });
+    return { n: n };
+  });
+}
+/** 後台:早鳥加碼目前排名 */
+function adminEarlyList(tk) { me_(tk); var st = settings_(), cfg = earlyCfg_(st); return { on: !!cfg, list: earlyRank_(st) }; }
 /** 依設定算運費(滿額免運) */
 function feeFor_(m, pay, net, oids, sids) {
   var st = settings_(), free = Number(st.免運門檻) || 0;
@@ -5144,7 +5185,7 @@ function adminDeleteActivity(tk, id) {
   });
   return adminActivities(tk);
 }
-var SET_KEYS = ['自動開發票', '自動開發票起始日', '發票收款帳號', '發票排除分類', '店名', '店到店運費', '賣貨便運費', '宅配運費', '免運門檻', '匯款資訊', '公告', '購物金折抵級距', '購物金使用門檻', '購物金折抵上限', '購物金預設有效天數', '購物金注意事項', '到貨通知內容', '下單成功通知內容', '出貨通知內容', '出貨單成立通知內容', '賣貨便成立通知內容', '分享回饋通知內容', '可自取通知內容', '發票開立通知內容', '到店通知內容', '寄件人姓名', '寄件人手機', '退回通知內容', '送達通知內容', '未收到匯款通知內容', '物流追蹤連結', '加好友連結', '公司名稱', '公司地址', '統一編號', 'IG連結', 'LINE社群連結', '節慶裝飾', '購買須知', '配送方式說明', '退換貨須知', '活動免運名稱', '活動免運門檻', '活動免運開始', '活動免運結束', '跑馬燈', '跑馬燈結束'];
+var SET_KEYS = ['自動開發票', '自動開發票起始日', '發票收款帳號', '發票排除分類', '店名', '店到店運費', '賣貨便運費', '宅配運費', '免運門檻', '匯款資訊', '公告', '購物金折抵級距', '購物金使用門檻', '購物金折抵上限', '購物金預設有效天數', '購物金注意事項', '到貨通知內容', '下單成功通知內容', '出貨通知內容', '出貨單成立通知內容', '賣貨便成立通知內容', '分享回饋通知內容', '可自取通知內容', '發票開立通知內容', '到店通知內容', '寄件人姓名', '寄件人手機', '退回通知內容', '送達通知內容', '未收到匯款通知內容', '物流追蹤連結', '加好友連結', '公司名稱', '公司地址', '統一編號', 'IG連結', 'LINE社群連結', '節慶裝飾', '購買須知', '配送方式說明', '退換貨須知', '活動免運名稱', '活動免運門檻', '活動免運開始', '活動免運結束', '跑馬燈', '跑馬燈結束', '早鳥加碼'];
 function defSet_(k) { var r = DEFAULT_SETTINGS.filter(function (x) { return x[0] === k; })[0]; return r ? r[1] : ''; }
 function adminSettings(tk) {
   me_(tk); var s = settings_(), o = {};
@@ -5161,6 +5202,7 @@ function adminSaveSettings(tk, v) {
     if (v.節慶裝飾 !== undefined && ['', '聖誕節'].indexOf(String(v.節慶裝飾)) < 0) throw new Error('節慶裝飾只能選 關閉 或 聖誕節');
     if (v.自動開發票 !== undefined && ['', '開啟', '關閉'].indexOf(String(v.自動開發票)) < 0) throw new Error('自動開發票只能選 開啟 或 關閉');
     if (String(v.自動開發票起始日 || '').trim() && !/^\d{4}-\d{2}-\d{2}$/.test(String(v.自動開發票起始日).trim())) throw new Error('自動開發票起始日格式不正確');
+    if (String(v.早鳥加碼 || '').trim() && !String(v.早鳥加碼).trim().split(/[,，\s]+/).every(function (x) { return Number(x) > 0; })) throw new Error('早鳥加碼格式:依名次填購物金,逗號分隔,例如 120,120,120,60,60');
     if (String(v.活動免運門檻 || '').trim() && !(Number(v.活動免運門檻) > 0)) throw new Error('活動免運門檻請填數字,或留空代表不舉辦');
     ['活動免運開始', '活動免運結束', '跑馬燈結束'].forEach(function (k) { var x = String(v[k] || '').trim().replace('T', ' '); if (x && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/.test(x)) throw new Error(k + '格式:2026-12-12 23:59'); if (v[k] !== undefined) v[k] = x; });
     var cur = rows_('設定'), ch = [];
