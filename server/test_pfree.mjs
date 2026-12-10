@@ -60,18 +60,21 @@ KV.clear(); r = await call('getShop'); ok(JSON.stringify(r.result.ticker.lines) 
 setS('跑馬燈結束', '2026-01-01 10:00'); KV.clear(); r = await call('getShop'); ok(r.result.ticker === null, 'ticker hidden after end');
 setS('跑馬燈結束', ''); setS('跑馬燈', 'A @2026-01-01 10:00\nB @2099-12-26\nC'); KV.clear(); r = await call('getShop');
 ok(JSON.stringify(r.result.ticker.lines) === '["B","C"]' && r.result.ticker.ends[0] === '2099-12-26 23:59:59', 'per-line end: ' + JSON.stringify(r.result.ticker));
-// 早鳥加碼
-setS('活動免運開始', day); setS('活動免運結束', day + ' 23:59'); setS('早鳥加碼', '120,60,30');
-const buyer = async (p) => { await call('placeOrder', { email: 'a@b.co', name: '客' + p, phone: p, items: [{ id: A, qty: 1 }, { id: B, qty: 1 }] }); return DB['訂單'][DB['訂單'].length - 1].order_id; };
+// 早鳥加碼:名次在下單當下定下來,不遞補
+setS('活動免運開始', day); setS('活動免運結束', day + ' 23:59'); setS('早鳥加碼', '120,60');
+const buyer = async (p, q) => { await call('placeOrder', { email: 'a@b.co', name: '客' + p, phone: p, items: [{ id: A, qty: q || 1 }, { id: B, qty: 1 }] }); return DB['訂單'][DB['訂單'].length - 1].order_id; };
 const E1 = await buyer('0922000001'), E1b = await buyer('0922000001'), E2 = await buyer('0922000002'), E3 = await buyer('0922000003');
-const tk3 = (await call('adminLogin', 'admin', 'Passw0rd!')).result.token; let er0 = await call('adminEarlyList', tk3); let er = er0.result; const top = er.list.map(x => x.oid);
-ok(er.on && er.list.length === 3 && top[1] === E1 && !top.includes(E1b) && !top.includes(E3) && top.includes(E2), 'early ranking unique per person, top 3: ' + JSON.stringify(er.list.map(x => [x.rank, x.oid, x.amt])));
+const tk3 = (await call('adminLogin', 'admin', 'Passw0rd!')).result.token;
+let er = (await call('adminEarlyList', tk3)).result; let top = er.list.map(x => x.oid);
+ok(er.on && JSON.stringify(top) === JSON.stringify([E1, E2]) && er.list[1].amt === 60, 'early list fixed at order time, one per person: ' + JSON.stringify(er.list.map(x => [x.rank, x.oid, x.amt])));
+// 第 1 位取消(刪單)→ 不遞補
+r = await call('adminDeleteOrder', tk3, E1); er = (await call('adminEarlyList', tk3)).result;
+ok(er.list.length === 2 && er.list[0].gone && er.list.map(x => x.oid).indexOf(E3) < 0, 'cancelled rank not refilled: ' + JSON.stringify(r).slice(0, 80) + ' ' + JSON.stringify(er.list.map(x => [x.rank, x.oid, x.gone])));
 r = await call('earlyTick'); ok(r.result.n === 0, 'nothing granted before pickup');
-const shipDone = async (oid, ph) => { const t = 'Lt' + ph; r = await call('memberCreateShip', t, [{ oid, pid: A }, { oid, pid: B }], { method: '自取', pay: '付現金', name: '客', phone: ph, rname: '客' });
-  const S = DB['出貨單'][DB['出貨單'].length - 1]; S.status = '已自取付款'; return S; };
-await shipDone(E2, '0922000002');
-r = await call('earlyTick'); const g = DB['購物金'].filter(x => x.activity_id === '早鳥加碼' || x['活動ID'] === '早鳥加碼');
-ok(r.result.n === 1 && g.length === 1, 'granted to rank-3 after pickup: ' + JSON.stringify(r.result) + ' ' + JSON.stringify(g).slice(0, 200));
+r = await call('memberCreateShip', 'Lt0922000002', [{ oid: E2, pid: A }, { oid: E2, pid: B }], { method: '自取', pay: '付現金', name: '王小明', phone: '0922000002', rname: '王小明' });
+ok(r.ok, 'ship created ' + JSON.stringify(r).slice(0,100)); DB['出貨單'][DB['出貨單'].length - 1].status = '已自取付款'; 
+r = await call('earlyTick'); const g = DB['購物金'].filter(x => Object.values(x).includes('早鳥加碼'));
+ok(r.result.n === 1 && g.length === 1 && Object.values(g[0]).includes(60), 'granted $60 to rank-2 after pickup: ' + JSON.stringify(g).slice(0, 200));
 r = await call('earlyTick'); ok(r.result.n === 0, 'no double grant');
 console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 

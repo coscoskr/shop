@@ -517,6 +517,7 @@ function placeCore_(want, ctx, o, name, phone, email, who, notePre) {
         pushLine_(ctx.lid, otx, null, orderFlex_(oid, name, c, otx));
       }
     }
+    if (ctx && ctx.lid) earlyRegister_(oid, ctx.lid, name, Number(c.sub) - Number(c.discount || 0)); // 早鳥加碼:名次在下單當下定下來並通知
     res = { orderId: oid, total: c.total, fee: c.fee, pay: pay, bank: '', discount: c.discount, dname: c.dname, credit: c.credit, mt: ctx ? '' : mk_(nz_(phone)) };
   });
   return res;
@@ -3413,42 +3414,57 @@ function promoShipOk_(st, oids, sids) {
     return ls.length > 0 && ls.every(function (l) { return set[String(l.出貨單ID)]; });
   });
 }
-/* --- 早鳥加碼:限時活動免運期間,依下單順序前幾名(每人一次),整筆訂單取貨完成後自動送購物金 --- */
-var EARLY_ACT_ = '早鳥加碼', EARLY_DONE_ = ['已取貨', '已自取付款'];
+/* --- 早鳥加碼:限時活動免運期間,前幾位下單滿額的客人(每人一次)名次在下單當下就定下來、不遞補;
+       下單後用 LINE 告訴她符合,整筆訂單取貨完成後自動送購物金 --- */
+var EARLY_ACT_ = '早鳥加碼', EARLY_LIST_ = '早鳥名單', EARLY_DONE_ = ['已取貨', '已自取付款'];
 function earlyCfg_(st) {
   var pf = promoFree_(st), a = String(st.早鳥加碼 || '').split(/[,，\s]+/).map(Number).filter(function (x) { return x > 0; });
   return pf && a.length ? { pf: pf, amts: a } : null;
 }
-/** 排名:活動期間下單、金額達門檻、有 LINE 帳號的訂單,依下單時間;同一人只算最早那筆。刪除(取消)的訂單不在,自動遞補 */
+function earlyList_(st) { try { var a = JSON.parse(String(st[EARLY_LIST_] || '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function earlyMsg_(pf, e) {
+  return '🎉 恭喜您符合「' + pf.name + '」早鳥加碼！\n\n您是活動期間第 ' + e.r + ' 位下單滿 $' + pf.m + ' 的客人🤍\n訂單 ' + e.oid + ' 整筆取貨完成後，會再送您 $' + e.amt + ' 購物金🎁\n\n⚠️ 取消訂單即失去資格，名額不遞補\n謝謝您支持 coscos💗';
+}
+/** 下單當下登記名次(在 placeOrder 的鎖裡呼叫);名額滿、同一人已登記、不在活動期間或金額不足都不登記 */
+function earlyRegister_(oid, lid, name, net) {
+  var st = settings_(), cfg = earlyCfg_(st); if (!cfg || !lid) return null;
+  var t = now_(); if (t < cfg.pf.a || t > cfg.pf.b || !(net >= cfg.pf.m)) return null;
+  var L = earlyList_(st); if (L.length >= cfg.amts.length || L.some(function (x) { return x.lid === lid; })) return null;
+  var e = { r: L.length + 1, oid: oid, lid: lid, name: String(name || ''), amt: cfg.amts[L.length], at: t, told: false };
+  e.told = !!pushLine_(lid, earlyMsg_(cfg.pf, e));
+  L.push(e); setSet_(EARLY_LIST_, JSON.stringify(L));
+  log_('系統', '早鳥加碼', oid, (name || '') + ' 第 ' + e.r + ' 位,取貨後送購物金 ' + e.amt);
+  return e;
+}
+/** 名單加上目前狀態:訂單是否還在、是否整筆取貨完成、是否已發放 */
 function earlyRank_(st) {
-  var cfg = earlyCfg_(st); if (!cfg) return [];
-  var os = rows_('訂單').filter(function (o) { return String(o['LINE ID'] || '') && promoOrderOk_(o, cfg.pf); })
-    .sort(function (a, b) { var x = String(a.下單時間), y = String(b.下單時間); return x < y ? -1 : x > y ? 1 : String(a.訂單ID) < String(b.訂單ID) ? -1 : 1; });
-  var seen = {}, out = [], ships = {}, lines = {}, got = {};
+  if (!earlyCfg_(st)) return [];
+  var ships = {}, lines = {}, got = {}, has = {};
   rows_('出貨單').forEach(function (s) { ships[String(s.出貨單ID)] = String(s.狀態); });
   rows_('訂單明細').forEach(function (l) { (lines[String(l.訂單ID)] = lines[String(l.訂單ID)] || []).push(l); });
+  rows_('訂單').forEach(function (o) { has[String(o.訂單ID)] = 1; });
   rows_('購物金').forEach(function (g) { if (String(g.活動ID) === EARLY_ACT_) got[String(g.訂單ID)] = 1; });
-  os.forEach(function (o) {
-    var lid = String(o['LINE ID']); if (seen[lid] || out.length >= cfg.amts.length) return; seen[lid] = 1;
-    var ls = lines[String(o.訂單ID)] || [];
-    var done = ls.length > 0 && ls.every(function (l) { return EARLY_DONE_.indexOf(ships[String(l.出貨單ID || '')] || '') >= 0; });
-    out.push({ rank: out.length + 1, oid: String(o.訂單ID), lid: lid, name: String(o.姓名 || ''), at: String(o.下單時間), amt: cfg.amts[out.length], done: done, granted: !!got[String(o.訂單ID)] });
+  return earlyList_(st).map(function (e) {
+    var ls = lines[e.oid] || [];
+    return { rank: e.r, oid: e.oid, lid: e.lid, name: e.name, at: e.at, amt: e.amt, told: !!e.told, gone: !has[e.oid],
+      done: !!has[e.oid] && ls.length > 0 && ls.every(function (l) { return EARLY_DONE_.indexOf(ships[String(l.出貨單ID || '')] || '') >= 0; }), granted: !!got[e.oid] };
   });
-  return out;
 }
-/** 排程(每小時):前幾名整筆取貨完成的,發購物金並用 LINE 通知。重複呼叫安全(已發過的跳過) */
+/** 排程(每小時):整筆取貨完成的發購物金並通知;之前沒通知成功的補通知。重複呼叫安全 */
 function earlyTick() {
   return lk_(function () {
     var st = settings_(), cfg = earlyCfg_(st); if (!cfg) return { n: 0 };
-    var days = Number(st.購物金預設有效天數 === undefined ? defSet_('購物金預設有效天數') : st.購物金預設有效天數) || 0, n = 0;
-    earlyRank_(st).forEach(function (r) {
+    var days = Number(st.購物金預設有效天數 === undefined ? defSet_('購物金預設有效天數') : st.購物金預設有效天數) || 0, n = 0, L = earlyList_(st), ch = false;
+    earlyRank_(st).forEach(function (r, i) {
+      if (!r.told && !r.gone && !r.granted) { if (pushLine_(r.lid, earlyMsg_(cfg.pf, L[i]))) { L[i].told = true; ch = true; } }
       if (!r.done || r.granted) return;
       addGrant_(r.lid, r.amt, days, '活動', cfg.pf.name + ' 早鳥第 ' + r.rank + ' 位', '系統', r.oid, EARLY_ACT_);
-      log_('系統', '早鳥加碼', r.oid, r.name + ' 第 ' + r.rank + ' 位,送購物金 ' + r.amt);
+      log_('系統', '早鳥加碼', r.oid, r.name + ' 第 ' + r.rank + ' 位,已送購物金 ' + r.amt);
       var exp = days === 0 ? '' : '(有效至 ' + Utilities.formatDate(new Date(Date.now() + days * 86400000), TZ, 'yyyy-MM-dd') + ')';
-      pushLine_(r.lid, '🎁 早鳥加碼送到囉！\n\n恭喜您是「' + cfg.pf.name + '」第 ' + r.rank + ' 位下單滿額的客人🤍\n訂單 ' + r.oid + ' 已取貨完成，送您 $' + r.amt + ' 購物金' + exp + '，下次購物結帳時可以折抵喔💗\n\n謝謝您支持 coscos！');
+      pushLine_(r.lid, '🎁 早鳥加碼送到囉！\n\n訂單 ' + r.oid + ' 已取貨完成，送您 $' + r.amt + ' 購物金' + exp + '，下次購物結帳時可以折抵喔💗\n\n謝謝您支持 coscos！');
       n++;
     });
+    if (ch) setSet_(EARLY_LIST_, JSON.stringify(L));
     return { n: n };
   });
 }

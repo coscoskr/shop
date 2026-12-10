@@ -145,7 +145,7 @@ document.addEventListener('click', function (e) {
   var o = document.getElementById('earlyOut'); o.textContent = '讀取中…';
   call('adminEarlyList', T).then(function (r) {
     if (!r.on) { o.textContent = '早鳥加碼沒有啟用(需要先設定限時活動免運與早鳥加碼)'; return; }
-    o.innerHTML = r.list.length ? r.list.map(function (x) { return '第 ' + x.rank + ' 位 ' + esc(x.name) + '(' + esc(x.oid) + ',' + esc(x.at.slice(5, 16)) + ')→ $' + x.amt + ' ' + (x.granted ? '✅ 已發放' : x.done ? '⏳ 已取貨,整點會自動發' : '等待取貨'); }).join('<br>') : '目前還沒有符合的訂單';
+    o.innerHTML = r.list.length ? r.list.map(function (x) { return '第 ' + x.rank + ' 位 ' + esc(x.name) + '(' + esc(x.oid) + ',' + esc(x.at.slice(5, 16)) + ')→ $' + x.amt + ' ' + (x.gone ? '❌ 訂單已取消(名額不遞補)' : x.granted ? '✅ 已發放' : x.done ? '⏳ 已取貨,整點會自動發' : '等待取貨') + (x.told ? '' : '(LINE 通知未送達)'); }).join('<br>') : '目前還沒有符合的訂單';
   }).catch(function (x) { o.textContent = x.message; });
 });
 function call(fn) {
