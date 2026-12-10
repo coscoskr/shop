@@ -3423,7 +3423,7 @@ function earlyCfg_(st) {
 }
 function earlyList_(st) { try { var a = JSON.parse(String(st[EARLY_LIST_] || '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function earlyMsg_(pf, e) {
-  return '🎉 恭喜您符合「' + pf.name + '」早鳥加碼！\n\n您是活動期間第 ' + e.r + ' 位下單滿 $' + pf.m + ' 的客人🤍\n訂單 ' + e.oid + ' 整筆取貨完成後，會再送您 $' + e.amt + ' 購物金🎁\n\n⚠️ 取消訂單即失去資格，名額不遞補\n謝謝您支持 coscos💗';
+  return '🎉 好消息！您搶到「' + pf.name + '」早鳥加碼第 ' + e.r + ' 位🤍\n訂單 ' + e.oid + ' 整筆取貨完成後，會再送您 $' + e.amt + ' 購物金🎁\n\n⚠️ 取消訂單即失去資格\n謝謝您的支持💗';
 }
 /** 下單當下登記名次(在 placeOrder 的鎖裡呼叫);名額滿、同一人已登記、不在活動期間或金額不足都不登記 */
 function earlyRegister_(oid, lid, name, net) {
