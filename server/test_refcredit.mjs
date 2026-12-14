@@ -19,4 +19,5 @@ const mk = (goods) => {
   ok(c.allowed === 2290, '退款 2140 + 一般上限 150 ' + c.allowed);
   const d = code.INTERNAL.spend_('UX', 2290, c.normCap); ok(d.G1 === 150 && d.G2 === 2140, '扣法:一般 150、退款 2140 ' + JSON.stringify(d)); }
 { mk(1000); const d = code.INTERNAL.spend_('UX', 500); ok(d.G1 === 300 && d.G2 === 200, '其他地方照舊先到期先扣 ' + JSON.stringify(d)); }
+{ const f = code.INTERNAL.st0_; ok(f('刷卡', 0) === '已刷卡待出貨' && f('匯款', 0) === '已查帳待出貨' && f('刷卡', 10) === '待刷卡' && f('匯款', 5) === '待匯款' && f('付現金', 0) === '待自取通知' && f('賣貨便', 0) === '待出貨', '應付 0 直接待出貨'); }
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
