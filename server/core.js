@@ -1,7 +1,7 @@
 // 請求處理核心:一次呼叫 = 一個資料庫交易(取得鎖 → 讀資料 → 執行原本的商業邏輯 → 寫回)
 import * as code from './code.js';
 import { createRuntime } from './adapter.js';
-import { ecpayCfg, ecpayIssue, ecpayQuery, ecpayCheckBarcode, payCfg, payFields, payVerify, logiCfg, logiVerify, logiMapFields, logiCreate, logiPrintFields } from './ecpay.js';
+import { ecpayCfg, ecpayIssue, ecpayQuery, ecpayCheckBarcode, ecpayPrint, payCfg, payFields, payVerify, logiCfg, logiVerify, logiMapFields, logiCreate, logiPrintFields } from './ecpay.js';
 
 // 在記憶體裡「同步」執行商業邏輯前,先把服務物件掛到全域,並重置模組內的快取
 function withRt(rt, fn) {
@@ -164,6 +164,15 @@ const SPECIAL = {
     const s = withRt(rt, () => code.INTERNAL.invInfo_(tk, sid));
     const q = await ecpayQuery(cfg, { relate: s.test ? '' : s.sid, no: s.no, date: s.date });
     return Object.assign({}, s, { live: q.ok ? q.d : null, err: q.ok ? '' : q.msg, envTest: cfg.test });
+  },
+
+  // 後台列印發票(統編發票要印紙本電子發票證明聯):回傳綠界的列印網址
+  async adminInvoicePrint({ rt, args, props }) {
+    const [tk, sid] = args;
+    const cfg = ecpayCfg(props);
+    const s = withRt(rt, () => code.INTERNAL.invInfo_(tk, sid));
+    const url = await ecpayPrint(cfg, s.no, s.date, !!s.tax);
+    return { url, sid: s.sid, no: s.no };
   },
 
   // LINE 登入完成後的回呼:用網址上的 code 換使用者資料

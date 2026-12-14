@@ -47,6 +47,14 @@ export async function ecpayQuery(cfg, q, fetchFn) {
   return { ok: false, msg: last || '綠界查不到這張發票' };
 }
 
+/** 發票列印網址(一小時內有效);統編發票用 B2B A4(PrintStyle 4) */
+export async function ecpayPrint(cfg, no, date, b2b, fetchFn) {
+  const d = { InvoiceNo: no, InvoiceDate: String(date).slice(0, 10), PrintStyle: b2b ? 4 : 1 };
+  const r = await post(cfg, '/B2CInvoice/InvoicePrint', d, fetchFn);
+  if (Number(r.RtnCode) !== 1 || !r.InvoiceHtml) throw new Error('綠界列印失敗:' + (r.RtnMsg || ''));
+  return String(r.InvoiceHtml);
+}
+
 /** 手機條碼驗證:回 'Y' 存在、'N' 不存在、'' 查不到(財政部維護或連線失敗,不擋客人) */
 export async function ecpayCheckBarcode(cfg, code, fetchFn) {
   try { const r = await post(cfg, '/B2CInvoice/CheckBarcode', { BarCode: code }, fetchFn); return Number(r.RtnCode) === 1 ? String(r.IsExist || '') : ''; }
