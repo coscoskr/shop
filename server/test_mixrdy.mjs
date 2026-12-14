@@ -1,0 +1,11 @@
+import * as code from './code.js';
+import { TABLES, createRuntime } from './adapter.js';
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+const td = Object.fromEntries(Object.keys(TABLES).map(n => [n, []]));
+td['商品'].push({ id: 'P9', name: '手鍊', sale_type: '預購', price: 1000, stock: 3, specs: 'S=0|M=3', on_sale: 'Y' });
+td['設定'].push({ key: '現貨 P9', value: JSON.stringify({ S: [[3, 935]] }) });
+const rt = createRuntime({ H: code.H, tableData: td, kv: new Map(), props: {}, fetchMap: {} }); Object.assign(globalThis, rt.globals); code.__reset();
+const p = code.INTERNAL.rows_('商品')[0], u = code.INTERNAL.pub_(p);
+ok(u.stock === 6 && u.specQty.S === 3 && u.specQty.M === 3 && u.ready && u.ready.S === 3, '預購規格 0 + 現貨 3:前台看得到現貨 ' + JSON.stringify([u.stock, u.specQty, u.ready]));
+ok(code.INTERNAL.specQty_(p).S === 0, '原本的預購名額不變');
+console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
