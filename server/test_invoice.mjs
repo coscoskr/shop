@@ -115,12 +115,13 @@ DB['設定'].push({ key: '發票排除分類', value: '' }); r = await call('adm
 { const T = code.INTERNAL;
   let e1 = ''; try { T.taxId_('12345678'); } catch (e) { e1 = e.message; } ok(/不正確/.test(e1), 'bad 統編 rejected');
   ok(T.taxId_(' 22099131 ') === '22099131', 'good 統編 (TSMC)');
-  let e2 = ''; try { T.shipTax_({ taxId: '22099131', taxTitle: '台積電' }, '【店到店】7-11 x(店號 1)｜收件人 王'); } catch (e) { e2 = e.message; } ok(/地址/.test(e2), '店到店要填發票地址');
-  const tx = T.shipTax_({ taxId: '22099131', taxTitle: '台灣積體電路' }, '【宅配】新竹市力行六路8號｜收件人 王'); ok(tx.addr === '新竹市力行六路8號', '宅配用收件地址'); }
+  let e2 = ''; try { T.shipTax_({ taxId: '22099131', taxTitle: '台積電' }, '【店到店】7-11 x(店號 1)｜收件人 王'); } catch (e) { e2 = e.message; } ok(/Email/.test(e2), '統編要填 Email');
+  const tx = T.shipTax_({ taxId: '22099131', taxTitle: '台灣積體電路', taxEmail: 'ap@tsmc.com' }, '【宅配】新竹市力行六路8號｜收件人 王'); ok(tx.addr === '新竹市力行六路8號' && tx.email === 'ap@tsmc.com', '宅配用收件地址');
+  const tx2 = T.shipTax_({ taxId: '22099131', taxTitle: '台積', taxEmail: 'ap@tsmc.com' }, '【店到店】7-11 x｜收件人 王'); ok(tx2 && tx2.addr === '', '店到店不用地址'); }
 DB['會員'].find(m => m.line_id === 'UCAR').inv_carrier = '/AB.12+3';
-DB['出貨單'].push(ship('V9', '已出貨', { line_id: 'UCAR', inv_tax_id: '22099131', inv_title: '台灣積體電路', inv_addr: '新竹市力行六路8號' }));
+DB['出貨單'].push(ship('V9', '已出貨', { line_id: 'UCAR', inv_tax_id: '22099131', inv_title: '台灣積體電路', inv_addr: '', inv_email: 'ap@tsmc.com' }));
 { const nv = seen.length; mode = 'ok';
   r = await call('adminIssueInvoice', tk, ['V9']);
   const d = seen.slice(nv).filter(x => /\/Issue$/.test(x.url)).map(x => x.d)[0] || {};
-  ok(r.ok && d.CustomerIdentifier === '22099131' && d.Print === '1' && d.CarrierType === '' && d.CarrierNum === '' && d.Donation === '0' && d.CustomerName === '台灣積體電路' && d.CustomerAddr === '新竹市力行六路8號', '統編發票:有載具也改開紙本 ' + JSON.stringify([d.CustomerIdentifier, d.Print, d.CarrierType, d.CustomerName, d.CustomerAddr])); }
+  ok(r.ok && d.CustomerIdentifier === '22099131' && d.Print === '1' && d.CarrierType === '' && d.CarrierNum === '' && d.Donation === '0' && d.CustomerName === '台灣積體電路' && d.CustomerAddr === '電子郵件寄送' && d.CustomerEmail === 'ap@tsmc.com', '統編發票:寄 Email,不存載具 ' + JSON.stringify([d.CustomerIdentifier, d.Print, d.CarrierType, d.CustomerName, d.CustomerAddr, d.CustomerEmail])); }
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

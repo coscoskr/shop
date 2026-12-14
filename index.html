@@ -1181,7 +1181,7 @@ function taxBox() {
   var m = MD.me || {}, on = !!m.taxId;
   return '<fieldset class="payf"><legend>發票</legend><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="taxon"' + (on ? ' checked' : '') + ' onchange="this.form.querySelector(\'#taxf\').hidden=!this.checked"> 公司報帳,要開統一編號</label>' +
     '<div id="taxf"' + (on ? '' : ' hidden') + '><label>統一編號<input name="taxid" maxlength="8" inputmode="numeric" autocomplete="off" value="' + esc(m.taxId || '') + '"></label><label>公司抬頭<input name="taxt" maxlength="60" value="' + esc(m.taxTitle || '') + '"></label>' +
-    '<label>發票寄送地址(宅配可留空,會用收件地址)<input name="taxa" maxlength="100" value="' + esc(m.taxAddr || '') + '"></label><small class="ds">開統編會開紙本電子發票證明聯，不會存到手機載具。</small></div></fieldset>';
+    '<label>收發票的 Email<input name="taxe" type="email" maxlength="100" autocomplete="email" value="' + esc(m.taxEmail || '') + '"></label><small class="ds">統編發票會寄電子發票證明聯到這個信箱，可以直接下載列印，不寄紙本，也不會存到手機載具。</small></div></fieldset>';
 }
 function sfState(ch) {
   var f = $('#sf'); if (!f) return {};
@@ -1327,7 +1327,7 @@ document.addEventListener('submit', function (e) {
   google.script.run.withSuccessHandler(function (d) { SNONCE = ''; MD = d; MSEL = {}; MTAB = 's'; var ns = d.ships.filter(function (z) { return z.id === d.sid; })[0]; show(shipDetail(ns));
       // 選信用卡付款:出貨單建立後直接帶去綠界付款頁(不用再找「前往付款」按鈕);沒成功的話畫面上還有按鈕可以再按
       if (ns && ns.pay === '刷卡' && ns.st === '待刷卡' && Number(ns.total) > 0) goPay(ns.id, PAYK[ns.kind] ? ns.kind : 'Credit'); })
-    .withFailureHandler(function (er) { showErr('#sfe', er.message); }).memberCreateShip(mt, items, { pay: f.pay.value, method: mv0 === '賣貨便' ? '店到店' : mv0, rname: f.rname.value, cvs: f.cvs.value, store: f.store.value, addr: f.addr.value, credit: f.credit ? Number(f.credit.value) || 0 : 0, note: f.note.value, phone: f.phone.value, taxId: f.taxon && f.taxon.checked ? f.taxid.value : '', taxTitle: f.taxon && f.taxon.checked ? f.taxt.value : '', taxAddr: f.taxon && f.taxon.checked ? f.taxa.value : '', paytest: testOn(), nonce: SNONCE, kind: payKind(f), cvsid: f.cvsid ? f.cvsid.value : '' });
+    .withFailureHandler(function (er) { showErr('#sfe', er.message); }).memberCreateShip(mt, items, { pay: f.pay.value, method: mv0 === '賣貨便' ? '店到店' : mv0, rname: f.rname.value, cvs: f.cvs.value, store: f.store.value, addr: f.addr.value, credit: f.credit ? Number(f.credit.value) || 0 : 0, note: f.note.value, phone: f.phone.value, taxId: f.taxon && f.taxon.checked ? f.taxid.value : '', taxTitle: f.taxon && f.taxon.checked ? f.taxt.value : '', taxEmail: f.taxon && f.taxon.checked ? f.taxe.value : '', paytest: testOn(), nonce: SNONCE, kind: payKind(f), cvsid: f.cvsid ? f.cvsid.value : '' });
 });
 
 /* 錯誤訊息:顯示在表單下方並捲到看得到的位置,避免按了沒反應的錯覺 */

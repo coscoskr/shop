@@ -22,8 +22,8 @@ var H = {
   '固定支出': ['固定ID', '名稱', '金額', '備註', '啟用', '月份'],
   '人事': ['人員ID', '姓名', '薪資', '勞保', '健保', '勞退', '其他', '備註', '啟用', '月份'],
   '廠商付款': ['付款ID', '付款日期', '廠商', '金額', '匯款備註', '品項數', '應付成本', '品項', '建立人', '建立時間', '圖片'],
-  '出貨單': ['出貨單ID', '訂單ID', '狀態', '物流', '物流單號', '品項', '建立時間', '出貨時間', 'LINE ID', '姓名', '電話', '付款方式', '收件資訊', '備註', '商品金額', '優惠折抵', '購物金折抵', '運費', '總額', '付款連結', '匯款後五碼', '會員等級', '折抵明細', '配送方式', '購物金明細', '匯款日期', '收款帳號', '列印時間', '出貨單圖片', '發票號碼', '發票日期', '付款類型', '綠界物流ID', '匯款明細', '取貨時間', '發票載具', '統一編號', '發票抬頭', '發票地址'],
-  '會員': ['LINE ID', '暱稱', '頭像', '等級', '加入時間', '最近登入', '已加好友', '備註', '姓名', '電話', 'Email', '收件地址', '封鎖時間', '付款限制', '發票載具', '統一編號', '發票抬頭', '發票地址'],
+  '出貨單': ['出貨單ID', '訂單ID', '狀態', '物流', '物流單號', '品項', '建立時間', '出貨時間', 'LINE ID', '姓名', '電話', '付款方式', '收件資訊', '備註', '商品金額', '優惠折抵', '購物金折抵', '運費', '總額', '付款連結', '匯款後五碼', '會員等級', '折抵明細', '配送方式', '購物金明細', '匯款日期', '收款帳號', '列印時間', '出貨單圖片', '發票號碼', '發票日期', '付款類型', '綠界物流ID', '匯款明細', '取貨時間', '發票載具', '統一編號', '發票抬頭', '發票地址', '發票Email'],
+  '會員': ['LINE ID', '暱稱', '頭像', '等級', '加入時間', '最近登入', '已加好友', '備註', '姓名', '電話', 'Email', '收件地址', '封鎖時間', '付款限制', '發票載具', '統一編號', '發票抬頭', '發票地址', '發票Email'],
   '購物金': ['序號', 'LINE ID', '發放時間', '金額', '剩餘', '到期日', '來源', '備註', '操作人', '訂單ID', '活動ID'],
   '等級': ['等級', '折扣率', '適用類別'],
   '活動': ['活動ID', '名稱', '開始', '結束', '範圍', '範圍值', '適用等級', '類型', '數值', '最低消費', '觸發', '有效天數', '啟用'],
@@ -1354,7 +1354,7 @@ function memberLogin(phone, oid) {
 }
 function shipObj_(r) {
   return { id: String(r.出貨單ID), oids: String(r.訂單ID).split(','), st: String(r.狀態), pay: String(r.付款方式), co: String(r.物流 || ''), no: String(r.物流單號 || ''), it: String(r.品項 || ''),
-    cr: String(r.建立時間 || ''), at: String(r.出貨時間 || ''), name: String(r.姓名 || ''), phone: String(r.電話 || ''), ship: String(r.收件資訊 || ''), note: String(r.備註 || ''), inv: String(r.發票號碼 || ''), invd: String(r.發票日期 || ''), icar: String(r.發票載具 || ''), tax: String(r.統一編號 || ''), taxT: String(r.發票抬頭 || ''), taxA: String(r.發票地址 || ''), kind: String(r.付款類型 || ''), lgid: String(r.綠界物流ID || ''),
+    cr: String(r.建立時間 || ''), at: String(r.出貨時間 || ''), name: String(r.姓名 || ''), phone: String(r.電話 || ''), ship: String(r.收件資訊 || ''), note: String(r.備註 || ''), inv: String(r.發票號碼 || ''), invd: String(r.發票日期 || ''), icar: String(r.發票載具 || ''), tax: String(r.統一編號 || ''), taxT: String(r.發票抬頭 || ''), taxA: String(r.發票地址 || ''), taxE: String(r.發票Email || ''), kind: String(r.付款類型 || ''), lgid: String(r.綠界物流ID || ''),
     sub: Number(r.商品金額), disc: Number(r.優惠折抵), cred: Number(r.購物金折抵), fee: Number(r.運費), total: Number(r.總額),
     link: /^https:\/\//.test(String(r.付款連結)) ? String(r.付款連結) : '', last5: String(r.匯款後五碼 || ''), rdate: String(r.匯款日期 || ''), rparts: rparts_(r.匯款明細), bank: String(r.收款帳號 || ''), pr: String(r.列印時間 || ''), img: String(r.出貨單圖片 || ''), method: String(r.配送方式 || ''), trk: shortTrack_(r), mh: shipMh_(r) };
 }
@@ -1390,8 +1390,8 @@ function memberSaveProfile(tk, d) {
 /** 記住客人上次用的統編資料,下次建出貨單自動帶入 */
 function taxRemember_(lid, tax) {
   if (!lid) return; var m = memberRow_(lid); if (!m) return;
-  if (String(m.統一編號 || '') === tax.id && String(m.發票抬頭 || '') === tax.title && String(m.發票地址 || '') === tax.addr) return;
-  var n = cp_(m); n.統一編號 = tax.id; n.發票抬頭 = tax.title; n.發票地址 = tax.addr; put_('會員', m._r, n);
+  if (String(m.統一編號 || '') === tax.id && String(m.發票抬頭 || '') === tax.title && String(m.發票地址 || '') === tax.addr && String(m.發票Email || '') === tax.email) return;
+  var n = cp_(m); n.統一編號 = tax.id; n.發票抬頭 = tax.title; n.發票地址 = tax.addr; n.發票Email = tax.email; put_('會員', m._r, n);
 }
 /** 後台改出貨單的統編(還沒開發票才能改;統編空白 = 取消,改開一般發票) */
 function adminSetShipTax(tk, sid, d) {
@@ -1400,9 +1400,9 @@ function adminSetShipTax(tk, sid, d) {
     var s = rows_('出貨單').filter(function (x) { return String(x.出貨單ID) === String(sid); })[0]; if (!s) throw new Error('找不到出貨單 ' + sid);
     if (String(s.發票號碼 || '')) throw new Error('這張出貨單已經開立發票(' + s.發票號碼 + '),要改統編請先到綠界作廢再改');
     var tax = shipTax_(d, s.收件資訊), n = cp_(s), old = String(s.統一編號 || '');
-    n.統一編號 = tax ? tax.id : ''; n.發票抬頭 = tax ? tax.title : ''; n.發票地址 = tax ? tax.addr : ''; put_('出貨單', s._r, n);
+    n.統一編號 = tax ? tax.id : ''; n.發票抬頭 = tax ? tax.title : ''; n.發票地址 = tax ? tax.addr : ''; n.發票Email = tax ? tax.email : ''; put_('出貨單', s._r, n);
     if (tax) taxRemember_(String(s['LINE ID'] || ''), tax);
-    log_(u.acc, '修改出貨單', sid, '統編:' + (old || '無') + '→' + (tax ? tax.id + ' ' + tax.title + '(' + tax.addr + ')' : '無(開一般發票)'));
+    log_(u.acc, '修改出貨單', sid, '統編:' + (old || '無') + '→' + (tax ? tax.id + ' ' + tax.title + '(' + tax.email + ')' : '無(開一般發票)'));
   });
   return { ok: true };
 }
@@ -1416,14 +1416,16 @@ function taxId_(v) {
   if (sum % 5 !== 0 && !(c[6] === '7' && (sum + 1) % 5 === 0)) throw new Error('統一編號 ' + c + ' 不正確,請再確認');
   return c;
 }
-/** 出貨單要開統編發票:{id, title, addr} 或 null。地址沒填、配送是宅配時用收件地址(統編發票要寄紙本證明聯,綠界規定要地址) */
+/** 出貨單要開統編發票:{id, title, addr, email} 或 null。統編發票寄 Email(綠界寄電子發票證明聯,客人自己下載列印),不寄紙本;
+ *  地址選填(綠界規定要帶地址:沒填時宅配用收件地址,其他填「電子郵件寄送」) */
 function shipTax_(d, ship) {
   var id = taxId_(d.taxId); if (!id) return null;
   var title = t_(d.taxTitle, 60).replace(/[|\r\n\t]/g, ' ').trim(); if (!title) throw new Error('開統編發票請填寫公司抬頭');
+  var email = String(d.taxEmail == null ? '' : d.taxEmail).trim().slice(0, 100);
+  if (!/^[^@\s;,]+@[^@\s;,]+\.[^@\s;,]{2,}$/.test(email)) throw new Error('開統編發票請填寫收發票的 Email(發票會寄到這個信箱)');
   var addr = t_(d.taxAddr, 100);
   if (!addr) { var m = String(ship || '').match(/^【宅配】(.+?)｜/); if (m) addr = m[1].trim(); }
-  if (!addr) throw new Error('開統編發票請填寫發票寄送地址(紙本證明聯會寄到這裡)');
-  return { id: id, title: title, addr: addr };
+  return { id: id, title: title, addr: addr, email: email };
 }
 /** 手機條碼載具:去空白、轉大寫、全形斜線轉半形;空字串=不用(存綠界載具)。格式:第 1 碼「/」+ 7 碼(0-9、A-Z、+、-、.) */
 function carrier_(v) {
@@ -2570,7 +2572,7 @@ function invPrep_(tk, ids, test, sysAcc) {
     });
     list.push({ sid: id, data: {
       RelateNumber: test ? (id + 'T' + Date.now().toString(36)).slice(0, 30) : id,
-      CustomerID: '', CustomerIdentifier: tid, CustomerName: tid ? String(s.發票抬頭 || '').slice(0, 60) : String(s.姓名 || '').slice(0, 30), CustomerAddr: tid ? String(s.發票地址 || '').slice(0, 100) : '', CustomerPhone: phone, CustomerEmail: tid ? email : phone ? '' : email,
+      CustomerID: '', CustomerIdentifier: tid, CustomerName: tid ? String(s.發票抬頭 || '').slice(0, 60) : String(s.姓名 || '').slice(0, 30), CustomerAddr: tid ? (String(s.發票地址 || '') || '電子郵件寄送').slice(0, 100) : '', CustomerPhone: phone, CustomerEmail: tid ? (String(s.發票Email || '') || email) : phone ? '' : email,
       ClearanceMark: '', Print: tid ? '1' : '0', Donation: '0', LoveCode: '', CarrierType: tid ? '' : car ? '3' : '1', CarrierNum: tid ? '' : car, TaxType: '1', SalesAmount: total,
       InvoiceRemark: '出貨單 ' + id, InvType: '07', vat: '1', Items: Items }, car: car });
   });
@@ -2599,7 +2601,7 @@ function invSave_(tk, prep, results, test) {
       var lid = String(s['LINE ID'] || '');
       if (!test && lid) {
         var st = settings_(), tpl = String(st.發票開立通知內容 === undefined ? defSet_('發票開立通知內容') : st.發票開立通知內容 || '').trim();
-        if (tpl) { var itx = tpl.split('{出貨單號}').join(r.sid).split('{發票號碼}').join(r.no).split('{發票日期}').join(String(r.date || '').slice(0, 10)).split('{金額}').join(String(s.總額)).split('{姓名}').join(String(s.姓名 || '')).split('{連結}').join(appUrl_()); if (s.統一編號) itx = itx.replace(/發票已存在綠界載具[^\n]*/, '統編 ' + s.統一編號 + ' 的紙本電子發票證明聯會再給您'); else if (s.發票載具) itx = itx.replace(/發票已存在綠界載具[^\n]*/, '發票已存到您的手機條碼 ' + s.發票載具); pushLine_(lid, itx, null, invFlex_(s, r, itx)); }
+        if (tpl) { var itx = tpl.split('{出貨單號}').join(r.sid).split('{發票號碼}').join(r.no).split('{發票日期}').join(String(r.date || '').slice(0, 10)).split('{金額}').join(String(s.總額)).split('{姓名}').join(String(s.姓名 || '')).split('{連結}').join(appUrl_()); if (s.統一編號) itx = itx.replace(/發票已存在綠界載具[^\n]*/, '統編 ' + s.統一編號 + ' 的電子發票證明聯已寄到 ' + (s.發票Email || '您的 Email')); else if (s.發票載具) itx = itx.replace(/發票已存在綠界載具[^\n]*/, '發票已存到您的手機條碼 ' + s.發票載具); pushLine_(lid, itx, null, invFlex_(s, r, itx)); }
       }
       log_(prep.acc, '開立發票', r.sid, (test ? '(測試環境)' : '') + r.no + ' 隨機碼 ' + (r.rand || '') + ' 金額 ' + s.總額 + (r.recovered ? '(查回先前已開立)' : ''));
     });
@@ -3362,7 +3364,7 @@ function memberCreateShip0_(tk, items, d) {
     var oids = {}; lines.forEach(function (l) { oids[String(l.訂單ID)] = 1; });
     put_('出貨單', 0, { '出貨單ID': sid, '訂單ID': Object.keys(oids).join(','), '狀態': PAY[pay], '物流': defCo_(pay, method), '物流單號': '', '品項': lines.map(function (l) { return l.品名 + '×' + l.數量; }).join('、'), '建立時間': now_(), '出貨時間': '',
       'LINE ID': ctx.lid || '', '姓名': String(o0.姓名), '電話': phone, '付款方式': pay, '收件資訊': ship, '備註': t_(d.note, 200), '商品金額': c.sub, '優惠折抵': c.disc, '購物金折抵': c.cred + c.pick, '運費': c.fee, '總額': c.total,
-      '付款連結': '', '匯款後五碼': '', '會員等級': String(o0.會員等級 || ''), '折抵明細': JSON.stringify(c.alloc), '配送方式': method, '購物金明細': JSON.stringify(cdetail), '收款帳號': pay === '匯款' ? String(settings_().匯款資訊 || '') : '', '付款類型': pay === '刷卡' ? kindOk_(d) : '', '統一編號': tax ? tax.id : '', '發票抬頭': tax ? tax.title : '', '發票地址': tax ? tax.addr : '' });
+      '付款連結': '', '匯款後五碼': '', '會員等級': String(o0.會員等級 || ''), '折抵明細': JSON.stringify(c.alloc), '配送方式': method, '購物金明細': JSON.stringify(cdetail), '收款帳號': pay === '匯款' ? String(settings_().匯款資訊 || '') : '', '付款類型': pay === '刷卡' ? kindOk_(d) : '', '統一編號': tax ? tax.id : '', '發票抬頭': tax ? tax.title : '', '發票地址': tax ? tax.addr : '', '發票Email': tax ? tax.email : '' });
     if (tax) taxRemember_(ctx.lid, tax);
     lines.forEach(function (l) { var n = cp_(l); n.出貨單ID = sid; put_('訂單明細', l._r, n); });
     log_('客人 ' + o0.姓名, '建立出貨單', sid, pay + (method ? ',' + method : '') + (c.pick ? ',購物金 -' + c.pick : '') + ',應付 ' + c.total + ':' + lines.map(function (l) { return l.品名 + '×' + l.數量; }).join('、'));
@@ -3546,7 +3548,7 @@ function adminCreateShipFor(tk, items, d) {
     itemsTxt = lines.map(function (l) { return l.品名 + '×' + l.數量; }).join('、'); total = c.total; name = String(o0.姓名); lidOut = ctx.lid || ''; oidsOut = Object.keys(oids).join(',');
     put_('出貨單', 0, { '出貨單ID': sid, '訂單ID': oidsOut, '狀態': PAY[pay], '物流': defCo_(pay, method), '物流單號': '', '品項': itemsTxt, '建立時間': now_(), '出貨時間': '',
       'LINE ID': ctx.lid || '', '姓名': name, '電話': phone, '付款方式': pay, '收件資訊': ship, '備註': t_(d.note, 200), '商品金額': c.sub, '優惠折抵': c.disc, '購物金折抵': c.cred + c.pick, '運費': c.fee, '總額': c.total,
-      '付款連結': '', '匯款後五碼': '', '會員等級': String(o0.會員等級 || ''), '折抵明細': JSON.stringify(c.alloc), '配送方式': method, '購物金明細': JSON.stringify(cdetail), '收款帳號': pay === '匯款' ? String(settings_().匯款資訊 || '') : '', '統一編號': tax ? tax.id : '', '發票抬頭': tax ? tax.title : '', '發票地址': tax ? tax.addr : '' });
+      '付款連結': '', '匯款後五碼': '', '會員等級': String(o0.會員等級 || ''), '折抵明細': JSON.stringify(c.alloc), '配送方式': method, '購物金明細': JSON.stringify(cdetail), '收款帳號': pay === '匯款' ? String(settings_().匯款資訊 || '') : '', '統一編號': tax ? tax.id : '', '發票抬頭': tax ? tax.title : '', '發票地址': tax ? tax.addr : '', '發票Email': tax ? tax.email : '' });
     if (tax) taxRemember_(ctx.lid, tax);
     lines.forEach(function (l) { var n = cp_(l); n.出貨單ID = sid; put_('訂單明細', l._r, n); });
     log_(u.acc, '代客出貨', sid, name + ':' + pay + (method ? ',' + method : '') + (c.pick ? ',購物金 -' + c.pick : '') + ',應付 ' + c.total + ':' + itemsTxt);
@@ -3799,7 +3801,7 @@ function invFlex_(s, inv, alt) {
         flexRow_('開立日期', d, { margin: 'none' }), flexRow_('隨機碼', String(inv.rand || '—')), { type: 'box', layout: 'horizontal', margin: 'sm', contents: [T('發票載具', { size: 'sm', color: BR_.mute, flex: 0 }), T(car, { size: 'sm', color: BR_.ink, align: 'end', wrap: true })] },
         { type: 'separator', margin: 'md', color: BR_.line },
         flexRow_('發票金額', money_(s.總額), { bold: true, size: 'lg', margin: 'md' }),
-        T(tid ? '統編發票會印出紙本電子發票證明聯給您' : mc ? '發票已存到您的手機條碼,「統一發票兌獎」App 會自動對獎' : '發票已存在綠界載具,可歸戶到財政部手機條碼,用「統一發票兌獎」App 自動對獎', { size: 'xxs', color: BR_.mute, wrap: true, margin: 'md' })] } };
+        T(tid ? '統編發票的電子發票證明聯已寄到 ' + String(s.發票Email || '您的 Email') + ',可以直接下載列印' : mc ? '發票已存到您的手機條碼,「統一發票兌獎」App 會自動對獎' : '發票已存在綠界載具,可歸戶到財政部手機條碼,用「統一發票兌獎」App 自動對獎', { size: 'xxs', color: BR_.mute, wrap: true, margin: 'md' })] } };
     var base = appUrl_(); if (/^https:\/\//.test(base)) b.footer = { type: 'box', layout: 'vertical', backgroundColor: BR_.paper, contents: [flexBtn_('', { type: 'uri', label: '到會員專區查看', uri: base + (base.indexOf('?') >= 0 ? '&' : '?') + 's=' + encodeURIComponent(sid) }, true)] };
     return { type: 'flex', altText: String(alt || '電子發票已開立').slice(0, 390), contents: b };
   } catch (e) { return null; }
@@ -4895,7 +4897,7 @@ var BAN_MSG = '您的帳號目前無法下單,如有問題請聯繫客服';
 function banned_(ctx) { if (!ctx || !ctx.lid) return false; var m = memberRow_(ctx.lid); return !!m && String(m.付款限制 || '') === 'BAN'; }
 function meInfo_(lid) {
   var m = memberRow_(lid) || {};
-  return { ban: String(m.付款限制 || '') === 'BAN', lim: String(m.付款限制 || '') === 'Y' || String(m.付款限制 || '') === 'BAN', name: String(m.暱稱 || ''), pname: String(m.姓名 || ''), phone: String(m.電話 || ''), email: String(m.Email || ''), addr: String(m.收件地址 || ''), carrier: String(m.發票載具 || ''), taxId: String(m.統一編號 || ''), taxTitle: String(m.發票抬頭 || ''), taxAddr: String(m.發票地址 || ''), pic: String(m.頭像 || ''), level: levelOf_(lid), friend: m.已加好友 === 'Y', balance: balance_(lid),
+  return { ban: String(m.付款限制 || '') === 'BAN', lim: String(m.付款限制 || '') === 'Y' || String(m.付款限制 || '') === 'BAN', name: String(m.暱稱 || ''), pname: String(m.姓名 || ''), phone: String(m.電話 || ''), email: String(m.Email || ''), addr: String(m.收件地址 || ''), carrier: String(m.發票載具 || ''), taxId: String(m.統一編號 || ''), taxTitle: String(m.發票抬頭 || ''), taxAddr: String(m.發票地址 || ''), taxEmail: String(m.發票Email || m.Email || ''), pic: String(m.頭像 || ''), level: levelOf_(lid), friend: m.已加好友 === 'Y', balance: balance_(lid),
     grants: grants_(lid).map(function (g) { return { amt: Number(g.剩餘), exp: String(g.到期日), src: String(g.來源) }; }) };
 }
 
