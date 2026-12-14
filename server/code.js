@@ -351,13 +351,13 @@ var LIMS_ = null; // 這次組前台資料用的設定(每人限購)
 var LIM_ = '限購 ';
 var WISH_ = '許願 ';
 var WAS_ = '原價 ';
-var FN_ = '前N位特價 '; // 商品層級:「人數,價格」例 10,999 → 前 10 位下單的客人單價 999(取消的訂單會釋出名額),一樣可以再用折扣碼
+var FN_ = '前N位特價 '; // 商品層級:「件數,價格」例 10,999 → 前 10 件單價 999(取消的訂單會釋出名額),一樣可以再用折扣碼;一張訂單買的件數超過剩下的特價件數,整筆用原價
 function fnOf_(pid, st) { var v = String((st || settings_())[FN_ + pid] || '').split(','), n = Math.floor(Number(v[0])), pr = Math.round(Number(v[1])); return n > 0 && pr > 0 ? { n: n, price: pr } : null; }
-/** 已經用掉的特價名額:沒取消的訂單裡,這個商品單價 ≤ 特價的訂單數(一張訂單算一位) */
+/** 已經用掉的特價件數:沒取消的訂單裡,這個商品單價 ≤ 特價的件數 */
 function fnUsed_(pid, fn) {
   var ok = {}; rows_('訂單').forEach(function (o) { if (String(o.狀態) !== '已取消') ok[String(o.訂單ID)] = 1; });
-  var seen = {}; rows_('訂單明細').forEach(function (l) { if (bp_(l.商品ID) === pid && ok[String(l.訂單ID)] && Number(l.單價) <= fn.price) seen[String(l.訂單ID)] = 1; });
-  return Object.keys(seen).length;
+  var n = 0; rows_('訂單明細').forEach(function (l) { if (bp_(l.商品ID) === pid && ok[String(l.訂單ID)] && Number(l.單價) <= fn.price) n += Number(l.數量) || 0; });
+  return n;
 }
 function fnPub_(pid, st) { var f = fnOf_(pid, st); if (!f) return null; return { n: f.n, price: f.price, left: Math.max(0, f.n - fnUsed_(pid, f)) }; }
 var NOCODE_ = '不適用折扣碼 '; // 商品層級:設定為 Y 的商品不能使用任何折扣碼(不算進折扣碼的折扣金額)
@@ -1061,13 +1061,13 @@ function adminSaveProduct(tk, d) {
     if (d.fnN !== undefined) {
       var fnN = String(d.fnN || '').trim(), fnP = String(d.fnP || '').trim();
       if (!fnN && !fnP) fn1 = '';
-      else { if (!(Math.floor(Number(fnN)) > 0)) throw new Error('「前幾位特價」的人數要填 1 以上'); if (!(Math.round(Number(fnP)) > 0)) throw new Error('「前幾位特價」的價格要填');
-        if (Math.round(Number(fnP)) >= price) throw new Error('「前幾位特價」的價格要比單價 $' + price + ' 低'); fn1 = Math.floor(Number(fnN)) + ',' + Math.round(Number(fnP)); }
+      else { if (!(Math.floor(Number(fnN)) > 0)) throw new Error('「前幾件特價」的件數要填 1 以上'); if (!(Math.round(Number(fnP)) > 0)) throw new Error('「前幾件特價」的價格要填');
+        if (Math.round(Number(fnP)) >= price) throw new Error('「前幾件特價」的價格要比單價 $' + price + ' 低'); fn1 = Math.floor(Number(fnN)) + ',' + Math.round(Number(fnP)); }
       if (fn1 !== fn0) setSet_(FN_ + id, fn1);
     }
     var nc0 = String(settings_()[NOCODE_ + id] || '') === 'Y', nc1 = d.nocode === undefined ? nc0 : !!d.nocode;
     if (nc1 !== nc0) setSet_(NOCODE_ + id, nc1 ? 'Y' : '');
-    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), fn1 !== fn0 ? '前N位特價:' + (fn0 || '無') + '→' + (fn1 || '無') : '', lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', fillN ? '已下單沒成本的 ' + fillN + ' 件補上成本 ' + inn.成本 : '', nc1 !== nc0 ? (nc1 ? '設為不能使用折扣碼' : '取消不能使用折扣碼') : '', rdyMv].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
+    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), fn1 !== fn0 ? '前N件特價:' + (fn0 || '無') + '→' + (fn1 || '無') : '', lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', fillN ? '已下單沒成本的 ' + fillN + ' 件補上成本 ' + inn.成本 : '', nc1 !== nc0 ? (nc1 ? '設為不能使用折扣碼' : '取消不能使用折扣碼') : '', rdyMv].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
     [].concat(d.cb || []).slice(0, 20).forEach(function (x) { if (x && x.proid) cbBindDo_(u, id, x); }); // 同一次儲存一起綁定酷柏商品(可一次綁多個顏色;規格不對會整筆不存,畫面會顯示原因)
     return adminProducts_();
   } finally { L.releaseLock(); }
@@ -4990,7 +4990,7 @@ function calc_(want, ctx, wantCredit, code) {
     if (pn > 0 && p.數量 !== '' && Number(p.數量) < preTot[bp_(id)]) throw new Error('「' + p.名稱 + '」數量不足,剩 ' + Number(p.數量) + ' 件');
     if (sp && pn > 0) { var sq = specQty_(p)[sp]; if (sq !== null && sq !== undefined && sq < pn) throw new Error('「' + p.名稱 + '」' + sp + (sq ? ' 數量不足,剩 ' + sq + ' 件' : ' 已售完')); }
     var u = unit_(Number(p.單價), tiers_(p.階梯價), tot[bp_(id)]);
-    var fn = fnOf_(bp_(id)); if (fn && fn.price < u && fnUsed_(bp_(id), fn) < fn.n) u = fn.price; // 前 N 位特價
+    var fn = fnOf_(bp_(id)); if (fn && fn.price < u && fnUsed_(bp_(id), fn) + tot[bp_(id)] <= fn.n) u = fn.price; // 前 N 件特價:剩下的特價件數夠這筆才用特價
     if (OVR_ && OVR_[id] !== undefined) u = OVR_[id];
     lines.push([p, n, u, sp]); sub += u * n;
   });

@@ -25,7 +25,7 @@ let call = async (fn, ...args) => { const { body } = await execute({ fn, args, d
     args[0] = { ...o, token: tk }; }
   return call0(fn, ...args); }; }
 let r = await call('adminLogin', 'admin', 'Passw0rd!'); const tk = r.result.token;
-// 前 N 位特價:前 2 位單價 999,第 3 位恢復 1110;取消的訂單釋出名額;可以再用折扣碼
+// 前 N 件特價:前 2 件單價 999,第 3 位恢復 1110;取消的訂單釋出名額;可以再用折扣碼
 r = await call('adminSaveProduct', tk, { name: '護髮精油', price: 1110, stock: '', unlimited: true, type: '預購', tiers: '', cats: ['保養'], on: true, vendor: 'B', cost: 600, taxIncl: true, source: 'KR', newBrand: 'K', fnN: 2, fnP: 999 });
 ok(r.ok, 'save fn ' + (r.error || ''));
 r = await call('adminSaveProduct', tk, { name: '錯誤', price: 900, stock: 5, type: '預購', tiers: '', cats: ['保養'], on: true, vendor: 'B', cost: 600, taxIncl: true, source: 'KR', newBrand: 'K', fnN: 2, fnP: 999 });
@@ -40,4 +40,10 @@ let [c, o3] = await buy('0911000003'); ok(c.ok && price(o3) === 1110, '第3位�
 KV.clear(); r = await call('getShop'); P = r.result.products.find(p => p.id === id); ok(P.fn.left === 0, '額滿 left 0');
 DB['訂單'].find(o => o.order_id === o1).status = '已取消';
 let [d2, o4] = await buy('0911000004'); ok(d2.ok && price(o4) === 999, '取消釋出名額 999');
+// 件數:剩 0 件時 → 原價;改成 3 件特價後已用 2 件,剩 1 件:買 2 件原價、買 1 件特價
+DB['設定'].find(x => x.key === '前N位特價 ' + id).value = '3,999';
+let x = await call('placeOrder', { email: 'a@b.co', name: '王5', phone: '0911000005', items: [{ id, qty: 2 }] }); let o5 = DB['訂單'][DB['訂單'].length - 1].order_id;
+ok(x.ok && price(o5) === 1110, '買 2 件超過剩下 1 件 → 原價');
+let [e1, o6] = await buy('0911000006'); ok(e1.ok && price(o6) === 999, '買 1 件 → 特價');
+let [e2, o7] = await buy('0911000007'); ok(e2.ok && price(o7) === 1110, '特價賣完 → 原價');
 console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
