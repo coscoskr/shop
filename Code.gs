@@ -1858,7 +1858,16 @@ function adminReport(tk, f) {
     byO[oid].forEach(function (l, i) { var x = tot > 0 ? Math.round(d * Number(l.小計) / tot) : 0; dsc[l._r] = x; used += x; });
     if (byO[oid].length) dsc[byO[oid][0]._r] += d - used;
   });
-  var lm = lineMeta_(true), q = String(f.q || '').toLowerCase(), sum = { revenue: 0, cost: 0, profit: 0, qty: 0, orders: 0, ships: 0, noCost: 0, lines: 0 }, os = {}, ss = {}, prod = {}, status = {};
+  // 購物金折抵(不含退款購物金)依品項小計比例分攤到訂單明細,報表利潤要扣掉
+  var csrc = credSrc_(), crd = {};
+  Object.keys(byO).forEach(function (oid) {
+    var o = ords[oid]; if (!o) return;
+    var c = credNR_(o.購物金明細, o.購物金折抵, csrc), tot = byO[oid].reduce(function (t, l) { return t + Number(l.小計); }, 0), used = 0;
+    if (!c) return;
+    byO[oid].forEach(function (l) { var x = tot > 0 ? Math.round(c * Number(l.小計) / tot) : 0; crd[l._r] = x; used += x; });
+    if (byO[oid].length) crd[byO[oid][0]._r] = (crd[byO[oid][0]._r] || 0) + c - used;
+  });
+  var lm = lineMeta_(true), q = String(f.q || '').toLowerCase(), sum = { revenue: 0, cost: 0, profit: 0, credit: 0, qty: 0, orders: 0, ships: 0, noCost: 0, lines: 0 }, os = {}, ss = {}, prod = {}, status = {};
   rows_('訂單明細').forEach(function (l) {
     var o = ords[String(l.訂單ID)]; if (!o) return;
     var od = String(o.下單時間).slice(0, 10), s = l.出貨單ID ? ships[String(l.出貨單ID)] : null;
@@ -1871,8 +1880,8 @@ function adminReport(tk, f) {
     if (f.pay && (!s || String(s.付款方式) !== f.pay)) return;
     if (q && (String(l.訂單ID) + o.姓名 + l.品名 + (l.規格 || '')).toLowerCase().indexOf(q) < 0) return;
     var m = lm(l), qty = Number(l.數量), rev = Number(l.小計) - (dsc[l._r] || 0), has = m.cost !== '';
-    sum.lines++; sum.qty += qty; sum.revenue += rev; os[String(l.訂單ID)] = 1;
-    if (has) { sum.cost += m.cost * qty; sum.profit += rev - m.cost * qty; } else sum.noCost++;
+    sum.lines++; sum.qty += qty; sum.revenue += rev; os[String(l.訂單ID)] = 1; sum.credit += crd[l._r] || 0;
+    if (has) { sum.cost += m.cost * qty; sum.profit += rev - m.cost * qty - (crd[l._r] || 0); } else sum.noCost++;
     var k = String(l.品名) + (l.規格 ? '(' + l.規格 + ')' : ''), pr = prod[k] = prod[k] || { name: k, qty: 0, revenue: 0, cost: 0, profit: 0 };
     pr.qty += qty; pr.revenue += rev; if (has) { pr.cost += m.cost * qty; pr.profit += rev - m.cost * qty; }
     status[st] = (status[st] || 0) + 1;
@@ -1881,7 +1890,7 @@ function adminReport(tk, f) {
   // 出貨統計:依「出貨時間」(狀態改成已出貨的那天)落在期間內的出貨單;有填出貨日期就用出貨日期,否則用上方的日期區間
   var a0 = (f.sFrom || f.sTo) ? f.sFrom : f.oFrom, a1 = (f.sFrom || f.sTo) ? f.sTo : f.oTo, lnBy = {};
   rows_('訂單明細').forEach(function (l) { if (l.出貨單ID) (lnBy[String(l.出貨單ID)] = lnBy[String(l.出貨單ID)] || []).push(l); });
-  sum.ships = 0; sum.shipQty = 0; sum.shipRev = 0; sum.shipCost = 0; sum.shipProfit = 0; sum.shipNoCost = 0; sum.shipFee = 0;
+  sum.ships = 0; sum.shipQty = 0; sum.shipRev = 0; sum.shipCost = 0; sum.shipProfit = 0; sum.shipNoCost = 0; sum.shipFee = 0; sum.shipCredit = 0;
   Object.keys(ships).forEach(function (sid) {
     var s = ships[sid], sd = String(s.出貨時間 || '').slice(0, 10);
     if (!sd || (a0 && sd < a0) || (a1 && sd > a1)) return;
@@ -1890,7 +1899,8 @@ function adminReport(tk, f) {
     if (q && (sid + s.姓名 + (s.品項 || '')).toLowerCase().indexOf(q) < 0) return;
     var rev = (Number(s.商品金額) || 0) - (Number(s.優惠折抵) || 0), cost = 0, miss = 0;
     (lnBy[sid] || []).forEach(function (l) { var m = lm(l); sum.shipQty += Number(l.數量) || 0; if (m.cost === '') miss++; else cost += m.cost * Number(l.數量); });
-    sum.ships++; sum.shipRev += rev; sum.shipCost += cost; sum.shipProfit += rev - cost; sum.shipNoCost += miss; sum.shipFee += Number(s.運費) || 0;
+    var scr = credNR_(s.購物金明細, s.購物金折抵, csrc);
+    sum.ships++; sum.shipRev += rev; sum.shipCost += cost; sum.shipProfit += rev - cost - scr; sum.shipCredit += scr; sum.shipNoCost += miss; sum.shipFee += Number(s.運費) || 0;
   });
   var statuses = ['尚未建立出貨單']; Object.keys(FLOW).forEach(function (k) { FLOW[k].forEach(function (x) { if (statuses.indexOf(x) < 0) statuses.push(x); }); });
   return { sum: sum, prods: Object.keys(prod).map(function (k) { return prod[k]; }).sort(function (a, b) { return b.revenue - a.revenue; }).slice(0, 200), statuses: statuses };
@@ -2829,7 +2839,7 @@ function adminMonthly(tk, ym) {
   var sumEx = ex.reduce(function (a, e) { return a + e.amt; }, 0), sumFix = fixed.reduce(function (a, x) { return a + (x.on ? x.amt : 0); }, 0), sumStaff = staff.reduce(function (a, x) { return a + (x.on ? x.total : 0); }, 0);
   // 購物金折抵:銷售 = 當月下單的訂單(有明細的);出貨 = 當月出貨的出貨單
   var hasLn = {}; rows_('訂單明細').forEach(function (l) { hasLn[String(l.訂單ID)] = 1; });
-  var credit = rows_('訂單').reduce(function (t, o) { var d = String(o.下單時間).slice(0, 10); return t + (d >= from && d <= to && hasLn[String(o.訂單ID)] ? Number(o.購物金折抵) || 0 : 0); }, 0);
+  var csrc = credSrc_(), credit = rows_('訂單').reduce(function (t, o) { var d = String(o.下單時間).slice(0, 10); return t + (d >= from && d <= to && hasLn[String(o.訂單ID)] ? credNR_(o.購物金明細, o.購物金折抵, csrc) : 0); }, 0);
   var fr = moFreight_(from, to), R = fr.rates;
   // 毛利 = 營收 − 成本 − 購物金折抵;利潤 = 毛利 − 包貨人力 − 實際運費支出;淨利 = 利潤 − 固定 − 人事 − 營運支出
   // 運費、包貨人力都以「當月出貨的包裹」計算(銷售、出貨兩欄共用)
@@ -2852,12 +2862,12 @@ function moKind_(x) {
 }
 /** 當月出貨的包裹(跟報表出貨統計同一套篩選):數量、運費收入、運費成本、包貨人力 */
 function moFreight_(from, to) {
-  var R = moRates_(), o = { home: 0, cvs: 0, pick: 0, other: 0, feeIn: 0, credit: 0, list: [] };
+  var R = moRates_(), o = { home: 0, cvs: 0, pick: 0, other: 0, feeIn: 0, credit: 0, list: [] }, csrc = credSrc_();
   rows_('出貨單').forEach(function (x) {
     var sd = String(x.出貨時間 || '').slice(0, 10);
     if (!sd || sd < from || sd > to) return;
     if ((FLOW[x.付款方式] || []).indexOf(String(x.狀態)) < si_(x.付款方式) || String(x.狀態) === '已退回') return;
-    var k = moKind_(x); o[k]++; o.feeIn += Number(x.運費) || 0; o.credit += Number(x.購物金折抵) || 0; o.list.push({ id: String(x.出貨單ID), kind: k });
+    var k = moKind_(x); o[k]++; o.feeIn += Number(x.運費) || 0; o.credit += credNR_(x.購物金明細, x.購物金折抵, csrc); o.list.push({ id: String(x.出貨單ID), kind: k });
   });
   o.feeOut = o.home * R.home + o.cvs * R.cvs; o.pack = o.home + o.cvs + o.pick + o.other; o.packCost = o.pack * R.pack; o.rates = R;
   return o;
@@ -4881,6 +4891,14 @@ function grants_(lid) {
 function balance_(lid) { return grants_(lid).reduce(function (s, g) { return s + Number(g.剩餘); }, 0); }
 /** 退款轉成的購物金(來源「退款」):本來就是客人的錢,不受「購物金折抵級距/門檻/上限」限制,可一次全額折抵 */
 var REFUND_SRC = '退款';
+/** 購物金折抵裡「不是退款購物金」的金額(報表要扣的成本;退款購物金是客人原本付過的錢,不算折抵)。src=序號→來源(credSrc_());沒有明細的舊資料全部當一般購物金 */
+function credSrc_() { var m = {}; rows_('購物金').forEach(function (g) { m[String(g.序號)] = String(g.來源 || ''); }); return m; }
+function credNR_(json, total, src) {
+  var t = Number(total) || 0, d = {}; if (!t) return 0;
+  try { d = JSON.parse(json || '{}') || {}; } catch (e) {}
+  var ref = Object.keys(d).reduce(function (a, k) { return a + (src[k] === REFUND_SRC ? Number(d[k]) || 0 : 0); }, 0);
+  return Math.max(0, t - ref);
+}
 function balSplit_(lid) { var r = 0, n = 0; grants_(lid).forEach(function (g) { if (String(g.來源) === REFUND_SRC) r += Number(g.剩餘); else n += Number(g.剩餘); }); return { ref: r, norm: n }; }
 function addGrant_(lid, amt, days, src, note, acc, oid, actId) {
   var exp = Number(days) === 0 ? '9999-12-31' : Utilities.formatDate(new Date(Date.now() + days * 86400000), TZ, 'yyyy-MM-dd'); // 0 天 = 無期限

@@ -24,6 +24,12 @@ DB['出貨單'].push({ ship_id: 'S1', order_id: 'O1', status: '已出貨', name:
   { ship_id: 'S2', order_id: 'O1', status: '已出貨', name: '王', phone: '1', pay_method: '匯款', subtotal: 400, promo_discount: 0, credit_used: 0, shipping: 0, total: 400, shipped_at: '2026-11-17 15:00:00', items: 'B×1' });
 let r = await call('adminReport', tk, { oFrom: '2026-11-18', oTo: '2026-11-18' });
 const m = r.result.sum; console.log(JSON.stringify({ ships: m.ships, rev: m.shipRev, cost: m.shipCost, profit: m.shipProfit, fee: m.shipFee, orders: m.orders }));
-ok(m.ships === 1 && m.shipRev === 550 && m.shipCost === 400 && m.shipProfit === 150 && m.orders === 0, 'day ship stats');
+ok(m.ships === 1 && m.shipRev === 550 && m.shipCost === 400 && m.shipProfit === 130 && m.shipCredit === 20 && m.orders === 0, 'day ship stats(利潤扣一般購物金 20)');
+// 退款購物金不扣:S1 的 20 全部來自退款購物金
+DB['購物金'].push({ seq: 'G1', line_id: 'U1', amount: 20, remaining: 0, expires: '9999-12-31', source: '退款' });
+DB['出貨單'].find(x => x.ship_id === 'S1').credit_detail = JSON.stringify({ G1: 20 });
+r = await call('adminReport', tk, { oFrom: '2026-11-18', oTo: '2026-11-18' });
+ok(r.result.sum.shipProfit === 150 && r.result.sum.shipCredit === 0, '退款購物金不扣利潤:' + r.result.sum.shipProfit);
+DB['出貨單'].find(x => x.ship_id === 'S1').credit_detail = '';
 r = await call('adminReport', tk, { oFrom: '2026-11-01', oTo: '2026-11-30' }); ok(r.result.sum.ships === 2 && r.result.sum.shipRev === 950, 'month ' + r.result.sum.shipRev);
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

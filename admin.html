@@ -344,7 +344,7 @@ function moExport(btn) {
       ['coscos韓國選物店 ' + r.ym + ' 月結'], ['以當月狀態改成已出貨的出貨單計算(共 ' + r.ships + ' 單)。'], [],
       ['項目', '金額', '說明'],
       ['營收', r.shipRev], ['  商品售價 − 優惠折抵', r.shipRev, r.ships + ' 單'],
-      ['毛利', r.shipGross], ['  商品成本', -r.shipCost, r.shipNoCost ? '未填成本 ' + r.shipNoCost + ' 項未計入' : ''], ['  購物金折抵', -r.shipCredit],
+      ['毛利', r.shipGross], ['  商品成本', -r.shipCost, r.shipNoCost ? '未填成本 ' + r.shipNoCost + ' 項未計入' : ''], ['  購物金折抵(不含退款購物金)', -r.shipCredit],
       ['利潤', r.shipProfit], ['  包貨人力支出', -F.packCost, F.pack + ' 個 × ' + R.pack], ['  實際運費支出', -F.freight, '支出 ' + F.feeOut + ' − 收入 ' + F.feeIn],
       ['本月淨利', r.shipNet], ['  固定支出', -r.sumFixed], ['  人事支出', -r.sumStaff], ['  營運支出', -r.expense], [],
       [], ['運費與包貨', '金額', '說明'],
@@ -385,7 +385,7 @@ function moDraw() {
   h += '<div class="lgw"><div class="lgt">損益表</div><table class="lg">' +
     '<tr><th>項目</th><th class="n">金額</th><th>說明</th></tr>' +
     G3('營收', r.shipRev) + L3('商品售價 − 優惠折抵', r.shipRev, nf(r.ships) + ' 單') +
-    G3('毛利', r.shipGross) + L3('營收', r.shipRev) + L3('商品成本', -r.shipCost, r.shipNoCost ? '未填成本 ' + nf(r.shipNoCost) + ' 項未計入' : '') + L3('購物金折抵', -r.shipCredit) +
+    G3('毛利', r.shipGross) + L3('營收', r.shipRev) + L3('商品成本', -r.shipCost, r.shipNoCost ? '未填成本 ' + nf(r.shipNoCost) + ' 項未計入' : '') + L3('購物金折抵(不含退款購物金)', -r.shipCredit) +
     G3('利潤', r.shipProfit) + L3('毛利', r.shipGross) + L3('包貨人力支出', -F.packCost, nf(F.pack) + ' 個 × ' + nf(R.pack)) + L3('實際運費支出', -F.freight, '支出 ' + nf(F.feeOut) + ' − 收入 ' + nf(F.feeIn)) +
     G3('本月淨利', r.shipNet) + L3('利潤', r.shipProfit) + L3('固定支出', -r.sumFixed) + L3('人事支出', -r.sumStaff) + L3('營運支出', -r.expense) +
     '</table></div>';
@@ -2641,10 +2641,10 @@ function loadReport() {
   call('adminReport', T, RF).then(function (r) {
     RD = r; var st = $('#rst'); if (st) st.innerHTML = '<option value="">全部</option>' + r.statuses.map(function (x) { return '<option' + (x === RF.status ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('');
     var m = r.sum;
-    $('#rpb').innerHTML = '<h3 style="margin:16px 0 6px">銷售(依下單日期)</h3><div class="rp"><div>營收<b>' + money(m.revenue) + '</b></div><div>利潤<b>' + money(m.profit) + '</b></div><div>下單筆數<b>' + nf(m.orders) + '</b></div><div>銷售數量<b>' + nf(m.qty) + '</b></div></div>' +
-      '<h3 style="margin:16px 0 6px">出貨(依改成已出貨的日期)</h3><div class="rp"><div>出貨營收<b>' + money(m.shipRev) + '</b></div><div>出貨利潤<b>' + money(m.shipProfit) + '</b></div><div>出貨單數<b>' + nf(m.ships) + '</b></div><div>出貨數量<b>' + nf(m.shipQty || 0) + '</b></div></div>' +
-      '<p class="m">出貨統計:狀態在這段期間改成「已出貨/已自取付款」的出貨單(已退回不算);有填「出貨日期」時改用出貨日期區間。出貨營收=商品金額扣折扣(未扣購物金、不含運費),出貨利潤=出貨營收扣成本' + (m.shipNoCost ? ',其中 ' + nf(m.shipNoCost) + ' 項未填成本未計入' : '') + '。</p>' +
-      '<p class="m">營收為訂單金額(商品小計扣掉折扣,未扣購物金、未含運費);利潤也是用扣掉折扣後的金額計算;' + (m.noCost ? nf(m.noCost) + ' 項未填成本,未計入成本與利潤。' : '') + '出貨日期篩選只會包含已建立出貨單的品項。</p>' +
+    $('#rpb').innerHTML = '<h3 style="margin:16px 0 6px">銷售(依下單日期)</h3><div class="rp"><div>營收<b>' + money(m.revenue) + '</b></div><div>利潤<b>' + money(m.profit) + '</b></div><div>購物金折抵<b>' + money(m.credit || 0) + '</b></div><div>下單筆數<b>' + nf(m.orders) + '</b></div><div>銷售數量<b>' + nf(m.qty) + '</b></div></div>' +
+      '<h3 style="margin:16px 0 6px">出貨(依改成已出貨的日期)</h3><div class="rp"><div>出貨營收<b>' + money(m.shipRev) + '</b></div><div>出貨利潤<b>' + money(m.shipProfit) + '</b></div><div>購物金折抵<b>' + money(m.shipCredit || 0) + '</b></div><div>出貨單數<b>' + nf(m.ships) + '</b></div><div>出貨數量<b>' + nf(m.shipQty || 0) + '</b></div></div>' +
+      '<p class="m">出貨統計:狀態在這段期間改成「已出貨/已自取付款」的出貨單(已退回不算);有填「出貨日期」時改用出貨日期區間。出貨營收=商品金額扣折扣(未扣購物金、不含運費),出貨利潤=出貨營收扣成本、再扣購物金折抵(退款轉成的購物金是客人付過的錢,不扣)' + (m.shipNoCost ? ',其中 ' + nf(m.shipNoCost) + ' 項未填成本未計入' : '') + '。</p>' +
+      '<p class="m">營收為訂單金額(商品小計扣掉折扣,未扣購物金、未含運費);利潤=營收扣成本、再扣下單時用的購物金(退款購物金不扣);' + (m.noCost ? nf(m.noCost) + ' 項未填成本,未計入成本與利潤。' : '') + '出貨日期篩選只會包含已建立出貨單的品項。</p>' +
       '<div class="rtop">' + rpTop(r.prods, 'qty', '賣出數量 TOP 10', '件數') + rpTop(r.prods, 'revenue', '營收 TOP 10', '營收') + rpTop(r.prods, 'profit', '利潤 TOP 10', '利潤') + '</div>';
   }).catch(function (e) { $('#rpb').innerHTML = '<p class="er">' + esc(e.message) + '</p>'; });
 }
