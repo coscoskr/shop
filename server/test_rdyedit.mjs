@@ -68,4 +68,10 @@ r = await call('adminMembers', tk); const mm = r.result.members.find(x => x.lid 
   rr = await call('adminSaveProduct', tk, Object.assign({}, base, { price: 555, ver: v0 })); ok(!rr.ok && /已經被修改過/.test(rr.error), 'stale ver blocked');
   rr = await call('adminProductOne', tk, 'P001'); ok(rr.result.price === 777 && rr.result.ver !== v0, 'new data kept');
   rr = await call('adminSaveProduct', tk, Object.assign({}, base, { price: 556 })); ok(rr.ok, 'no ver (old client) still saves'); }
+// 現貨商品規格一定要填數量、不能無限
+{ const b = { name: '德訓鞋客訂', price: 3000, type: '現貨', tiers: '', cats: ['美妝'], on: true, vendor: '酷柏', cost: 2000, taxIncl: true, source: '韓國', newBrand: 'UGG' };
+  let rr = await call('adminSaveProduct', tk, Object.assign({}, b, { specs: [{ n: 'EU40', q: 0 }, { n: 'EU39', q: '' }] })); ok(!rr.ok && /EU39/.test(rr.error), '現貨規格沒填數量擋下:' + rr.error);
+  rr = await call('adminSaveProduct', tk, Object.assign({}, b, { stock: '', unlimited: true })); ok(!rr.ok && /無限/.test(rr.error), '現貨無限擋下:' + rr.error);
+  rr = await call('adminSaveProduct', tk, Object.assign({}, b, { specs: [{ n: 'EU40', q: 0 }, { n: 'EU39', q: 1 }] })); ok(rr.ok, '現貨規格都有數量可存 ' + (rr.error || ''));
+  rr = await call('adminSaveProduct', tk, Object.assign({}, b, { type: '預購', unlimited: true, specs: [{ n: 'EU39', q: '' }] })); ok(rr.ok, '預購規格不填數量照常 ' + (rr.error || '')); }
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

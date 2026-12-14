@@ -986,6 +986,12 @@ function adminSaveProduct(tk, d) {
       if (!(stock >= 0)) throw new Error('數量不正確');
     }
     if (['現貨', '預購'].indexOf(d.type) < 0) throw new Error('請選擇現貨或預購');
+    if (d.type === '現貨' && !(d.id && String((rows_('商品').filter(function (p) { return p.商品ID === d.id; })[0] || {}).銷售型態 || '現貨') !== '現貨' && Object.keys(rdyGet_(d.id)).some(function (k) { return rdyQty_(rdyGet_(d.id), k) > 0; }))) {
+      // 現貨一定要有實際數量:規格沒填數量或勾「無限」,系統會當成不限量一直賣(預購轉現貨且有到貨多的現貨時,數量由下面自動帶入)
+      var noQ = specs.filter(function (x) { return x.indexOf('=') < 0; });
+      if (noQ.length) throw new Error('現貨商品每個規格都要填數量(沒有就填 0),這些規格還沒填:' + noQ.join('、'));
+      if (!specs.length && stock === '') throw new Error('現貨商品要填實際數量,不能勾「無限」');
+    }
     if (d.arrival && !etaOk_(d.arrival)) throw new Error('到貨日期格式不正確(日期、排隊中,或下單後 1~52 週)');
     tiers_(d.tiers, true);
     var cl = String(d.close || '').trim();
