@@ -1226,6 +1226,21 @@ function cashChk() {
   n.textContent = (cod ? '⚠️ 這次出貨金額 ' + money(SQTOT) + ',超過 ' + money(codMax()) + ',不能使用貨到付款,請選擇匯款或刷卡。' + (self ? '\n' : '') : '') +
     (self ? (over ? '⚠️ 這次出貨金額 ' + money(SQTOT) + ',超過 ' + money(cashMax()) + ',自取不能付現金,請選擇匯款或刷卡。' : '提醒:自取的出貨金額超過 ' + money(cashMax()) + ' 時,不能付現金,只能匯款或刷卡。') : '');
 }
+/* UGG 鞋子 2 雙以上:超商店到店放不下,只能宅配(自取可以) */
+function homeChk(on) {
+  var f = $('#sf'); if (!f) return false; var moved = false, first = null;
+  [].forEach.call(f.querySelectorAll('input[name="method"]'), function (r) {
+    if (!first) first = r;
+    if (r.value !== '店到店' && r.value !== '賣貨便') return;
+    var lb = r.closest('.payc'); if (lb) lb.classList.toggle('lk', on); r.disabled = on;
+    if (on && r.checked) { r.checked = false; var h = f.querySelector('input[name="method"][value="宅配"]'); if (h) { h.checked = true; moved = true; } }
+  });
+  var n = $('#uggn');
+  if (!n && first) { var box = first.closest('.payc'); box = box && box.parentNode; if (box) { n = document.createElement('div'); n.id = 'uggn'; n.className = 'm'; n.style.cssText = 'color:var(--acc);margin:6px 0'; box.parentNode.insertBefore(n, box); } }
+  if (n) { n.hidden = !on; n.textContent = '⚠️ 這次出貨有 2 雙以上的 UGG 鞋子,超商店到店放不下,請選擇宅配。'; }
+  // 幫客人改成宅配後,觸發一次 change,讓地址欄位、付款方式、運費都跟著更新
+  if (moved) { var e = document.createEvent('Event'); e.initEvent('change', true, true); f.querySelector('input[name="method"]:checked').dispatchEvent(e); }
+}
 var SQT = 0;
 function sfQuote(ch) {
   var st = sfState(ch), items = Object.keys(MSEL).map(function (k) { return { oid: k.split('|')[0], pid: k.split('|')[1] }; });
@@ -1233,7 +1248,7 @@ function sfQuote(ch) {
   SQT = setTimeout(function () {
     google.script.run.withSuccessHandler(function (q) {
       if (!$('#sq')) return;
-      if (q.ok) { SQTOT = Number(q.total) || 0; cashChk(); }
+      if (q.ok) { SQTOT = Number(q.total) || 0; cashChk(); homeChk(!!q.homeOnly); }
       $('#sq').innerHTML = q.ok ? '商品合計 ' + money(q.sub) + (q.disc ? '<br>優惠折抵 -' + money(q.disc) : '') + (q.cred ? '<br>購物金折抵 -' + money(q.cred) : '') + '<br>運費 ' + (q.fee ? money(q.fee) : '免運' + (q.promo ? '(' + esc(q.promo) + ')' : '')) + '<br><b>應付 ' + money(q.total) + '</b>' + (q.pmiss ? '<br><span style="color:var(--acc)">⚠️ 你勾選的訂單符合' + esc(q.pmiss) + '，要把該筆訂單的商品全部一起出貨才免運喔</span>' : '') : esc(q.msg);
       if (q.ok && $('#crh')) $('#crh').textContent = q.allowed > 0 ? '這張出貨單最多可用 ' + money(q.allowed) + '(超過會自動以上限計算)' : (q.balance > 0 ? '商品金額滿 ' + money(q.minSpend) + ' 才能使用購物金' : '');
     }).memberShipQuote(mt, items, st);

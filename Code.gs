@@ -1909,6 +1909,16 @@ function rparts_(v) { try { var a = JSON.parse(String(v || '') || '[]'); return 
 function defCo_(pay, method) { return pay === '賣貨便' ? '7-11' : method === '宅配' ? '新竹物流' : ''; }
 function lk_(fn) { var L = LockService.getScriptLock(); L.waitLock(20000); try { return fn(); } finally { L.releaseLock(); } }
 /** 自取付現金的金額上限(設定「付現金上限」,預設 2000):客人建立出貨單時,應付金額超過就只能匯款或刷卡 */
+/** UGG 鞋子(鞋/靴,不含圍巾、包包、吊飾)一張出貨單 2 雙以上:超商店到店放不下,只能宅配(自取不受限) */
+var UGG_HOME_N = 2, UGG_HOME_MSG = '這次出貨有 2 雙以上的 UGG 鞋子,超商店到店放不下,請選擇宅配';
+function uggShoes_(lines) {
+  var pm = {}; rows_('商品').forEach(function (p) { pm[String(p.商品ID)] = p; });
+  return (lines || []).reduce(function (a, l) {
+    var p = pm[bp_(l.商品ID)], nm = String(l.品名 || '') + ' ' + (p ? String(p.名稱 || '') : '');
+    var ugg = /ugg/i.test(p ? String(p.品牌 || '') : '') || /ugg/i.test(nm);
+    return a + (ugg && /鞋|靴/.test(nm) && !/圍巾/.test(nm) ? Number(l.數量) || 0 : 0);
+  }, 0);
+}
 function cashMax_() { var v = Number(settings_()['付現金上限']); return v > 0 ? v : 2000; }
 /** 貨到付款(超商取貨付款/賣貨便)上限:出貨金額超過(預設 $20,000)就不能選貨到付款 */
 function codMax_() { var v = Number(settings_()['貨到付款上限']); return v > 0 ? v : 20000; }
@@ -2364,6 +2374,7 @@ function adminUpdateShip(tk, sid, d) {
       if (payNew === '付現金' && mNew !== '自取') throw new Error('付現金只能用在自取,請先改付款方式');
       if (payNew === '賣貨便' && mNew !== '店到店') throw new Error('賣貨便只能用在店到店,請先改付款方式');
       if (payNew === '賣貨便' && rc.cvs !== '7-11' && !logiOn_()) throw new Error('賣貨便只能寄 7-11');
+      if (mNew === '店到店' && String(s.配送方式 || '') !== '店到店' && uggShoes_(rows_('訂單明細').filter(function (l) { return String(l.出貨單ID) === String(s.出貨單ID); })) >= UGG_HOME_N) throw new Error(UGG_HOME_MSG);
       if (mNew !== String(s.配送方式 || '') && fee === Number(s.運費)) fee = feeFor_(mNew, payNew, Number(s.商品金額) - Number(s.優惠折抵 || 0), String(s.訂單ID).split(','), [s.出貨單ID]); // 改了配送方式但沒動運費 → 依設定重算
     }
     if (mNew === '自取') fee = 0; // 到店自取一律免運費
@@ -3093,8 +3104,8 @@ function pickLines_(ctx, items) {
 function memberShipQuote(tk, items, d) {
   var ctx = mem_(tk); d = d || {};
   try {
-    var c = shipCalc_(pickLines_(ctx, items), { method: d.method, pay: d.pay, ctx: ctx, credit: d.credit });
-    return { ok: true, sub: c.sub, disc: c.disc, cred: c.cred + c.pick, fee: c.fee, total: c.total, pick: c.pick, allowed: c.allowed, balance: c.balance, minSpend: c.minSpend, login: !!ctx.lid, promo: c.promo, pmiss: c.pmiss };
+    var qls = pickLines_(ctx, items), c = shipCalc_(qls, { method: d.method, pay: d.pay, ctx: ctx, credit: d.credit });
+    return { ok: true, homeOnly: uggShoes_(qls) >= UGG_HOME_N, sub: c.sub, disc: c.disc, cred: c.cred + c.pick, fee: c.fee, total: c.total, pick: c.pick, allowed: c.allowed, balance: c.balance, minSpend: c.minSpend, login: !!ctx.lid, promo: c.promo, pmiss: c.pmiss };
   }
   catch (e) { return { ok: false, msg: e.message }; }
 }
@@ -3361,6 +3372,7 @@ function memberCreateShip0_(tk, items, d) {
   var tax = shipTax_(d, ship), sid;
   lk_(function () {
     var lines = pickLines_(ctx, items), c = shipCalc_(lines, { method: method, pay: pay, ctx: ctx, credit: d.credit }), o0 = ord_(String(lines[0].訂單ID));
+    if (method === '店到店' && uggShoes_(lines) >= UGG_HOME_N) throw new Error(UGG_HOME_MSG);
     if (pay === '付現金' && Number(c.total) > cashMax_()) throw new Error(cashMsg_(c.total));
     if (pay === '賣貨便' && Number(c.total) > codMax_()) throw new Error(codMsg_(c.total));
     if (c.over) throw new Error('購物金超過可使用額度(最多 ' + c.allowed + ')');
@@ -3545,6 +3557,7 @@ function adminCreateShipFor(tk, items, d) {
   var tax = shipTax_(d, ship), sid, total = 0, name = '', msg = '', oidsOut = '', itemsTxt = '', lidOut = '';
   lk_(function () {
     var lines = pickLines_(ctx, items), c = shipCalc_(lines, { method: method, pay: pay, ctx: ctx, credit: d.credit }), o0 = ord_(String(lines[0].訂單ID));
+    if (method === '店到店' && uggShoes_(lines) >= UGG_HOME_N) throw new Error(UGG_HOME_MSG);
     if (pay === '賣貨便' && Number(c.total) > codMax_()) throw new Error(codMsg_(c.total));
     if (c.over) throw new Error('購物金超過可使用額度(最多 ' + c.allowed + ')');
     var cdetail = c.pick > 0 ? spend_(ctx.lid, c.pick, c.normCap) : {};
