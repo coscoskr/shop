@@ -2672,7 +2672,7 @@ function drawStock() {
   var brands = [], bOf = skBrand; P2.forEach(function (p) { var b0 = bOf(p.id); if (b0 && brands.indexOf(b0) < 0) brands.push(b0); }); brands.sort();
   var opt = function (v, l, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(l) + '</option>'; };
   $('#v').innerHTML = '<h2 style="margin-top:0">庫存表</h2><p class="m">一批貨到了,一部分是客人訂的、一部分是要放庫存:客訂在「訂單明細」,庫存部分在這裡新增「庫存進貨」。兩種都會出現在「訂單明細」(庫存的訂購人顯示【庫存】),可以一起勾選做廠商付款。庫存進貨改成「已到貨」時才會增加商品數量;<b>預購商品</b>則變成該商品的「現貨」(前台會顯示現貨件數,客人下單時該規格的現貨夠這筆的數量就直接用現貨、可出貨,不夠就整筆照預購)。</p>' +
-'<details class="paybox" id="skadd" style="margin:10px 0"><summary style="cursor:pointer;font-weight:700">＋ 新增庫存進貨／上架現貨(同一個商品可以部分現貨、部分預購,現貨成本可以跟預購不同)</summary><form id="skf" style="max-width:760px;margin-top:10px"><div class="g"><label>商品<select name="pid" id="skp">' + P2.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>'; }).join('') + '</select></label>' +
+'<details class="paybox" id="skadd" style="margin:10px 0"><summary style="cursor:pointer;font-weight:700">＋ 新增庫存進貨／上架現貨(同一個商品可以部分現貨、部分預購,現貨成本可以跟預購不同)</summary><form id="skf" style="max-width:760px;margin-top:10px"><div class="g"><label>商品<input id="skpq" type="search" placeholder="搜尋商品編號或品名,例如 P002、網球手鍊" autocomplete="off" style="margin-bottom:6px"><select name="pid" id="skp">' + skOpts('') + '</select></label>' +
     '<label>規格<select name="spec" id="sks"></select></label>' + fld('數量', 'qty', '', 'number') + '<label>廠商<select name="vendor">' + vopt('', '(用商品預設)') + '</select></label>' + fld('單件成本(空白=用商品預設)', 'cost', '', 'number') + fld('貨源(空白=用商品預設)', 'src', '') + '</div>' +
     '<label class="ck"><input type="checkbox" name="arrived" checked> 已到貨(直接上架成現貨;沒勾=還在路上,到貨後再改)</label><p class="er" id="ske" role="alert"></p><button class="btn a">新增</button></form></details>' +
     '<div class="skfb" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:10px 0">' +
@@ -2724,6 +2724,13 @@ var SKMAP = { skq: 'q', skb: 'brand', skt0: 'type', skst: 'st', skon: 'on', skrq
 document.addEventListener('input', function (e) { var k = SKMAP[e.target.id]; if (!k || !SK) return; SKF[k] = e.target.value; skTables(); });
 document.addEventListener('change', function (e) { var k = SKMAP[e.target.id]; if (!k || !SK) return; SKF[k] = e.target.value; skTables(); });
 document.addEventListener('click', function (e) { var b = e.target.closest('[data-sk="clr"]'); if (!b) return; SKF = null; drawStock(); });
+function skOpts(q) {
+  // 庫存表新增進貨:商品選單顯示「編號 品名」,可用編號或品名搜尋
+  var ws = String(q || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  var l = (SK && SK.products || []).filter(function (p) { var t = (p.id + ' ' + p.name).toLowerCase(); return ws.every(function (w) { return t.indexOf(w) >= 0; }); });
+  return l.length ? l.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.id + ' ' + p.name) + '</option>'; }).join('') : '<option value="">(找不到符合的商品)</option>';
+}
+document.addEventListener('input', function (e) { if (e.target.id !== 'skpq') return; var sel = $('#skp'); if (!sel) return; sel.innerHTML = skOpts(e.target.value); skSpecs(); });
 function skSpecs() {
   var p = SK.products.filter(function (x) { return x.id === $('#skp').value; })[0], el = $('#sks'); if (!el) return;
   el.innerHTML = p && p.specs.length ? p.specs.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') : '<option value="">(無規格)</option>';
@@ -2731,6 +2738,7 @@ function skSpecs() {
 document.addEventListener('change', function (e) { if (e.target.id === 'skp') skSpecs(); });
 document.addEventListener('submit', function (e) {
   var f = e.target; if (f.id !== 'skf') return; e.preventDefault();
+  if (!f.pid.value) { var er = $('#ske'); if (er) er.textContent = '請先選擇商品'; return; }
   call('adminAddStockIn', T, { pid: f.pid.value, spec: f.spec.value, qty: f.qty.value, vendor: f.vendor.value, cost: f.cost.value, src: f.src.value, arrived: f.arrived.checked }).then(function (d) { SK = d; PVDIRTY = true; P = null; drawStock(); refreshProducts(); if (d && d.msg) tell(d.msg); }).catch(fail('#ske'));
 });
 function refreshProducts() { call('adminInit', T).then(function (d) { P = d.products; }).catch(function () {}); }
