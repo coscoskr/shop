@@ -350,6 +350,15 @@ var LIMS_ = null; // 這次組前台資料用的設定(每人限購)
 var LIM_ = '限購 ';
 var WISH_ = '許願 ';
 var WAS_ = '原價 ';
+var FN_ = '前N位特價 '; // 商品層級:「人數,價格」例 10,999 → 前 10 位下單的客人單價 999(取消的訂單會釋出名額),一樣可以再用折扣碼
+function fnOf_(pid, st) { var v = String((st || settings_())[FN_ + pid] || '').split(','), n = Math.floor(Number(v[0])), pr = Math.round(Number(v[1])); return n > 0 && pr > 0 ? { n: n, price: pr } : null; }
+/** 已經用掉的特價名額:沒取消的訂單裡,這個商品單價 ≤ 特價的訂單數(一張訂單算一位) */
+function fnUsed_(pid, fn) {
+  var ok = {}; rows_('訂單').forEach(function (o) { if (String(o.狀態) !== '已取消') ok[String(o.訂單ID)] = 1; });
+  var seen = {}; rows_('訂單明細').forEach(function (l) { if (bp_(l.商品ID) === pid && ok[String(l.訂單ID)] && Number(l.單價) <= fn.price) seen[String(l.訂單ID)] = 1; });
+  return Object.keys(seen).length;
+}
+function fnPub_(pid, st) { var f = fnOf_(pid, st); if (!f) return null; return { n: f.n, price: f.price, left: Math.max(0, f.n - fnUsed_(pid, f)) }; }
 var NOCODE_ = '不適用折扣碼 '; // 商品層級:設定為 Y 的商品不能使用任何折扣碼(不算進折扣碼的折扣金額)
 var CODEX_ = '折扣碼排除 '; // 折扣碼不適用的分類(逗號分隔,例:精品),這些分類的商品不算進折扣 // 商品「原價」:比現在售價高時,前台用紅線劃掉顯示 // 商品下單許願/備註欄的提示文字(有設定才會在商品頁顯示輸入框)
 function limOf_(pid, st) { var n = Math.floor(Number((st || settings_())[LIM_ + pid] || 0)); return n > 0 ? n : 0; }
@@ -415,7 +424,7 @@ function pub_(p) {
   return {
     id: p.商品ID, name: p.名稱, cats: xmzCats_(p), type: p.銷售型態, price: Number(p.單價), at: String(p.上架時間 || ''),
     stock: p.數量 === '' ? null : Number(p.數量) + (rd ? Object.keys(rd).reduce(function (a, k) { return a + rd[k]; }, 0) : 0), arrival: p.到貨日期, desc: p.說明, // 只賣現貨(預購名額 0):剩餘數量＝現貨件數
-    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: (rd && p.數量 !== '' && Number(p.數量) === 0) ? specs_(p).reduce(function (o, k) { o[k] = Number(rd[k] || 0); return o; }, {}) : rd ? (function (q0) { var q = {}; Object.keys(q0).forEach(function (k) { q[k] = (q0[k] !== null && q0[k] !== undefined) ? Number(q0[k]) + Number(rd[k] || 0) : q0[k]; }); return q; })(specQty_(p)) : specQty_(p), specImg: specImg_(p), sale: saleOf_(p), was: Number((LIMS_ || (LIMS_ = settings_()))[WAS_ + p.商品ID] || 0) || 0, nocode: String((LIMS_ || (LIMS_ = settings_()))[NOCODE_ + p.商品ID] || '') === 'Y', wish: String((LIMS_ || (LIMS_ = settings_()))[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
+    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: (rd && p.數量 !== '' && Number(p.數量) === 0) ? specs_(p).reduce(function (o, k) { o[k] = Number(rd[k] || 0); return o; }, {}) : rd ? (function (q0) { var q = {}; Object.keys(q0).forEach(function (k) { q[k] = (q0[k] !== null && q0[k] !== undefined) ? Number(q0[k]) + Number(rd[k] || 0) : q0[k]; }); return q; })(specQty_(p)) : specQty_(p), specImg: specImg_(p), sale: saleOf_(p), was: Number((LIMS_ || (LIMS_ = settings_()))[WAS_ + p.商品ID] || 0) || 0, nocode: String((LIMS_ || (LIMS_ = settings_()))[NOCODE_ + p.商品ID] || '') === 'Y', fn: fnPub_(String(p.商品ID), LIMS_ || (LIMS_ = settings_())), wish: String((LIMS_ || (LIMS_ = settings_()))[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
   };
 }
 function getShop() {
@@ -671,7 +680,7 @@ function adminProducts_() {
       stock: p.數量 === '' ? '' : Number(p.數量), arrival: p.到貨日期, desc: p.說明, tiers: String(p.階梯價 || ''),
       img: String(p.圖片 || ''), on: p.上架 === 'Y', close: String(p.關團日期 || ''), closed: closed_(p), xmzWait: p.上架 === 'Y' && xmzHide_(p), brand: String(p.品牌 || ''), vendor: String(i.廠商 || ''),
       cost: (i.成本 === undefined || i.成本 === '') ? '' : Number(i.成本), taxIncl: i.成本含稅 === 'Y',
-      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), wish: String(LIMS_[WISH_ + p.商品ID] || ''), was: Number(LIMS_[WAS_ + p.商品ID] || 0) || 0, nocode: String(LIMS_[NOCODE_ + p.商品ID] || '') === 'Y', limit: limOf_(p.商品ID, LIMS_)
+      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), wish: String(LIMS_[WISH_ + p.商品ID] || ''), was: Number(LIMS_[WAS_ + p.商品ID] || 0) || 0, nocode: String(LIMS_[NOCODE_ + p.商品ID] || '') === 'Y', fnN: (fnOf_(String(p.商品ID), LIMS_) || {}).n || '', fnP: (fnOf_(String(p.商品ID), LIMS_) || {}).price || '', limit: limOf_(p.商品ID, LIMS_)
     };
   });
 }
@@ -1047,9 +1056,17 @@ function adminSaveProduct(tk, d) {
     if (!(wa1 >= 0) || wa1 > 10000000) throw new Error('原價不正確');
     if (wa1 && wa1 <= price) throw new Error('「原價(劃線顯示)」要比「單價」高才會顯示:現在單價 $' + price + '、原價 $' + wa1 + ',是不是填反了?\n單價 = 客人實際付的價格;原價 = 被紅線劃掉的較高價格');
     if (wa1 !== wa0) setSet_(WAS_ + id, wa1 ? String(wa1) : '');
+    var fn0 = String(settings_()[FN_ + id] || ''), fn1 = fn0;
+    if (d.fnN !== undefined) {
+      var fnN = String(d.fnN || '').trim(), fnP = String(d.fnP || '').trim();
+      if (!fnN && !fnP) fn1 = '';
+      else { if (!(Math.floor(Number(fnN)) > 0)) throw new Error('「前幾位特價」的人數要填 1 以上'); if (!(Math.round(Number(fnP)) > 0)) throw new Error('「前幾位特價」的價格要填');
+        if (Math.round(Number(fnP)) >= price) throw new Error('「前幾位特價」的價格要比單價 $' + price + ' 低'); fn1 = Math.floor(Number(fnN)) + ',' + Math.round(Number(fnP)); }
+      if (fn1 !== fn0) setSet_(FN_ + id, fn1);
+    }
     var nc0 = String(settings_()[NOCODE_ + id] || '') === 'Y', nc1 = d.nocode === undefined ? nc0 : !!d.nocode;
     if (nc1 !== nc0) setSet_(NOCODE_ + id, nc1 ? 'Y' : '');
-    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', fillN ? '已下單沒成本的 ' + fillN + ' 件補上成本 ' + inn.成本 : '', nc1 !== nc0 ? (nc1 ? '設為不能使用折扣碼' : '取消不能使用折扣碼') : '', rdyMv].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
+    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), fn1 !== fn0 ? '前N位特價:' + (fn0 || '無') + '→' + (fn1 || '無') : '', lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', fillN ? '已下單沒成本的 ' + fillN + ' 件補上成本 ' + inn.成本 : '', nc1 !== nc0 ? (nc1 ? '設為不能使用折扣碼' : '取消不能使用折扣碼') : '', rdyMv].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
     [].concat(d.cb || []).slice(0, 20).forEach(function (x) { if (x && x.proid) cbBindDo_(u, id, x); }); // 同一次儲存一起綁定酷柏商品(可一次綁多個顏色;規格不對會整筆不存,畫面會顯示原因)
     return adminProducts_();
   } finally { L.releaseLock(); }
@@ -4972,6 +4989,7 @@ function calc_(want, ctx, wantCredit, code) {
     if (pn > 0 && p.數量 !== '' && Number(p.數量) < preTot[bp_(id)]) throw new Error('「' + p.名稱 + '」數量不足,剩 ' + Number(p.數量) + ' 件');
     if (sp && pn > 0) { var sq = specQty_(p)[sp]; if (sq !== null && sq !== undefined && sq < pn) throw new Error('「' + p.名稱 + '」' + sp + (sq ? ' 數量不足,剩 ' + sq + ' 件' : ' 已售完')); }
     var u = unit_(Number(p.單價), tiers_(p.階梯價), tot[bp_(id)]);
+    var fn = fnOf_(bp_(id)); if (fn && fn.price < u && fnUsed_(bp_(id), fn) < fn.n) u = fn.price; // 前 N 位特價
     if (OVR_ && OVR_[id] !== undefined) u = OVR_[id];
     lines.push([p, n, u, sp]); sub += u * n;
   });
