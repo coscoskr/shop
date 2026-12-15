@@ -190,7 +190,11 @@ nav#nav button:hover{color:#A95B4D}
 nav#nav button.on,body.xm nav#nav button.on{background:none;color:#A95B4D;border-color:transparent;border-bottom-color:#A95B4D;font-weight:500;box-shadow:none}
 nav#nav button.xzc,nav#nav button.xzc.on{background:none;border:0;border-bottom:2px solid transparent;box-shadow:none;color:#B23A3A}
 nav#nav button.xzc.on{border-bottom-color:#B23A3A;font-weight:500}
-nav#nav button.xzc .xzi{animation:none}
+nav#nav button.xzc,nav#nav button.xzc.on{color:#B23A3A;font-weight:700;font-size:15px;letter-spacing:.5px}
+nav#nav button.xzc .xzi{animation:xzr 6s linear infinite;width:16px;height:16px}
+nav#nav button.nwc,nav#nav button.nwc.on{display:inline-flex;align-items:center;gap:5px;color:#A95B4D;font-weight:700;font-size:15px;letter-spacing:.5px}
+nav#nav button.nwc::after{content:'NEW';font-size:10px;font-weight:700;letter-spacing:.5px;color:#fff;background:#A95B4D;border-radius:999px;padding:2px 6px;line-height:1.2}
+nav#nav button.nwc.on{border-bottom-color:#A95B4D}
 nav.sub{gap:4px;padding:10px 16px;justify-content:safe center;background:#fff}
 nav.sub button,nav.xzs button,body.xm nav.sub button{background:none;border:0;border-radius:0;box-shadow:none;font-size:13px;color:#8C7771;padding:4px 10px;min-height:36px}
 nav.sub button.on,nav.xzs button.on,body.xm nav.sub button.on{background:none;color:#A95B4D;font-weight:500;border:0;box-shadow:none}
@@ -540,7 +544,7 @@ function nav() {
   var isXz = function (c) { return c === '聖誕專區' || c.indexOf('聖誕專區/') === 0; };
   // 分類列順序:主要分類在前,品牌與「客訂」放最後;顯示名稱縮短(後台分類名稱不變)
   var tail = big.filter(function (c) { return c === '@品牌' || c.indexOf('客訂') === 0; });
-  big.filter(function (c) { return tail.indexOf(c) < 0; }).concat(tail).forEach(function (c) { h += '<button data-a="cat" data-c="' + esc(c) + '" class="' + (cur === c ? 'on' : '') + (isXz(c) ? ' xzc' : '') + '">' + (isXz(c) ? XZI : '') + esc(navLbl(c)) + '</button>'; });
+  big.filter(function (c) { return tail.indexOf(c) < 0; }).concat(tail).forEach(function (c) { h += '<button data-a="cat" data-c="' + esc(c) + '" class="' + (cur === c ? 'on' : '') + (isXz(c) ? ' xzc' : '') + (c === '@每周新品' ? ' nwc' : '') + '">' + (isXz(c) ? XZI : '') + esc(navLbl(c)) + '</button>'; });
   var hCat = h; h = '';
   ['現貨', '預購'].forEach(function (t) {
     if (D.products.some(function (p) { return p.type === t; })) h += '<button data-a="cat" data-c="@' + t + '" class="' + (cat === '@' + t ? 'on' : '') + '">' + t + '</button>';
