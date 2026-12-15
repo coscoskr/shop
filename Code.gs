@@ -4597,6 +4597,18 @@ function cbSpecBy_(it, p) {
   });
   return { n: h.length, spec: h.length === 1 ? h[0] : '' };
 }
+/** 香味/款式編號(NO.29):酷柏寫「NO.29 Daisy」、COS 寫「Daisy｜NO.29 小雛菊」,順序不同但編號和英文名都一樣 → 回傳那個規格;
+    編號或英文名有一個對不上、或對到兩個以上 → 回 '' */
+function cbNos_(s) { var o = [], m, re = /NO\s*[.．]?\s*(\d{1,3})(?!\d)/gi; while ((m = re.exec(String(s || '')))) { var n = String(Number(m[1])); if (o.indexOf(n) < 0) o.push(n); } return o; }
+function cbNoSpec_(it, sl) {
+  var tx = String(it.title || '') + ' ' + String(it.spec || ''), no = cbNos_(tx), t = cbG_(tx); if (no.length !== 1) return '';
+  var h = sl.filter(function (x) {
+    var n = cbNos_(x); if (n.length !== 1 || n[0] !== no[0]) return false;
+    var en = cbG_(String(x).replace(/NO\s*[.．]?\s*\d{1,3}/gi, ' ').replace(/[^A-Za-z\s]/g, ' ')); // 規格裡的英文名(不含編號、中文)
+    return en.length >= 3 && t.indexOf(en) >= 0;
+  });
+  return h.length === 1 ? h[0] : '';
+}
 function cbGuess_(it, prods) {
   var t = cbG_(it.title), ks = cbG_(it.spec), plain = !!it.single, hit = [], sku = cbSku_(it.title);
   if (!t) return null;
@@ -4610,6 +4622,7 @@ function cbGuess_(it, prods) {
     var bs = cbSpecBy_(it, p);                                        // 有尺寸的(鞋子):顏色+尺寸要剛好對到一個規格
     if (bs) { if (bs.n === 1) hit.push({ pid: pid, spec: bs.spec, x: !!String(cbColorOf_(it.title, it.spec)).trim() }); else if (bs.n > 1) hit.push(null, null); return; } // 顏色+尺寸都對到才算確定;酷柏沒寫顏色(只對到尺寸)→ 不算確定
     if (!sl.length) { if (plain) hit.push({ pid: pid, spec: '', x: true }); return; }
+    var ns = cbNoSpec_(it, sl); if (ns) { hit.push({ pid: pid, spec: ns, x: true }); return; }
     var m = sl.filter(function (x) {
       var g = cbG_(x); if (!g) return false;
       if (!plain && ks) return g.indexOf(ks) === 0 || ks.indexOf(g) === 0; // 酷柏規格(例 Hotel Wood)對店內規格(例 Hotel Wood｜NO.7 五星級飯店)
