@@ -524,7 +524,7 @@ function openOrder(id) {
         '<label>到貨狀態<select class="ln_a"' + dis + '>' + opts(['待到貨', '已到貨', '已出貨'], i.arr) + '</select></label><label>到貨日期<input class="ln_e" type="date" value="' + esc(etaD(i.eta)) + '"' + (i.eta && !etaD(i.eta) ? ' disabled' : '') + '><span class="ck" style="display:block;margin-top:3px">或 下單後 <input class="ln_w" type="number" min="1" max="52" step="1" style="width:56px" value="' + etaW(i.eta) + '"' + (i.eta === '排隊中' ? ' disabled' : '') + '> 週</span><span class="ck" style="display:block;margin-top:3px"><input type="checkbox" class="ln_q"' + (i.eta === '排隊中' ? ' checked' : '') + '> 暫不確定,排隊中</span></label></div>' +
         '<div class="r3"><label>廠商<select class="ln_v">' + vopt(i.vendor, '—') + '</select></label><label>成本<input class="ln_c" type="number" min="0" value="' + (i.cost === '' || i.cost == null ? '' : i.cost) + '"></label>' +
         '<label>稅<select class="ln_x">' + opts(['未稅', '含稅'], i.tax ? '含稅' : '未稅') + '</select></label><label>貨源<input class="ln_s" value="' + esc(i.src || '') + '"></label>' +
-        '<label>出貨單<output>' + esc(i.sid || '—') + '</output></label><div class="sv"><button class="btn a" data-a="sl" data-oid="' + esc(o.id) + '" data-pid="' + esc(i.pid) + '">儲存後關閉</button></div></div></div>' + (i.bag ? bagBox(o, i) : '');
+        '<label>出貨單<output>' + esc(i.sid || '—') + '</output></label><div class="sv"><button class="btn a" data-a="sl" data-oid="' + esc(o.id) + '" data-pid="' + esc(i.pid) + '">儲存後關閉</button>' + (i.sid ? '' : ' <button type="button" class="sec" style="color:#b03a3a" data-a="dline" data-oid="' + esc(o.id) + '" data-pid="' + esc(i.pid) + '">取消這個品項</button>') + '</div></div></div>' + (i.bag ? bagBox(o, i) : '');
     }).join('') + (o.items.some(function (i) { return i.bag; }) ? bagList() : '') + '<p class="m">每個品項右下角按「儲存後關閉」。廠商、成本、稅、貨源只記在這一筆訂單明細(到貨日期仍是商品共用)。已記錄付款的品項,廠商/成本/貨源要先到「廠商付款紀錄」刪除付款紀錄才能改。已建立出貨單的品項,數量、單價、到貨狀態不能改。</p>';
   if (o.ships.length) h += '<h4>相關出貨單</h4><table><tbody>' + o.ships.map(function (s) { return '<tr data-a="ship" data-id="' + esc(s.id) + '"><td>' + esc(s.id) + '</td><td>' + esc(shipItTxt(s)) + '</td><td>' + esc(PL(s.pay, s)) + ' ' + money(s.total) + '</td><td>' + stChip(s.st) + '</td></tr>'; }).join('') + '</tbody></table>';
   h += '<p style="margin-top:18px"><button class="btn l" data-a="x">關閉</button> <button class="btn l" data-a="dord" data-id="' + esc(o.id) + '">刪除訂單</button>' + (o.items.some(function (i) { return i.arr === '已到貨' && !i.sid; }) ? ' <button class="btn l" data-a="rearr" data-id="' + esc(o.id) + '">補發到貨通知</button>' : '') + '</p>';
@@ -1416,6 +1416,13 @@ document.addEventListener('click', function (e) {
     var tr = b.closest('.ln');
     var q = function (c) { return tr.querySelector(c).value; };
     call('adminEditLineFull', T, b.dataset.oid, b.dataset.pid, { name: q('.ln_n'), spec: q('.ln_p'), type: q('.ln_t'), qty: q('.lq'), unit: q('.lu'), arr: q('.ln_a'), eta: tr.querySelector('.ln_q').checked ? '排隊中' : +q('.ln_w') > 0 ? '下單後' + Math.round(+q('.ln_w')) + '週' : q('.ln_e'), vendor: q('.ln_v'), cost: q('.ln_c'), tax: q('.ln_x') === '含稅', src: q('.ln_s'), notify: !!($('#ntf') && $('#ntf').checked) }).then(function (d) { setO(d); if (tab === 'o') orderRows(); else if (tab === 's') shipRows(); $('#dlg').close(); if (!d.notify) tell(d.msg ? '品項已儲存\n' + d.msg : '品項已儲存'); if (d.notify) tell('已用 LINE 通知:送出 ' + d.notify.sent + ' 位' + (d.notify.noLine ? ',' + d.notify.noLine + ' 筆訂單沒有 LINE 登入' : '') + (d.notify.failed ? ',' + d.notify.failed + ' 位失敗(可能還沒加好友)' : '')); }).catch(function (er) { tell(er.message); });
+  } else if (a === 'dline') {
+    var o1 = ordById(b.dataset.oid), it1 = (o1.items || []).filter(function (x) { return x.pid === b.dataset.pid; })[0] || {};
+    var only = (o1.items || []).length === 1;
+    ask('確定取消訂單 ' + b.dataset.oid + ' 的「' + (it1.name || '') + (it1.spec ? ' ' + it1.spec : '') + ' ×' + (it1.qty || '') + '」?\n' + (only ? '⚠️ 這張訂單只有這個品項,會刪除整筆訂單。\n' : '其他品項保留,訂單金額、優惠會重新計算;用掉的購物金超過新金額會退回。\n') + '・還沒叫貨:預購名額/現貨庫存加回去\n・已叫貨還沒到:先轉給在等的客人,剩下記到庫存表(待到貨)\n・已到貨:記到庫存表(待確認,不會自動上架)', function () {
+      wait('處理中…請稍候');
+      call('adminDeleteLine', T, b.dataset.oid, b.dataset.pid).then(function (d) { setO(d); $('#dlg').close(); render(); tell(d.msg || '已取消'); }).catch(function (er) { tell(er.message); });
+    });
   } else if (a === 'dord') {
     var o = ordById(id);
     ask('確定刪除訂單 ' + id + '(' + o.name + ',' + money(o.total) + ')?\n沒到貨的商品名額會加回去;已到貨的預購商品會放進庫存表(待確認,不會自動上現貨)。此動作無法復原。', function () {
@@ -2000,7 +2007,7 @@ document.addEventListener('click', function (e) {
     var kd = pvSel(); if (!kd.length) { tell('請先勾選品項'); return; }
     var ords = {}, stk = 0; kd.forEach(function (k) { var o = k.split('|')[0]; if (/^K/.test(o)) stk++; else ords[o] = 1; });
     var no = Object.keys(ords).length;
-    ask('確定刪除?\n' + (no ? '・客訂品項:會刪除 ' + no + ' 張「整張訂單」(含該訂單其他品項),庫存與購物金會退回;已建立出貨單的訂單會略過。\n' : '') + (stk ? '・庫存進貨:' + stk + ' 筆(已到貨的會從庫存扣回;已記錄廠商付款的會略過)。\n' : '') + '這是重大事件,會記錄在 Google 試算表的「重大事件」工作表(含刪除前資料)。', function () {
+    ask('確定刪除?\n' + (no ? '・客訂品項:只取消勾選的品項(同一張訂單的其他品項保留,訂單金額重新計算;整張訂單的品項都勾了才會刪掉整筆),名額/庫存與購物金會退回;已建立出貨單的品項會略過。\n' : '') + (stk ? '・庫存進貨:' + stk + ' 筆(已到貨的會從庫存扣回;已記錄廠商付款的會略過)。\n' : '') + '這是重大事件,會記錄在 Google 試算表的「重大事件」工作表(含刪除前資料)。', function () {
       call('adminBatchDeleteLines', T, kd).then(function (r) { OT = 0; PVDIRTY = true; O = null; pvSet(r); }).catch(function (er) { tell(er.message); });
     });
   }

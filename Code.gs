@@ -1855,9 +1855,10 @@ function adminBatchDeleteLines(tk, keys) {
   (keys || []).slice(0, 500).forEach(function (k) { var oid = String(k).split('|')[0]; if (/^K/.test(oid) && !orders[oid]) stocks[oid] = 1; else orders[oid] = 1; });
   lk_(function () {
     Object.keys(stocks).forEach(function (id) { try { deleteStockIn_(u, id); done++; } catch (e) { skip.push(e.message); } });
-    Object.keys(orders).forEach(function (oid) { try { deleteOrder_(u, oid); done++; } catch (e) { skip.push(e.message); } });
+    // 客訂品項:只取消勾選的品項(整張訂單的品項都勾了才會刪掉整筆訂單)
+    (keys || []).slice(0, 500).forEach(function (k) { var a = String(k).split('|'); if (!orders[a[0]] || /^K/.test(a[0]) && stocks[a[0]]) return; try { deleteLine_(u, a[0], a.slice(1).join('|')); done++; } catch (e) { skip.push(e.message); } });
   });
-  var r = purchaseList_(); r.msg = '已刪除 ' + done + ' 筆(庫存進貨或整張訂單)' + (skip.length ? ',略過 ' + skip.length + ' 筆:\n' + skip.join('\n') : '') + heldMsg_();
+  var r = purchaseList_(); r.msg = '已取消 ' + done + ' 筆(庫存進貨或訂單品項)' + (skip.length ? ',略過 ' + skip.length + ' 筆:\n' + skip.join('\n') : '') + heldMsg_();
   return r;
 }
 
@@ -2275,26 +2276,7 @@ function deleteOrder_(u, oid) {
   var snap = { order: cp_(o), lines: lines.map(cp_) };
   var ps = {}; rows_('商品').forEach(function (p) { ps[String(p.商品ID)] = p; });
   var held = [];
-  lines.forEach(function (l) {
-    var p = ps[bp_(l.商品ID)];
-    if (!p) return;
-    // 預購商品已經到貨(貨在手上):不加回預購名額,記成「待到貨」的庫存進貨,等老闆確認要不要上現貨
-    if (String(l.到貨狀態) === '已到貨' && rdyIs_(p) && !rdyLine_(p, l)) { held.push(holdStock_(p, l, u.acc, '刪除訂單 ' + oid + ' 多出來')); return; }
-    // 預購商品已經跟廠商叫貨、還沒到貨:貨還是會來,記成「待到貨」的庫存進貨(到貨時先分給在等的訂單,剩下變現貨),不加回預購名額
-    // 先分給同商品同規格、還沒叫貨的其他訂單(照訂單順序,整列數量夠才分),剩下的才轉庫存
-    if (String(l.到貨狀態) === '待到貨' && String(l.叫貨狀態) === '已叫貨' && rdyIs_(p) && !rdyLine_(p, l) && String(l.型態) !== '現貨') {
-      var left = Number(l.數量) || 0;
-      rows_('訂單明細').filter(function (x) { return String(x.訂單ID) !== oid && String(x.商品ID) === String(l.商品ID) && !String(x.叫貨狀態 || '') && String(x.到貨狀態) === '待到貨' && !x.出貨單ID; })
-        .sort(function (a, b) { return String(a.訂單ID) < String(b.訂單ID) ? -1 : 1; })
-        .forEach(function (x) { var q = Number(x.數量) || 0; if (!q || q > left) return;
-          var n = cp_(x); n.叫貨狀態 = '已叫貨'; n.叫貨人 = String(l.叫貨人 || u.acc); n.叫貨時間 = String(l.叫貨時間 || now_()); put_('訂單明細', x._r, n); left -= q;
-          log_(u.acc, '標記叫貨', x.訂單ID + ' ' + x.品名, '已叫貨(刪除訂單 ' + oid + ' 多出來、已跟廠商叫的 ' + q + ' 件)');
-          held.push('→ 轉給 ' + x.訂單ID + ' ' + (ord_(String(x.訂單ID)).姓名 || '') + ' ' + x.品名 + ' ×' + q + '(已標記已叫貨)'); });
-      if (left > 0) { var l2 = cp_(l); l2.數量 = left; held.push(holdStock_(p, l2, u.acc, '刪除訂單 ' + oid + ' 已叫貨還沒到')); }
-      return;
-    }
-    lineBack_(p, l, String(l.規格 || ''), Number(l.數量));
-  });
+  lines.forEach(function (l) { lineUndo_(u, oid, ps[bp_(l.商品ID)], l, held, '刪除訂單 ' + oid); });
   lines.forEach(function (l) { bagUndo_(oid, String(l.商品ID), ps); }); // 大禮包內容放回庫存
   if (held.length) (DELHELD_ = DELHELD_ || []).push.apply(DELHELD_, held);
   refund_(o.購物金明細);
@@ -2306,6 +2288,72 @@ function deleteOrder_(u, oid) {
   var sm = o.姓名 + ',' + o.狀態 + ',總額 ' + o.總額 + ';' + lines.map(function (l) { return l.品名 + '×' + l.數量; }).join('、');
   log_(u.acc, '刪除訂單', oid, sm);
   major_(u.acc, '刪除訂單', oid, sm, snap);
+}
+/** 取消一個訂單品項時,商品名額/庫存的處理(整筆刪除、單一品項刪除共用):
+ *  ・預購商品已到貨(貨在手上)→ 記成「待到貨」庫存進貨,等老闆確認要不要上現貨(不自動上架)
+ *  ・預購商品已叫貨還沒到 → 先轉給同商品同規格還沒叫貨的訂單,剩下的記成待到貨庫存進貨
+ *  ・其他(還沒叫貨的預購、現貨)→ 加回預購名額/現貨庫存 */
+function lineUndo_(u, oid, p, l, held, why) {
+  if (!p) return;
+  (function () {
+    // 預購商品已經到貨(貨在手上):不加回預購名額,記成「待到貨」的庫存進貨,等老闆確認要不要上現貨
+    if (String(l.到貨狀態) === '已到貨' && rdyIs_(p) && !rdyLine_(p, l)) { held.push(holdStock_(p, l, u.acc, why + ' 多出來')); return; }
+    // 預購商品已經跟廠商叫貨、還沒到貨:貨還是會來,記成「待到貨」的庫存進貨(到貨時先分給在等的訂單,剩下變現貨),不加回預購名額
+    // 先分給同商品同規格、還沒叫貨的其他訂單(照訂單順序,整列數量夠才分),剩下的才轉庫存
+    if (String(l.到貨狀態) === '待到貨' && String(l.叫貨狀態) === '已叫貨' && rdyIs_(p) && !rdyLine_(p, l) && String(l.型態) !== '現貨') {
+      var left = Number(l.數量) || 0;
+      rows_('訂單明細').filter(function (x) { return String(x.訂單ID) !== oid && String(x.商品ID) === String(l.商品ID) && !String(x.叫貨狀態 || '') && String(x.到貨狀態) === '待到貨' && !x.出貨單ID; })
+        .sort(function (a, b) { return String(a.訂單ID) < String(b.訂單ID) ? -1 : 1; })
+        .forEach(function (x) { var q = Number(x.數量) || 0; if (!q || q > left) return;
+          var n = cp_(x); n.叫貨狀態 = '已叫貨'; n.叫貨人 = String(l.叫貨人 || u.acc); n.叫貨時間 = String(l.叫貨時間 || now_()); put_('訂單明細', x._r, n); left -= q;
+          log_(u.acc, '標記叫貨', x.訂單ID + ' ' + x.品名, '已叫貨(刪除訂單 ' + oid + ' 多出來、已跟廠商叫的 ' + q + ' 件)');
+          held.push('→ 轉給 ' + x.訂單ID + ' ' + (ord_(String(x.訂單ID)).姓名 || '') + ' ' + x.品名 + ' ×' + q + '(已標記已叫貨)'); });
+      if (left > 0) { var l2 = cp_(l); l2.數量 = left; held.push(holdStock_(p, l2, u.acc, why + ' 已叫貨還沒到')); }
+      return;
+    }
+    lineBack_(p, l, String(l.規格 || ''), Number(l.數量));
+  })();
+}
+/** 取消訂單裡的單一品項(其他品項保留):名額/庫存同整筆刪除的規則;訂單金額、優惠重新計算;購物金折抵超過新的應付金額,多的退回購物金。
+ *  這張訂單只剩這一個品項 → 等同刪除整筆訂單 */
+function deleteLine_(u, oid, pid) {
+  var o = ord_(oid);
+  var lines = rows_('訂單明細').filter(function (x) { return String(x.訂單ID) === oid; });
+  var l = lines.filter(function (x) { return String(x.商品ID) === String(pid); })[0];
+  if (!l) throw new Error('訂單 ' + oid + ' 找不到這個品項');
+  if (l.出貨單ID) throw new Error('訂單 ' + oid + ' 的「' + l.品名 + '」已建立出貨單 ' + l.出貨單ID + ',請先刪除出貨單');
+  if (lines.length === 1) { deleteOrder_(u, oid); return 'order'; }
+  var ps = {}; rows_('商品').forEach(function (p) { ps[String(p.商品ID)] = p; });
+  var snap = { order: cp_(o), lines: [cp_(l)] }, held = [];
+  lineUndo_(u, oid, ps[bp_(l.商品ID)], l, held, '取消 ' + oid + ' 品項');
+  bagUndo_(oid, String(l.商品ID), ps);
+  if (held.length) (DELHELD_ = DELHELD_ || []).push.apply(DELHELD_, held);
+  sh_('訂單明細').deleteRow(l._r);
+  // 重新計算訂單金額(與修改品項數量相同的方式)
+  o = ord_(oid);
+  var sub = 0; rows_('訂單明細').forEach(function (x) { if (String(x.訂單ID) === oid) sub += Number(x.小計); });
+  var on = cp_(o), oldSub = Number(o.商品金額) || 0, extra = '';
+  on.商品金額 = sub;
+  var rp = discReprice_(o, oldSub, sub); if (rp) { on.優惠折抵 = rp.amt; on.優惠名稱 = rp.name; on.折扣碼 = rp.code; extra += ';' + rp.msg; }
+  var cr = Number(o.購物金折抵) || 0, cap = Math.max(0, sub - (Number(on.優惠折抵) || 0));
+  if (cr > cap) { // 購物金折抵比新的商品金額多:多的退回購物金
+    var back = cr - cap, det = {}, ret = {}; try { det = JSON.parse(String(o.購物金明細 || '{}')) || {}; } catch (e) {}
+    Object.keys(det).reverse().forEach(function (k) { if (back <= 0) return; var x = Math.min(back, Number(det[k]) || 0); if (x > 0) { ret[k] = x; det[k] = Number(det[k]) - x; back -= x; if (!det[k]) delete det[k]; } });
+    refund_(JSON.stringify(ret)); on.購物金折抵 = cap; on.購物金明細 = JSON.stringify(det); extra += ';購物金退回 $' + (cr - cap);
+  }
+  on.總額 = tot_(sub, on, 0);
+  put_('訂單', o._r, on);
+  syncOrderStatus_(oid, u.acc);
+  var sm = o.姓名 + ',取消品項 ' + l.品名 + (l.規格 ? '(' + l.規格 + ')' : '') + '×' + l.數量 + ',訂單總額 ' + o.總額 + '→' + on.總額 + extra;
+  log_(u.acc, '刪除訂單品項', oid, sm);
+  major_(u.acc, '刪除訂單品項', oid, sm, snap);
+  return 'line';
+}
+/** 後台:取消訂單裡的單一品項 */
+function adminDeleteLine(tk, oid, pid) {
+  var u = me_(tk), how = ''; DELHELD_ = null;
+  lk_(function () { how = deleteLine_(u, String(oid), String(pid)); });
+  var res = adminOrders(tk); res.msg = (how === 'order' ? '這張訂單只有這個品項,已刪除整筆訂單 ' + oid : '已取消訂單 ' + oid + ' 的這個品項,訂單金額已重新計算') + heldMsg_(); return res;
 }
 var DELHELD_ = null; // 這次刪除訂單時,已到貨或已叫貨未到的預購品項轉成待到貨的庫存進貨(回報用)
 /** 已到貨、沒有訂單要的貨:新增一筆「待到貨」的庫存進貨(不上現貨),等老闆確認後改成已到貨才上架。回傳說明文字 */
