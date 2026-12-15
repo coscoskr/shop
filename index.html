@@ -182,6 +182,20 @@ dialog{padding:14px 16px}dialog h2{font-size:17px;margin:0 0 8px}#dlg p{margin:6
 .wishb{display:block;margin:10px 0 4px}.wishb b{display:block;font-size:14px;margin-bottom:4px;color:#b03a3a}.wishb small{display:block;font-size:13px;line-height:1.55;color:#8a7f79;margin:0 0 6px}.wishb textarea{width:100%;box-sizing:border-box;border:1px solid #e3cfc6;border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;background:#fffaf7;resize:vertical}.wishb.wc{margin:-2px 0 10px}.opr{color:#a29a95;font-size:.85em;margin-right:2px}.spr{color:#c0392b!important}.sbg{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;background:#c0392b;color:#fff;font-size:11px;font-weight:700;vertical-align:2px}.mr.xmg{position:relative;color:#fff!important;font-weight:700;border-bottom:0;background:linear-gradient(135deg,#a8262c,#c8423a 60%,#a8262c);background-image:radial-gradient(circle,rgba(255,255,255,.55) 1.2px,transparent 1.6px),linear-gradient(135deg,#a8262c,#c8423a 60%,#a8262c);background-size:18px 18px,auto;background-position:4px 6px,0 0}.mr.xmg small{font:italic 400 12px/1 Georgia,serif;opacity:.85;margin-left:6px;letter-spacing:.5px}.mr.xmg::after{content:'';position:absolute;left:0;right:0;bottom:0;height:5px;background:repeating-linear-gradient(-45deg,#fff 0 6px,#2f6b4f 6px 12px,#fff 12px 18px,#c8423a 18px 24px)}.ms.xms{background:#fbf5ee;border-left:4px solid #2f6b4f;background-image:radial-gradient(circle,rgba(47,107,79,.08) 1.4px,transparent 1.8px);background-size:22px 22px}.ms.xms .mr.xmi{color:#7a2a2a;border-bottom:1px dashed #ead8cc}.ms.xms .mr.xmi i{font-style:normal;display:inline-block;width:26px;text-align:center;margin-right:6px}.ms.xms .mr.xmi.on{color:#a8262c;font-weight:700;background:rgba(200,66,58,.08)}.pfc{margin:8px 0 4px;padding:8px 10px;border-radius:10px;background:var(--soft);font-size:13px;line-height:1.6}
 .tkr{background:#A95B4D;color:#fff;height:36px;overflow:hidden;font-size:14px;letter-spacing:.5px}.tkr ul{list-style:none;margin:0;padding:0}.tkr li{height:36px;display:flex;align-items:center;justify-content:center;padding:0 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
+<style id="navB">
+/* 分類列:白底細線分頁 */
+nav#nav{gap:0;padding:0 16px;justify-content:safe center;background:#fff;border-bottom:1px solid #F0DFD9}
+nav#nav button,body.xm nav#nav button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;box-shadow:none;padding:12px 11px 10px;font-size:14px;color:#4B3B37;min-height:44px}
+nav#nav button:hover{color:#A95B4D}
+nav#nav button.on,body.xm nav#nav button.on{background:none;color:#A95B4D;border-color:transparent;border-bottom-color:#A95B4D;font-weight:500;box-shadow:none}
+nav#nav button.xzc,nav#nav button.xzc.on{background:none;border:0;border-bottom:2px solid transparent;box-shadow:none;color:#B23A3A}
+nav#nav button.xzc.on{border-bottom-color:#B23A3A;font-weight:500}
+nav#nav button.xzc .xzi{animation:none}
+nav.sub{gap:4px;padding:10px 16px;justify-content:safe center;background:#fff}
+nav.sub button,nav.xzs button,body.xm nav.sub button{background:none;border:0;border-radius:0;box-shadow:none;font-size:13px;color:#8C7771;padding:4px 10px;min-height:36px}
+nav.sub button.on,nav.xzs button.on,body.xm nav.sub button.on{background:none;color:#A95B4D;font-weight:500;border:0;box-shadow:none}
+nav.xzs button,nav.xzs button.on{color:#9E2B2B}
+</style>
 </head>
 <body>
 <div id="tkr" class="tkr" hidden><ul></ul></div>
@@ -370,6 +384,7 @@ function svcHtml(pg) {
 function credNote() { var t = String((D && D.creditNote) || '').trim(); return t ? '<p class="ds" style="white-space:pre-line;font-size:.85em">' + esc(t) + '</p>' : ''; }
 /** 每周新品:這週一 00:00(台灣時間)之後上架的商品 */
 function wkStart() { var t = new Date(Date.now() + 8 * 3600e3), d = (t.getUTCDay() + 6) % 7; t = new Date(t.getTime() - d * 864e5); return t.toISOString().slice(0, 10) + ' 00:00:00'; }
+function navLbl(c) { var m = { '韓國美妝香氛保養品': '韓國美妝保養', '專櫃美妝香氛保養品': '專櫃美妝保養', '客訂商品下單區': '客訂下單區', 'bucks&leather代購': 'bucks&leather', 'ugg': 'UGG' }; c = c.replace('@', ''); return m[c] || c; }
 function catHit(pc, v, p) { if (v === '@每周新品') return !!p && String(p.at || '') >= wkStart(); if (v === '@現貨' || v === '@預購') return !!p && p.type === v.slice(1); if (v === '@品牌') return !!p && !!p.brand; if (v.indexOf('@品牌/') === 0) return !!p && p.brand === v.slice(4); return !v || pc.some(function (c) { return c === v || c.indexOf(v + '/') === 0; }); }
 function drawFt() {
   var b = (D && D.biz) || {}, l = (D && D.line) || {}, ft = $('#ft'), fab = $('#fab'), mk = document.querySelector('.hero .mkw'), i = [], k = [];
@@ -519,15 +534,21 @@ function nav() {
   MENU = { big: big, subs: subs }; drawMenu();
   var cur = cat.split('/')[0];
   var h = '<button data-a="cat" data-c="" class="' + (cat ? '' : 'on') + '">全部</button>';
- ['現貨', '預購'].forEach(function (t) {
-    if (D.products.some(function (p) { return p.type === t; })) h += '<button data-a="cat" data-c="@' + t + '" class="' + (cat === '@' + t ? 'on' : '') + '">' + t + '</button>';
-  });
+
   var XZI = '<svg class="xzi" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5v17M2.6 5.75l14.8 8.5M2.6 14.25l14.8-8.5M10 1.5l-2 2M10 1.5l2 2M10 18.5l-2-2M10 18.5l2-2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/></svg>';
   var XGI = '<svg class="xzi" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="8" width="14" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2 5.5h16v3H2zM10 5.5v12.5M10 5.5C8 1.5 4.5 2.5 6 5.5M10 5.5c2-4 5.5-3 4 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
   var isXz = function (c) { return c === '聖誕專區' || c.indexOf('聖誕專區/') === 0; };
-  big.forEach(function (c) { h += '<button data-a="cat" data-c="' + esc(c) + '" class="' + (cur === c ? 'on' : '') + (isXz(c) ? ' xzc' : '') + '">' + (isXz(c) ? XZI : '') + esc(c.replace('@', '')) + '</button>'; });
+  // 分類列順序:主要分類在前,品牌與「客訂」放最後;顯示名稱縮短(後台分類名稱不變)
+  var tail = big.filter(function (c) { return c === '@品牌' || c.indexOf('客訂') === 0; });
+  big.filter(function (c) { return tail.indexOf(c) < 0; }).concat(tail).forEach(function (c) { h += '<button data-a="cat" data-c="' + esc(c) + '" class="' + (cur === c ? 'on' : '') + (isXz(c) ? ' xzc' : '') + '">' + (isXz(c) ? XZI : '') + esc(navLbl(c)) + '</button>'; });
+  var hCat = h; h = '';
+  ['現貨', '預購'].forEach(function (t) {
+    if (D.products.some(function (p) { return p.type === t; })) h += '<button data-a="cat" data-c="@' + t + '" class="' + (cat === '@' + t ? 'on' : '') + '">' + t + '</button>';
+  });
+  // 現貨/預購 插在品牌前面
+  var pi = hCat.indexOf('data-c="@品牌"'); if (pi < 0) pi = hCat.indexOf('data-c="客訂'); if (pi >= 0) { pi = hCat.lastIndexOf('<button', pi); h = hCat.slice(0, pi) + h + hCat.slice(pi); } else h = hCat + h;
   if (cur && subs[cur]) {
-    h += '</nav><nav class="sub' + (isXz(cur) ? ' xzs' : '') + '"><button data-a="cat" data-c="' + esc(cur) + '" class="' + (cat === cur ? 'on' : '') + '">' + esc(cur.replace('@', '')) + '全部</button>';
+    h += '</nav><nav class="sub' + (isXz(cur) ? ' xzs' : '') + '"><button data-a="cat" data-c="' + esc(cur) + '" class="' + (cat === cur ? 'on' : '') + '">' + esc(navLbl(cur)) + '全部</button>';
     subs[cur].forEach(function (c) { h += '<button data-a="cat" data-c="' + esc(c) + '" class="' + (cat === c ? 'on' : '') + '">' + (isXz(c) ? XGI : '') + esc(c.split('/').slice(1).join('/')) + '</button>'; });
   }
   [].slice.call(document.querySelectorAll('nav.sub')).forEach(function (n) { n.remove(); });
