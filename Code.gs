@@ -287,14 +287,19 @@ function cbRdyTell_(res) {
   cbTell_('🛒 有現貨可以販售了:\n' + RDYN_.map(function (x) { return '・' + x.name + (x.spec ? '(' + x.spec + ')' : '') + ' 現貨 ' + x.qty + ' 件' + (x.re ? '(原本下架/已關團,已自動上架,只賣現貨)' : ''); }).join('\n') + '\n前台會顯示「有現貨」,客人下單先用現貨。');
   RDYN_ = [];
 }
-/** 有現貨了:商品下架中或已關團 → 自動上架,但預購名額設成 0(只賣現貨,不會重新開放預購);回傳是否有改 */
+/** 有現貨了(老闆規則:到貨上現貨之後就不再開著預購):
+ *  ・商品下架中或已關團 → 自動上架
+ *  ・預購名額(總數與各規格)全部設成 0、關團時間清掉 → 只賣現貨,不再開放預購
+ *  回傳 true = 原本下架/已關團、這次自動上架(通知用) */
 function rdyRelist_(p) {
-  if (p.上架 === 'Y' && !closed_(p)) return false;
-  var n = cp_(p), was = (p.上架 !== 'Y' ? '下架' : '') + (closed_(p) ? '已關團 ' + p.關團日期 : '');
-  n.上架 = 'Y'; n.關團日期 = ''; n.數量 = 0; n.上架時間 = '';
-  put_('商品', p._r, n); p.上架 = 'Y'; p.關團日期 = ''; p.數量 = 0;
-  log_('酷柏到貨', '現貨自動上架', String(p.商品ID) + ' ' + p.名稱, '原本' + was + ';有現貨了,自動上架(預購名額 0,只賣現貨)');
-  return true;
+  var sp0 = String(p.規格 || ''), sp1 = sp0 ? sp0.split('|').map(function (x) { var i = x.lastIndexOf('='); return (i > 0 && /^\d+$/.test(x.slice(i + 1)) ? x.slice(0, i) : x) + '=0'; }).join('|') : '';
+  var off = p.上架 !== 'Y' || closed_(p), open = String(p.數量) !== '0' || sp1 !== sp0 || String(p.關團日期 || '') !== '';
+  if (!off && !open) return false;
+  var n = cp_(p), was = (p.上架 !== 'Y' ? '下架' : '') + (closed_(p) ? '已關團 ' + p.關團日期 : '') || '預購還開著';
+  n.上架 = 'Y'; n.關團日期 = ''; n.數量 = 0; n.規格 = sp1; if (off) n.上架時間 = '';
+  put_('商品', p._r, n); p.上架 = 'Y'; p.關團日期 = ''; p.數量 = 0; p.規格 = sp1;
+  log_('酷柏到貨', off ? '現貨自動上架' : '關閉預購', String(p.商品ID) + ' ' + p.名稱, '原本' + was + ';有現貨了,' + (off ? '自動上架' : '') + '預購名額全部設 0(只賣現貨,不再開放預購)');
+  return off;
 }
 /** 每個預購商品目前的現貨 {商品ID: {規格: 件數}}(沒有規格的商品,規格是空字串) */
 function rdyAll_() {
