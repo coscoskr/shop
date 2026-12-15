@@ -359,6 +359,8 @@ function fnUsed_(pid, fn) {
   return n;
 }
 function fnPub_(pid, st) { var f = fnOf_(pid, st); if (!f) return null; return { n: f.n, price: f.price, left: Math.max(0, f.n - fnUsed_(pid, f)) }; }
+var NOBACK_ = '取消不回補 '; // 商品層級:這些規格(逗號分隔,* = 全部)取消或改規格時,不加回名額、不記庫存(例:廠商沒買到的顏色)
+function noBack_(pid, sp) { var v = String(settings_()[NOBACK_ + pid] || '').split(/[,,、]/).map(function (x) { return x.trim(); }).filter(String); return v.indexOf('*') >= 0 || v.indexOf(String(sp || '')) >= 0; }
 var NOCODE_ = '不適用折扣碼 '; // 商品層級:設定為 Y 的商品不能使用任何折扣碼(不算進折扣碼的折扣金額)
 var CODEX_ = '折扣碼排除 '; // 折扣碼不適用的分類(逗號分隔,例:精品),這些分類的商品不算進折扣 // 商品「原價」:比現在售價高時,前台用紅線劃掉顯示 // 商品下單許願/備註欄的提示文字(有設定才會在商品頁顯示輸入框)
 function limOf_(pid, st) { var n = Math.floor(Number((st || settings_())[LIM_ + pid] || 0)); return n > 0 ? n : 0; }
@@ -680,7 +682,7 @@ function adminProducts_() {
       stock: p.數量 === '' ? '' : Number(p.數量), arrival: p.到貨日期, desc: p.說明, tiers: String(p.階梯價 || ''),
       img: String(p.圖片 || ''), on: p.上架 === 'Y', close: String(p.關團日期 || ''), closed: closed_(p), xmzWait: p.上架 === 'Y' && xmzHide_(p), brand: String(p.品牌 || ''), vendor: String(i.廠商 || ''),
       cost: (i.成本 === undefined || i.成本 === '') ? '' : Number(i.成本), taxIncl: i.成本含稅 === 'Y',
-      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), wish: String(LIMS_[WISH_ + p.商品ID] || ''), was: Number(LIMS_[WAS_ + p.商品ID] || 0) || 0, nocode: String(LIMS_[NOCODE_ + p.商品ID] || '') === 'Y', fnN: (fnOf_(String(p.商品ID), LIMS_) || {}).n || '', fnP: (fnOf_(String(p.商品ID), LIMS_) || {}).price || '', limit: limOf_(p.商品ID, LIMS_)
+      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), wish: String(LIMS_[WISH_ + p.商品ID] || ''), was: Number(LIMS_[WAS_ + p.商品ID] || 0) || 0, nocode: String(LIMS_[NOCODE_ + p.商品ID] || '') === 'Y', noback: String(LIMS_[NOBACK_ + p.商品ID] || ''), fnN: (fnOf_(String(p.商品ID), LIMS_) || {}).n || '', fnP: (fnOf_(String(p.商品ID), LIMS_) || {}).price || '', limit: limOf_(p.商品ID, LIMS_)
     };
   });
 }
@@ -1064,9 +1066,11 @@ function adminSaveProduct(tk, d) {
         if (Math.round(Number(fnP)) >= price) throw new Error('「前幾件特價」的價格要比單價 $' + price + ' 低'); fn1 = Math.floor(Number(fnN)) + ',' + Math.round(Number(fnP)); }
       if (fn1 !== fn0) setSet_(FN_ + id, fn1);
     }
+    var nb0 = String(settings_()[NOBACK_ + id] || ''), nb1 = d.noback === undefined ? nb0 : t_(d.noback, 200).split(/[,,、]/).map(function (x) { return x.trim(); }).filter(String).join(',');
+    if (nb1 !== nb0) setSet_(NOBACK_ + id, nb1);
     var nc0 = String(settings_()[NOCODE_ + id] || '') === 'Y', nc1 = d.nocode === undefined ? nc0 : !!d.nocode;
     if (nc1 !== nc0) setSet_(NOCODE_ + id, nc1 ? 'Y' : '');
-    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), fn1 !== fn0 ? '前N件特價:' + (fn0 || '無') + '→' + (fn1 || '無') : '', lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', fillN ? '已下單沒成本的 ' + fillN + ' 件補上成本 ' + inn.成本 : '', nc1 !== nc0 ? (nc1 ? '設為不能使用折扣碼' : '取消不能使用折扣碼') : '', rdyMv].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
+    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), nb1 !== nb0 ? '取消不回補:' + (nb0 || '無') + '→' + (nb1 || '無') : '', fn1 !== fn0 ? '前N件特價:' + (fn0 || '無') + '→' + (fn1 || '無') : '', lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', fillN ? '已下單沒成本的 ' + fillN + ' 件補上成本 ' + inn.成本 : '', nc1 !== nc0 ? (nc1 ? '設為不能使用折扣碼' : '取消不能使用折扣碼') : '', rdyMv].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
     [].concat(d.cb || []).slice(0, 20).forEach(function (x) { if (x && x.proid) cbBindDo_(u, id, x); }); // 同一次儲存一起綁定酷柏商品(可一次綁多個顏色;規格不對會整筆不存,畫面會顯示原因)
     return adminProducts_();
   } finally { L.releaseLock(); }
@@ -2134,9 +2138,12 @@ function adminEditLineFull(tk, oid, pid, d) {
       if (av !== null && newSp === oldSp && delta > 0 && av - delta < 0) throw new Error(rdyIs_(p) ? '預購名額不足,最多還能加 ' + av + ' 件(已到貨的品項會改從現貨扣)' : '商品庫存不足,最多還能加 ' + av + ' 件');
       if (av !== null && newSp !== oldSp && av < q) throw new Error('「' + newSp + '」庫存不足,只剩 ' + av + ' 件');
       var st0 = [String(p.數量), String(p.規格 || '')];
-      adjStock_(p, oldSp, Number(l.數量)); adjStock_(p, newSp, -q);
+      var nb = noBack_(String(p.商品ID), oldSp); // 取消不回補的規格:改掉/減少的件數不加回名額
+      if (newSp === oldSp) { if (!(nb && delta < 0)) adjStock_(p, oldSp, -delta); } else { if (!nb) adjStock_(p, oldSp, Number(l.數量)); adjStock_(p, newSp, -q); }
+
       if (String(p.數量) !== st0[0]) stkNote = ';商品庫存:' + st0[0] + '→' + p.數量;
       else if (String(p.規格 || '') !== st0[1]) stkNote = ';規格庫存:' + st0[1] + '→' + (p.規格 || '');
+      if (nb) stkNote += ';' + (oldSp || '原規格') + ' 設定取消不回補,名額不加回';
     }
     var extra = stkNote, newInfo = null;
     if (!d.keep) {
@@ -2295,6 +2302,7 @@ function deleteOrder_(u, oid) {
  *  ・其他(還沒叫貨的預購、現貨)→ 加回預購名額/現貨庫存 */
 function lineUndo_(u, oid, p, l, held, why) {
   if (!p) return;
+  if (noBack_(String(p.商品ID), l.規格)) { held.push('「' + p.名稱 + (l.規格 ? ' ' + l.規格 : '') + '」設定為取消不回補:不加回名額、不記庫存'); return; }
   (function () {
     // 預購商品已經到貨(貨在手上):不加回預購名額,記成「待到貨」的庫存進貨,等老闆確認要不要上現貨
     if (String(l.到貨狀態) === '已到貨' && rdyIs_(p) && !rdyLine_(p, l)) { held.push(holdStock_(p, l, u.acc, why + ' 多出來')); return; }

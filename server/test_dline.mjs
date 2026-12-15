@@ -45,4 +45,15 @@ ok(Number(DB['購物金'].find(g => g.seq === 'G1').remaining) === 900, '多的�
 ok(DB['重大事件'].some(e => e.type === '刪除訂單品項' || e.類型 === '刪除訂單品項' || JSON.stringify(e).includes('刪除訂單品項')), '重大事件有記錄');
 r = await call('adminDeleteLine', tk, oid, B); ok(r.ok && /整筆/.test(r.result.msg), '最後一個品項刪整筆 ' + r.result.msg);
 ok(!DB['訂單'].some(o => o.order_id === oid) && stockOf(B) === 5, '訂單刪除、名額加回');
+// 取消不回補:藍色取消/改色都不加回名額、不記庫存
+r = await call('adminSaveProduct', tk, { name: '老帽', price: 900, specs: [{ n: '藍色', q: 3 }, { n: '黑色', q: 5 }], type: '預購', tiers: '', cats: ['帽'], on: true, vendor: 'B', cost: 500, taxIncl: true, source: 'KR', newBrand: 'K', noback: '藍色' });
+ok(r.ok, 'save noback ' + (r.error || ''));
+r = await call('getShop'); const H = r.result.products.find(p => p.name === '老帽').id;
+const spq = () => DB['商品'].find(p => p.id === H).specs;
+await call('placeOrder', { email: 'a@b.co', name: '甲', phone: '0911000444', items: [{ id: H + '~藍色', qty: 1 }, { id: H + '~黑色', qty: 1 }] }); const OA = DB['訂單'][DB['訂單'].length - 1].order_id;
+await call('placeOrder', { email: 'a@b.co', name: '乙', phone: '0911000555', items: [{ id: H + '~藍色', qty: 1 }] }); const OB = DB['訂單'][DB['訂單'].length - 1].order_id;
+ok(spq() === '藍色=1|黑色=4', '下單後 ' + spq());
+r = await call('adminDeleteLine', tk, OA, H + '~藍色'); ok(r.ok && spq() === '藍色=1|黑色=4', '取消藍色不回補 ' + spq());
+r = await call('adminEditLineFull', tk, OB, H + '~藍色', { qty: 1, unit: 900, keep: false, name: '老帽', spec: '黑色', type: '預購', arr: '待到貨', vendor: 'B', cost: 500, tax: true, src: 'KR' });
+ok(r.ok && spq() === '藍色=1|黑色=3', '藍色改黑色不回補 ' + spq() + (r.error || ''));
 console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
