@@ -464,7 +464,7 @@ export async function handleCoolbau({ rawBody, signature, db, env }) {
     const props = Object.assign({}, env.props || {}, dbProps);
     if (!envSecret || props.COOLBAU_ARR_SECRET !== envSecret) { bad = await cbAuth(props.COOLBAU_ARR_SECRET, rawBody, signature, d); if (bad) return; }
     const rt = createRuntime({ H: code.H, tableData, kv, props, fetchMap: {} });
-    out = withRt(rt, () => (d.type === 'poke' ? (function () { code.INTERNAL.cbRdyReset_(); var ga = code.INTERNAL.cbPendAuto_(); if (ga) code.INTERNAL.cbTell_(ga); var rr = {}; code.INTERNAL.cbRdyTell_(rr); return { ok: true, poke: true, added: 0, auto: ga ? 1 : 0, pending: code.INTERNAL.cbPend_().length }; })() : d.type === 'cost' ? code.INTERNAL.cbCostIn_(d) : d.type === 'revert' ? code.INTERNAL.cbRevIn_(d) : code.INTERNAL.cbArrIn_(d)));
+    out = withRt(rt, () => (d.type === 'poke' ? (function () { code.INTERNAL.cbRdyReset_(); code.INTERNAL.cbDefFlush_(code.INTERNAL.cbDefGet_()); var ga = code.INTERNAL.cbPendAuto_(); if (ga) code.INTERNAL.cbTell_(ga); var rr = {}; code.INTERNAL.cbRdyTell_(rr); return { ok: true, poke: true, added: 0, auto: ga ? 1 : 0, pending: code.INTERNAL.cbPend_().length }; })() : d.type === 'cost' ? code.INTERNAL.cbCostIn_(d) : d.type === 'revert' ? code.INTERNAL.cbRevIn_(d) : code.INTERNAL.cbArrIn_(d)));
     await tx.commit(rt.collectOps(), rt.kvOps);
     rt.fetchQueue.forEach((f) => after.push({ type: 'fetch', f }));
     rt.mailQueue.forEach((m) => after.push({ type: 'mail', m }));
@@ -473,7 +473,7 @@ export async function handleCoolbau({ rawBody, signature, db, env }) {
   const later = (async () => {
     await runAfter(after, env);
     // 有第一次出現的品項(或酷柏每天提醒一次):配對後把預覽傳給到貨管理員
-    if (out.pending > 0 && (out.added > 0 || out.poke)) { try { await runCoolbauJob({ db, env }); } catch (e) { console.error('coolbau job error', e); } }
+    if (out.pending > 0 && !out.more && (out.added > 0 || out.poke || out.ask)) { try { await runCoolbauJob({ db, env }); } catch (e) { console.error('coolbau job error', e); } }
   })();
   return { status: 200, body: out, later };
 }
