@@ -10,6 +10,6 @@ out = ['// 由 Code.gs 自動產生(build.py),請不要直接修改;要改請改
        'export const API = {' + ', '.join(pub) + '};',
        'export const INTERNAL = {' + ', '.join(names) + '};',
        'export { H };',
-       'export function __reset() { SS_ = null; SHC_ = {}; RC_ = {}; }', '']
+       'export function __reset() { SS_ = null; SHC_ = {}; RC_ = {}; CBDF_ = null; }', '']
 open(sys.argv[2], 'w', encoding='utf-8').write('\n'.join(out))
 print('public API:', len(pub), 'internal:', len(names))
