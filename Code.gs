@@ -2606,7 +2606,22 @@ function adminDeleteShip(tk, sid) {
 /* ---------- 電子發票(綠界):實際連線在 server/core.js,這裡只負責整理資料與寫回 ---------- */
 var INV_DONE = ['已出貨', '已取貨', '已自取付款'];
 /** 款項有沒有進要開發票的帳戶:刷卡(綠界撥款)、賣貨便都算;匯款要收款帳號是設定的帳戶(預設含「富邦」);付現金不開。回傳 '' = 要開 */
+var NOINV_KEY = '不開發票會員'; // 設定:不開發票的會員 LINE ID(逗號分隔)
+function noInvSet_() { var o = {}; String(settings_()[NOINV_KEY] || '').split(',').forEach(function (x) { x = x.trim(); if (x) o[x] = 1; }); return o; }
+/** 後台:設定這位會員的出貨單都不開發票(on=true)或恢復開(on=false) */
+function adminSetNoInv(tk, lid, on) {
+  var u = me_(tk); lid = String(lid || '');
+  lk_(function () {
+    var m = memberRow_(lid); if (!m) throw new Error('找不到會員');
+    var o = noInvSet_(), was = !!o[lid]; if (was === !!on) return;
+    if (on) o[lid] = 1; else delete o[lid];
+    setSet_(NOINV_KEY, Object.keys(o).join(','));
+    log_(u.acc, '修改會員', String(m.暱稱 || lid) + (m.姓名 ? '(' + m.姓名 + ')' : ''), on ? '設定不開發票' : '取消不開發票(恢復開發票)');
+  });
+  return adminMembers(tk);
+}
 function invPayWhy_(s) {
+  if (noInvSet_()[String(s['LINE ID'] || '')]) return '這位會員設定不開發票';
   var p = String(s.付款方式), kw = String(settings_()['發票收款帳號'] || '富邦').trim() || '富邦';
   if (p === '刷卡' || p === '賣貨便') return '';
   if (p === '匯款') return String(s.收款帳號 || '').indexOf(kw) >= 0 ? '' : '匯款不是匯到' + kw + '帳戶(收款帳號:' + (String(s.收款帳號 || '').split('\n')[0].replace(/^銀行:/, '') || '未記錄') + '),不開發票';
@@ -5147,7 +5162,7 @@ function adminMembers(tk) {
     levels: levels_().map(function (r) { return String(r.等級); }),
     members: rows_('會員').reverse().map(function (m) {
       var k = String(m['LINE ID']);
-      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), carrier: String(m.發票載具 || ''), lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', balance: balance_(k), orders: cnt[k] || 0, spent: spent[k] || 0 };
+      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), carrier: String(m.發票載具 || ''), noInv: !!noInvSet_()[k], lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', balance: balance_(k), orders: cnt[k] || 0, spent: spent[k] || 0 };
     })
   };
 }

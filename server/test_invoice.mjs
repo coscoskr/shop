@@ -124,4 +124,7 @@ DB['出貨單'].push(ship('V9', '已出貨', { line_id: 'UCAR', inv_tax_id: '220
   r = await call('adminIssueInvoice', tk, ['V9']);
   const d = seen.slice(nv).filter(x => /\/Issue$/.test(x.url)).map(x => x.d)[0] || {};
   ok(r.ok && d.CustomerIdentifier === '22099131' && d.Print === '1' && d.CarrierType === '' && d.CarrierNum === '' && d.Donation === '0' && d.CustomerName === '台灣積體電路' && d.CustomerAddr === '電子郵件寄送' && d.CustomerEmail === 'ap@tsmc.com', '統編發票:寄 Email,不存載具 ' + JSON.stringify([d.CustomerIdentifier, d.Print, d.CarrierType, d.CustomerName, d.CustomerAddr, d.CustomerEmail])); }
+{ const I = code.INTERNAL, s0 = { 付款方式: '刷卡', 狀態: '已出貨', 配送方式: '宅配', 'LINE ID': 'UNOINV' };
+  ok(I.invPayWhy_(s0) === '', '一般會員要開');
+}
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
