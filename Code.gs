@@ -1522,7 +1522,7 @@ function memberChangePay(tk, sid, d) {
     var n = cp_(s), oldPay = String(s.付款方式), oldFee = Number(s.運費) || 0;
     if (oldPay === pay && String(s.付款類型 || '') === kind) { out = 'same'; return; }
     n.付款方式 = pay; n.付款類型 = kind; n.狀態 = PAY[pay]; n.收款帳號 = pay === '匯款' ? String(settings_().匯款資訊 || '') : '';
-    if (!String(s.物流 || '')) n.物流 = defCo_(pay, s.配送方式);
+    if (!String(s.物流 || '') || (!String(s.綠界物流ID || '') && cvsCo_(s.收件資訊) && String(s.物流) !== cvsCo_(s.收件資訊))) n.物流 = defCo_(pay, s.配送方式, s.收件資訊);
     if ((oldPay === '賣貨便') !== (pay === '賣貨便')) n.運費 = feeFor_(m, pay, Number(s.商品金額) - Number(s.優惠折抵 || 0), String(s.訂單ID).split(','), [s.出貨單ID]); // 賣貨便運費和店到店不同
     n.總額 = Math.max(0, Number(s.商品金額) - Number(s.優惠折抵 || 0) - Number(s.購物金折抵 || 0)) + Number(n.運費 || 0);
     n.狀態 = st0_(pay, n.總額);
@@ -2009,7 +2009,9 @@ var FLOW = {
 /** 出貨單沒填物流時的預設:賣貨便 → 7-11;宅配 → 新竹物流 */
 /** 出貨單的分筆匯款明細(JSON [[金額,後五碼,日期],...]) */
 function rparts_(v) { try { var a = JSON.parse(String(v || '') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-function defCo_(pay, method) { return pay === '賣貨便' ? '7-11' : method === '宅配' ? '新竹物流' : ''; }
+/** 預設物流:店到店依客人選的超商(收件資訊「【店到店】全家…」→全家);沒有門市資料的賣貨便預設 7-11;宅配用新竹物流 */
+function defCo_(pay, method, ship) { var c = cvsCo_(ship); if (c && (method === '店到店' || pay === '賣貨便')) return c; return pay === '賣貨便' ? '7-11' : method === '宅配' ? '新竹物流' : ''; }
+function cvsCo_(ship) { var m = String(ship || '').match(/^【店到店】(7-11|全家)/); return m ? m[1] : ''; }
 function lk_(fn) { var L = LockService.getScriptLock(); L.waitLock(20000); try { return fn(); } finally { L.releaseLock(); } }
 /** 自取付現金的金額上限(設定「付現金上限」,預設 2000):客人建立出貨單時,應付金額超過就只能匯款或刷卡 */
 /** UGG 鞋子(鞋/靴,不含圍巾、包包、吊飾)一張出貨單 2 雙以上:超商店到店放不下,只能宅配(自取不受限) */
@@ -2473,7 +2475,7 @@ function adminCreateShip(tk, items, d) {
     var lines = pickLines_(null, items), c = shipCalc_(lines, { pay: d.pay, method: d.method }), o0 = ord_(String(lines[0].訂單ID));
     lines.forEach(function (l) { var ox = ord_(String(l.訂單ID)); if (String(ox['LINE ID'] || '') !== String(o0['LINE ID'] || '') || nz_(ox.電話) !== nz_(o0.電話)) throw new Error('一張出貨單只能合併同一位客人的訂單'); });
     var sid = seq_('出貨單', 'S'), oids = {}; lines.forEach(function (l) { oids[String(l.訂單ID)] = 1; });
-    put_('出貨單', 0, { '出貨單ID': sid, '訂單ID': Object.keys(oids).join(','), '狀態': st0_(d.pay, c.total), '物流': t_(d.co, 30) || defCo_(d.pay, d.method), '物流單號': t_(d.no, 40), '品項': lines.map(function (l) { return l.品名 + '×' + l.數量; }).join('、'), '建立時間': now_(), '出貨時間': '',
+    put_('出貨單', 0, { '出貨單ID': sid, '訂單ID': Object.keys(oids).join(','), '狀態': st0_(d.pay, c.total), '物流': t_(d.co, 30) || defCo_(d.pay, d.method, d.ship), '物流單號': t_(d.no, 40), '品項': lines.map(function (l) { return l.品名 + '×' + l.數量; }).join('、'), '建立時間': now_(), '出貨時間': '',
       'LINE ID': String(o0['LINE ID'] || ''), '姓名': String(o0.姓名), '電話': String(d.phone || o0.電話), '付款方式': d.pay, '收件資訊': t_(d.ship, 200), '備註': t_(d.note, 200), '商品金額': c.sub, '優惠折抵': c.disc, '購物金折抵': c.cred, '運費': c.fee, '總額': c.total,
       '付款連結': '', '匯款後五碼': '', '會員等級': String(o0.會員等級 || ''), '折抵明細': JSON.stringify(c.alloc) });
     lines.forEach(function (l) { var n = cp_(l); n.出貨單ID = sid; put_('訂單明細', l._r, n); });
@@ -2540,7 +2542,7 @@ function adminUpdateShip(tk, sid, d) {
     }
     var link = t_(d.link, 500); if (link && !/^https:\/\//.test(link)) throw new Error('付款連結需以 https:// 開頭');
     var n = cp_(s);
-    n.付款方式 = payNew; n.狀態 = d.st; if (payChanged && payNew === '匯款') n.收款帳號 = String(settings_().匯款資訊 || ''); n.物流 = t_(d.co, 30) || defCo_(payNew, mNew); /* 賣貨便只寄 7-11、宅配用新竹物流 */ n.物流單號 = t_(d.no, 40); n.付款連結 = link; if (d.last5 !== undefined) n.匯款後五碼 = t_(d.last5, 5); if (d.rdate !== undefined) { var rd = String(d.rdate || ''); if (rd && !/^\d{4}-\d{2}-\d{2}$/.test(rd)) throw new Error('匯款日期格式不正確'); n.匯款日期 = rd; }
+    n.付款方式 = payNew; n.狀態 = d.st; if (payChanged && payNew === '匯款') n.收款帳號 = String(settings_().匯款資訊 || ''); n.物流 = t_(d.co, 30) || defCo_(payNew, mNew, ship); if (!String(s.綠界物流ID || '') && cvsCo_(ship) && /^(7-11|全家)$/.test(String(n.物流))) n.物流 = cvsCo_(ship); // 店到店:物流跟著門市的超商走(改門市時不會留著舊的 7-11) /* 賣貨便只寄 7-11、宅配用新竹物流 */ n.物流單號 = t_(d.no, 40); n.付款連結 = link; if (d.last5 !== undefined) n.匯款後五碼 = t_(d.last5, 5); if (d.rdate !== undefined) { var rd = String(d.rdate || ''); if (rd && !/^\d{4}-\d{2}-\d{2}$/.test(rd)) throw new Error('匯款日期格式不正確'); n.匯款日期 = rd; }
     if (d.rparts !== undefined) { // 分多筆匯款:每筆 [金額, 後五碼, 日期];後五碼/匯款日期欄位用最後一筆
       var rp = (Array.isArray(d.rparts) ? d.rparts : []).slice(0, 10).map(function (x) { var a = Math.round(Number(x && x[0]) || 0), l = t_(x && x[1], 5), dt = String(x && x[2] || ''); if (dt && !/^\d{4}-\d{2}-\d{2}$/.test(dt)) throw new Error('匯款日期格式不正確'); return [a, l, dt]; }).filter(function (x) { return x[0] > 0 || x[1] || x[2]; });
       n.匯款明細 = rp.length ? JSON.stringify(rp) : '';
@@ -3552,7 +3554,7 @@ function memberCreateShip0_(tk, items, d) {
     var cdetail = c.pick > 0 ? spend_(ctx.lid, c.pick, c.normCap) : {};
     sid = seq_('出貨單', 'S');
     var oids = {}; lines.forEach(function (l) { oids[String(l.訂單ID)] = 1; });
-    put_('出貨單', 0, { '出貨單ID': sid, '訂單ID': Object.keys(oids).join(','), '狀態': st0_(pay, c.total), '物流': defCo_(pay, method), '物流單號': '', '品項': lines.map(function (l) { return l.品名 + '×' + l.數量; }).join('、'), '建立時間': now_(), '出貨時間': '',
+    put_('出貨單', 0, { '出貨單ID': sid, '訂單ID': Object.keys(oids).join(','), '狀態': st0_(pay, c.total), '物流': defCo_(pay, method, ship), '物流單號': '', '品項': lines.map(function (l) { return l.品名 + '×' + l.數量; }).join('、'), '建立時間': now_(), '出貨時間': '',
       'LINE ID': ctx.lid || '', '姓名': String(o0.姓名), '電話': phone, '付款方式': pay, '收件資訊': ship, '備註': t_(d.note, 200), '商品金額': c.sub, '優惠折抵': c.disc, '購物金折抵': c.cred + c.pick, '運費': c.fee, '總額': c.total,
       '付款連結': '', '匯款後五碼': '', '會員等級': String(o0.會員等級 || ''), '折抵明細': JSON.stringify(c.alloc), '配送方式': method, '購物金明細': JSON.stringify(cdetail), '收款帳號': pay === '匯款' ? String(settings_().匯款資訊 || '') : '', '付款類型': pay === '刷卡' ? kindOk_(d) : '', '統一編號': tax ? tax.id : '', '發票抬頭': tax ? tax.title : '', '發票地址': tax ? tax.addr : '', '發票Email': tax ? tax.email : '' });
     if (tax) taxRemember_(ctx.lid, tax);
@@ -3737,7 +3739,7 @@ function adminCreateShipFor(tk, items, d) {
     sid = seq_('出貨單', 'S');
     var oids = {}; lines.forEach(function (l) { oids[String(l.訂單ID)] = 1; });
     itemsTxt = lines.map(function (l) { return l.品名 + '×' + l.數量; }).join('、'); total = c.total; name = String(o0.姓名); lidOut = ctx.lid || ''; oidsOut = Object.keys(oids).join(',');
-    put_('出貨單', 0, { '出貨單ID': sid, '訂單ID': oidsOut, '狀態': st0_(pay, c.total), '物流': defCo_(pay, method), '物流單號': '', '品項': itemsTxt, '建立時間': now_(), '出貨時間': '',
+    put_('出貨單', 0, { '出貨單ID': sid, '訂單ID': oidsOut, '狀態': st0_(pay, c.total), '物流': defCo_(pay, method, ship), '物流單號': '', '品項': itemsTxt, '建立時間': now_(), '出貨時間': '',
       'LINE ID': ctx.lid || '', '姓名': name, '電話': phone, '付款方式': pay, '收件資訊': ship, '備註': t_(d.note, 200), '商品金額': c.sub, '優惠折抵': c.disc, '購物金折抵': c.cred + c.pick, '運費': c.fee, '總額': c.total,
       '付款連結': '', '匯款後五碼': '', '會員等級': String(o0.會員等級 || ''), '折抵明細': JSON.stringify(c.alloc), '配送方式': method, '購物金明細': JSON.stringify(cdetail), '收款帳號': pay === '匯款' ? String(settings_().匯款資訊 || '') : '', '統一編號': tax ? tax.id : '', '發票抬頭': tax ? tax.title : '', '發票地址': tax ? tax.addr : '', '發票Email': tax ? tax.email : '' });
     if (tax) taxRemember_(ctx.lid, tax);

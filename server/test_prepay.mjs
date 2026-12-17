@@ -61,4 +61,10 @@ r = await call('adminBatchArrival', tk, [L.key], '已到貨', false); ok(r.ok &&
 r = await call('adminBatchShipStatus', tk, [S.ship_id], '已出貨'); ok(DB['出貨單'].find(x => x.ship_id === S.ship_id).status === '已出貨', '到貨後可出貨 ' + r.result.msg);
 // 取消先付款
 r = await call('adminSetLevel', tk, lid, '一般會員', '', false, false, false); ok(DB['會員'].find(m => m.line_id === lid).pay_limit === '', '取消先付款');
+// 店到店選全家:物流要顯示全家
+r = await call('placeOrder', { email: 'c@b.co', name: '馮譜嘉', phone: '0966515931', items: [{ id: B, qty: 1 }] });
+const O2 = DB['訂單'][DB['訂單'].length - 1].order_id; DB['訂單明細'].filter(l => l.order_id === O2).forEach(l => { l.arrival_status = '已到貨'; l.shippable = 'Y'; });
+r = await call('memberCreateShip', 'Lt0966515931', [{ oid: O2, pid: B }], { method: '店到店', pay: '賣貨便', cvs: '全家', store: '全家土城莊園店', cvsid: '024053', paytest: true, rname: '馮譜嘉', name: '馮譜嘉', phone: '0966515931' });
+ok(r.ok, 'cvs ship ' + (r.error || ''));
+ok(DB['出貨單'][DB['出貨單'].length - 1].carrier === '全家', '全家門市物流顯示全家:' + DB['出貨單'][DB['出貨單'].length - 1].carrier);
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
