@@ -945,13 +945,21 @@ function cbBind(p, id) {
     return hit.length === 1 ? hit[0] : (s.plain && l.length <= 1 ? (l[0] || '') : '__none');
   };
   var autoHits = function (x) { return (x.specs || []).filter(function (s) { return autoMap(x, s) !== '__none'; }).length; };
-  var mapHtml = function (x, keep) {
+  var mapHtml = function (x, keep, i) {
+    if (!x.single && !sl().length && (x.specs || []).length) // 酷柏有規格、這個商品還沒設規格:先把規格加上才能對應
+      return '<div class="cbmap" style="margin:6px 0 0 24px"><span class="er" style="display:inline">這個商品還沒有設定規格,沒辦法對應酷柏的規格。</span><br><button type="button" class="btn" data-cbadd="' + i + '" style="margin-top:6px">把酷柏的規格(' + esc(x.specs.map(function (s) { return s.title; }).join(' / ')) + ')加到這個商品</button></div>';
     if (x.single) return '<div class="cbmap" style="margin:6px 0 0 24px">整個商品對到:' + specSel(keep && keep['*'] != null ? keep['*'] : (sl().length === 1 ? sl()[0] : '')) + '</div>';
     return '<div class="cbmap" style="margin:6px 0 0 24px"><div class="m">每個酷柏規格對到這個商品的哪個規格(已依顏色和尺寸自動帶入,請確認):</div><table style="border-collapse:collapse">' + (x.specs || []).map(function (s) {
       var cur = keep && keep[s.id] != null ? keep[s.id] : autoMap(x, s);
       return '<tr data-sid="' + esc(s.id) + '"><td style="padding:3px 12px 3px 0">' + esc(s.title) + (s.bound ? '<br><span class="m">目前:' + esc(s.bound) + '</span>' : '') + '</td><td style="padding:3px 0">' + specSel(cur, true) + '</td></tr>';
     }).join('') + '</table></div>';
   };
+  res.addEventListener('click', function (e) {
+    var i = e.target.dataset && e.target.dataset.cbadd; if (i == null) return;
+    var x = list[Number(i)]; if (!x) return;
+    var have = sl(); (x.specs || []).forEach(function (s) { if (have.indexOf(s.title) < 0) SPL.push({ n: s.title, q: '' }); });
+    SPL = SPL.filter(function (y) { return String(y.n).trim(); }); drawSpecs(); drawList(); tell('已加上規格,記得按「儲存」');
+  });
   var keepNow = function (i) { var k = {}, w = res.querySelector('[data-cbi="' + i + '"]'); if (!w) return null; w.querySelectorAll('[data-sid]').forEach(function (r) { k[r.dataset.sid] = r.querySelector('select').value; }); var s1 = w.querySelector('.cbmap > select'); if (s1) k['*'] = s1.value; return k; };
   var drawList = function (note) {
     if (!list.length) { res.innerHTML = note ? '<p class="m">' + note + '</p>' : ''; return; }
@@ -960,7 +968,7 @@ function cbBind(p, id) {
     res.innerHTML = (note ? '<p class="m" style="margin:6px 0 0">' + note + '</p>' : '') + list.map(function (x, i) {
       var on = !!sel[i];
       return '<div data-cbi="' + i + '" style="border:1px solid ' + (on ? '#8a7a6d' : '#e6dcd3') + ';border-radius:8px;padding:8px;margin-top:6px"><label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" name="cbpick" value="' + i + '"' + (on ? ' checked' : '') + ' style="margin-top:4px"><span>' + esc(x.title) + ' <span class="m">酷柏編號 ' + esc(x.id) + '・' + (x.on ? '上架中' : '已下架') + (bi[x.id] ? '・已綁定到這個商品(勾選會重新綁定)' : '') + '</span>' +
-        (x.bound && !bi[x.id] ? '<br><span class="m">目前綁定:' + esc(x.bound) + '</span>' : '') + '<br><span class="m" style="font-size:12px">規格:' + esc((x.specs || []).map(function (s) { return s.title; }).join(' / ') || '(無)') + '</span></span></label>' + (on ? mapHtml(x, keep[i]) : '') + '</div>';
+        (x.bound && !bi[x.id] ? '<br><span class="m">目前綁定:' + esc(x.bound) + '</span>' : '') + '<br><span class="m" style="font-size:12px">規格:' + esc((x.specs || []).map(function (s) { return s.title; }).join(' / ') || '(無)') + '</span></span></label>' + (on ? mapHtml(x, keep[i], i) : '') + '</div>';
     }).join('') + '<p class="m" style="margin:6px 0 0">可以勾選多個顏色;都不勾就不綁定。按「儲存」時一起綁定。</p>';
   };
   var pickAuto = function () { // 同款(貨號相同)而且顏色、尺寸對得上的:全部自動勾選;沒有貨號才用品名找唯一的一個
