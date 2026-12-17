@@ -429,10 +429,17 @@ function saleOf_(p) {
   var best = null, pc = cs_(p.類別);
   saleActs_().forEach(function (a) {
     var ok = a.範圍 === '全館' || (a.範圍 === '類別' && catHit_(pc, cs_(a.範圍值))) || (a.範圍 === '商品' && cs_(a.範圍值).indexOf(String(p.商品ID)) >= 0);
-    if (ok && (!best || Number(a.數值) < best.v)) best = { v: Number(a.數值), name: String(a.名稱) };
+    if (ok && (!best || Number(a.數值) < best.v)) best = { v: Number(a.數值), name: String(a.名稱), xz: a.範圍 === '類別' && cs_(a.範圍值).every(isXz_) };
   });
   if (!best) return null;
-  return { price: Math.round(Number(p.單價) * best.v / 100), pct: best.v, name: best.name };
+  var r = { price: Math.round(Number(p.單價) * best.v / 100), pct: best.v, name: best.name };
+  // 聖誕專區的折扣只給現貨:預購型態的商品,只有「用現貨出」的件數打折,預購的件數照原價;完全沒現貨就不顯示折扣價
+  if (best.xz && rdyIs_(p)) {
+    var rd = (RDYC_ || (RDYC_ = rdyAll_()))[String(p.商品ID)];
+    if (!rd || !Object.keys(rd).some(function (k) { return rd[k] > 0; })) return null;
+    r.rdy = true;
+  }
+  return r;
 }
 function xmzCats_(p) { var c = cs_(p.類別); return !XMZPV_ && c.some(isXz_) && xmzOff_() ? c.filter(function (x) { return !isXz_(x); }) : c; }
 function pub_(p) {
@@ -522,14 +529,14 @@ function placeCore_(want, ctx, o, name, phone, email, who, notePre) {
       // 預購商品:這個規格有現貨就先用現貨(已到貨、可出貨、不佔預購名額);現貨不夠這筆的數量就拆成兩列——現貨一列、剩下的預購一列
       var inn0 = innM[String(p.商品ID)] || {}, sp0 = l[3] || '';
       var rq = inStock ? 0 : Math.min(l[1], rdyQty_(rdyGet_(String(p.商品ID)), sp0)), pre = l[1] - rq;
-      var mk = function (id, qty, rc) {
-        var st = inStock || rc !== null;
+      var mk = function (id, qty, rc, u) {
+        var st = inStock || rc !== null; if (u === undefined) u = l[2];
         var kc = st ? null : kTakePending_(String(p.商品ID), sp0, qty); // 有多叫、還沒到的庫存:直接分給這筆,算已叫貨
-        put_('訂單明細', 0, { '訂單ID': oid, '商品ID': id, '規格': sp0, '品名': p.名稱, '數量': qty, '單價': l[2], '小計': qty * l[2], '到貨狀態': st ? '已到貨' : '待到貨', '可出貨': st ? 'Y' : 'N', '型態': rc !== null ? '現貨' : p.銷售型態,
+        put_('訂單明細', 0, { '訂單ID': oid, '商品ID': id, '規格': sp0, '品名': p.名稱, '數量': qty, '單價': u, '小計': qty * u, '到貨狀態': st ? '已到貨' : '待到貨', '可出貨': st ? 'Y' : 'N', '型態': rc !== null ? '現貨' : p.銷售型態,
           '廠商': inn0.廠商 || '', '成本': (rc !== null && rc !== '') ? rc : (kc !== null && kc !== '') ? kc : (inn0.成本 === undefined ? '' : inn0.成本), '成本含稅': inn0.成本含稅 || 'Y', '貨源': inn0.貨源 || '', '叫貨狀態': (st || kc !== null) ? '已叫貨' : '', '叫貨人': rc !== null ? RDY_WHO_ : kc !== null ? KPEND_WHO_ : st ? '系統' : '', '叫貨時間': (st || kc !== null) ? now_() : '' });
       };
       if (rq > 0) mk(lpid, rq, rdyTake_(String(p.商品ID), sp0, rq));
-      if (pre > 0) { adjStock_(p, sp0, -pre); mk(rq > 0 ? String(p.商品ID) + '~' + sp0 + '~2' : lpid, pre, null); }
+      if (pre > 0) { adjStock_(p, sp0, -pre); mk(rq > 0 ? String(p.商品ID) + '~' + sp0 + '~2' : lpid, pre, null, l[4] !== undefined ? l[4] : l[2]); }
     });
     var detail = c.credit > 0 ? spend_(ctx.lid, c.credit) : {};
     put_('訂單', 0, { '訂單ID': oid, '下單時間': now_(), '姓名': name, '電話': phone, '付款方式': '', '狀態': '已下訂', '商品金額': c.sub, '運費': c.fee, '總額': c.total, '收件資訊': ship, '備註': t_((notePre || '') + (o.note || ''), notePre ? 500 : 200),
@@ -5134,10 +5141,12 @@ function eligSub_(lines, scope, val) {
   lines.forEach(function (l) {
     var p = l[0];
     var ok = scope === '全館' || (scope === '類別' && catHit_(cs_(p.類別), vs)) || (scope === '商品' && vs.indexOf(String(p.商品ID)) >= 0);
-    if (ok) t += l[1] * l[2];
+    if (ok) t += lsub_(l);
   });
   return t;
 }
+/** calc_ 的品項小計:聖誕專區預購商品可能只有現貨件數打折(l[2]=現貨單價、l[4]=預購單價、l[5]=現貨件數) */
+function lsub_(l) { return l[4] !== undefined ? l[5] * l[2] + (l[1] - l[5]) * l[4] : l[1] * l[2]; }
 var OVR_ = null;   // 代客下單時,指定某些品項的單價(議價)
 function calc_(want, ctx, wantCredit, code) {
   var ids = Object.keys(want);
@@ -5174,7 +5183,17 @@ function calc_(want, ctx, wantCredit, code) {
   saleActs_().forEach(function (a) { saleIds[String(a.活動ID)] = 1; });
   var dl = lines.map(function (l) {
     var s = saleOf_(l[0]), u2 = l[2];
-    if (s) { u2 = Math.round(l[2] * s.pct / 100); if (u2 < l[2]) { saleAmt += (l[2] - u2) * l[1]; saleName = s.name; } else u2 = l[2]; }
+    if (s) {
+      u2 = Math.round(l[2] * s.pct / 100);
+      if (!(u2 < l[2])) return [l[0], l[1], l[2], l[3]];
+      if (s.rdy) { // 只有現貨的件數打折
+        var rq = Math.min(l[1], rdyQty_(rdyGet_(String(l[0].商品ID)), l[3] || ''));
+        if (rq <= 0) return [l[0], l[1], l[2], l[3]];
+        saleAmt += (l[2] - u2) * rq; saleName = s.name;
+        return rq < l[1] ? [l[0], l[1], u2, l[3], l[2], rq] : [l[0], l[1], u2, l[3]];
+      }
+      saleAmt += (l[2] - u2) * l[1]; saleName = s.name;
+    }
     return [l[0], l[1], u2, l[3]];
   });
   var sub2 = sub - saleAmt;
@@ -5185,7 +5204,7 @@ function calc_(want, ctx, wantCredit, code) {
   if (codeRow) {
     var cv = Number(codeRow.數值), cx = cs_(st[CODEX_ + codeRow.折扣碼]), csub = sub2;
     var cxp = function (p) { return String(st[NOCODE_ + p.商品ID] || '') === 'Y' || (cx.length && catHit_(cs_(p.類別), cx)); };
-    if (cx.length || dl.some(function (l) { return cxp(l[0]); })) { csub = 0; dl.forEach(function (l) { if (!cxp(l[0])) csub += l[1] * l[2]; }); }
+    if (cx.length || dl.some(function (l) { return cxp(l[0]); })) { csub = 0; dl.forEach(function (l) { if (!cxp(l[0])) csub += lsub_(l); }); }
     if (csub <= 0) { codeOk = false; } // 購物車裡都是不適用的分類:這次不能用,也不會占掉折扣碼的使用次數
     else
     cand(String(codeRow.類型) === '百分比' ? Math.round(csub * cv / 100) : Math.min(cv, csub), '折扣碼 ' + codeRow.折扣碼);
