@@ -2892,6 +2892,7 @@ function adminMergeShips(tk, ids) {
     var base = m === '自取' ? 0 : pay === '賣貨便' ? (st.賣貨便運費 === undefined || String(st.賣貨便運費) === '' ? 38 : Number(st.賣貨便運費) || 0) : m === '店到店' ? Number(st.店到店運費) || 0 : m === '宅配' ? Number(st.宅配運費) || 0 : Number(t.運費) || 0;
     var fee = (free > 0 && sub - disc >= free) || promoShipOk_(st, oids, [tid].concat(others.map(function (x) { return x.出貨單ID; }))) ? 0 : base, total = Math.max(0, sub - disc - cred) + fee;
     var n = cp_(t);
+    n.列印時間 = ''; // 合併後內容變了,要重新列印
     n.訂單ID = oids.join(','); n.品項 = items.join('、'); n.商品金額 = sub; n.優惠折抵 = disc; n.購物金折抵 = cred; n.運費 = fee; n.總額 = total;
     n.折抵明細 = JSON.stringify(alloc); n.購物金明細 = JSON.stringify(cdet); n.備註 = notes.join(' / ').slice(0, 500);
     n.匯款後五碼 = l5.filter(function (x, i, a) { return a.indexOf(x) === i; }).join(',');
@@ -3403,7 +3404,7 @@ function adminLogiClear(tk, sid) {
     if (!String(s.綠界物流ID || '')) throw new Error('這張出貨單沒有綠界物流單');
     var f = FLOW[s.付款方式] || [];
     if (f.indexOf(String(s.狀態)) >= si_(s.付款方式)) throw new Error('出貨單已出貨,不能清除物流單');
-    var n = cp_(s); n.綠界物流ID = ''; n.物流 = ''; n.物流單號 = ''; put_('出貨單', s._r, n);
+    var n = cp_(s); n.綠界物流ID = ''; n.物流 = ''; n.物流單號 = ''; n.列印時間 = ''; put_('出貨單', s._r, n); // 舊的寄件單作廢,列印狀態也重來
     log_(u.acc, '清除綠界物流單', sid, '原物流 ' + s.物流 + ' ' + s.物流單號 + ' 綠界 ' + s.綠界物流ID);
   });
   var res = adminOrders(tk); res.msg = '已清除出貨單 ' + sid + ' 的物流單號,可修改收件資訊後重新產生。\n(請確認已在綠界後台取消原本的物流單)'; return res;
