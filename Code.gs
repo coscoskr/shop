@@ -548,6 +548,7 @@ function placeCore_(want, ctx, o, name, phone, email, who, notePre) {
       if (tpl) {
         var vals = { '姓名': String(name), '訂單編號': oid, '品項': c.lines.map(function (l) { return l[0].名稱 + (l[3] ? '(' + l[3] + ')' : '') + '×' + l[1]; }).join('、'), '金額': String(c.total), '連結': appUrl_() };
         var otx = Object.keys(vals).reduce(function (t, k) { return t.split('{' + k + '}').join(vals[k]); }, tpl);
+        if (preMem_(ctx)) otx += '\n\n' + PRE_MSG;
         pushLine_(ctx.lid, otx, null, orderFlex_(oid, name, c, otx));
       }
     }
@@ -1587,11 +1588,17 @@ function adminLineHistory(tk, oid, pid) {
 }
 
 /** 批次標示叫貨(on=true 標為已叫貨,false 取消);只處理客訂品項,庫存進貨略過 */
-function adminBatchOrder(tk, keys, on) {
-  var u = me_(tk), done = 0, skip = 0;
+function adminBatchOrder(tk, keys, on, force) {
+  var u = me_(tk), done = 0, skip = 0, unpaid = [];
   lk_(function () {
+    var ords = {}; rows_('訂單').forEach(function (o) { ords[String(o.訂單ID)] = o; });
+    var shp = {}; rows_('出貨單').forEach(function (x) { shp[String(x.出貨單ID)] = x; });
     pickPurchase_(keys).forEach(function (l) {
       if ((l._sh || '訂單明細') !== '訂單明細') { skip++; return; }
+      if (on && !force && String(l.叫貨狀態 || '') !== '已叫貨' && preLid_((ords[String(l.訂單ID)] || {})['LINE ID'])) {
+        var x = shp[String(l.出貨單ID || '')], f = x ? FLOW[x.付款方式] || [] : [];
+        if (!x || f.indexOf(String(x.狀態)) < ri_(x.付款方式)) { unpaid.push(String(l.訂單ID) + ' ' + l.品名); return; }
+      }
       var cur = String(l.叫貨狀態 || '') === '已叫貨';
       if (cur === !!on) { skip++; return; }
       var n = cp_(l);
@@ -1600,7 +1607,7 @@ function adminBatchOrder(tk, keys, on) {
       log_(u.acc, on ? '叫貨' : '取消叫貨', String(l.訂單ID) + ' ' + l.品名, on ? '標示已叫貨(批次)' : '取消叫貨標示(批次)');
     });
   });
-  var r = purchaseList_(); r.msg = (on ? '已標示叫貨 ' : '已取消叫貨 ') + done + ' 筆' + (skip ? ',略過 ' + skip + ' 筆(庫存進貨或狀態沒變)' : '');
+  var r = purchaseList_(); r.msg = (on ? '已標示叫貨 ' : '已取消叫貨 ') + done + ' 筆' + (skip ? ',略過 ' + skip + ' 筆(庫存進貨或狀態沒變)' : '') + (unpaid.length ? '\n先付款的客人還沒付款,沒有叫貨 ' + unpaid.length + ' 筆:\n' + unpaid.join('\n') : '');
   return r;
 }
 /* ---------- 進貨付款(付給廠商) ---------- */
@@ -1620,10 +1627,16 @@ function purchaseList_() {
   var lm = lineMeta_(true), ords = {}, shs = {}, mem = {};
   rows_('會員').forEach(function (m) { mem[String(m['LINE ID'])] = m; });
   rows_('訂單').forEach(function (o) { ords[String(o.訂單ID)] = o; });
-  rows_('出貨單').forEach(function (x) { shs[String(x.出貨單ID)] = String(x.狀態 || ''); });
+  var shp = {}; rows_('出貨單').forEach(function (x) { shs[String(x.出貨單ID)] = String(x.狀態 || ''); shp[String(x.出貨單ID)] = x; });
+  var preOf = function (r, o) { // 先付款會員的品項:待付款/待查帳/已付款(付完才叫貨)
+    var m0 = mem[String(o['LINE ID'] || '')]; if (!m0 || String(m0.付款限制 || '') !== 'PRE') return '';
+    var x = shp[String(r.出貨單ID || '')]; if (!x) return '待付款';
+    var f = FLOW[x.付款方式] || [], i = f.indexOf(String(x.狀態));
+    return i >= ri_(x.付款方式) ? '已付款' : String(x.狀態) === '已匯款待查帳' ? '待查帳' : '待付款';
+  };
   var lines = allPurch_().map(function (r) {
     var m = lm(r), st = r._sh === '庫存進貨', o = ords[String(r.訂單ID)] || {};
-    return { key: String(r.訂單ID) + '|' + String(r.商品ID), oid: String(r.訂單ID), pid: String(r.商品ID), stock: st, at: st ? String(r.日期 || '') : String(o.下單時間 || '').slice(0, 10), name: String(r.品名), qty: Number(r.數量), unit: st ? 0 : Number(r.單價),
+    return { pre: st ? '' : preOf(r, o), key: String(r.訂單ID) + '|' + String(r.商品ID), oid: String(r.訂單ID), pid: String(r.商品ID), stock: st, at: st ? String(r.日期 || '') : String(o.下單時間 || '').slice(0, 10), name: String(r.品名), qty: Number(r.數量), unit: st ? 0 : Number(r.單價),
       code: st ? '' : String(o.折扣碼 || ''), dname: st ? '' : String(o.優惠名稱 || ''), disc: st ? 0 : Number(o.優惠折抵 || 0),
       buyer: st ? '【庫存】' : buyerName_(o, mem), note: st ? '' : String(o.備註 || ''), buyer0: st ? '' : String(o.姓名 || ''), spec: String(r.規格 || ''), sid: String(r.出貨單ID || ''), sst: shs[String(r.出貨單ID || '')] || '', arrBy: String(r.到貨操作人 || ''), arrAt: String(r.到貨時間 || ''), ord: st ? '' : String(r.叫貨狀態 || ''), ordBy: st ? '' : String(r.叫貨人 || ''), ordAt: st ? '' : String(r.叫貨時間 || ''), brand: m.brand || '', typ: st ? '庫存' : m.typ, arr: String(r.到貨狀態), vendor: m.vendor, cost: m.cost, tax: m.tax, src: m.src, pay: m.pay };
   }).sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : (a.oid < b.oid ? 1 : -1); });
@@ -1686,7 +1699,7 @@ function adminLineInfo(tk, keys, d) {
     pickPurchase_(keys).forEach(function (l) {
       var sh = l._sh || '訂單明細', n = cp_(l), m = lm(l), tag = String(l.訂單ID) + ' ' + l.品名, touched = false;
       if (d.arr && String(l.到貨狀態) !== d.arr) {
-        if (l.出貨單ID) skip.push(tag + '(已建立出貨單 ' + l.出貨單ID + ',到貨狀態不能改)');
+        if (l.出貨單ID && !(String(l.到貨狀態) === '待到貨' && d.arr === '已到貨')) skip.push(tag + '(已建立出貨單 ' + l.出貨單ID + ',到貨狀態不能改)'); // 先付款客人已結帳、還沒到的品項可以標到貨
         else if (sh === '庫存進貨' && d.arr === '已出貨') skip.push(tag + '(公司庫存不能設為已出貨)');
         else {
           n.到貨狀態 = d.arr; n.可出貨 = d.arr === '已到貨' ? 'Y' : 'N'; n.到貨操作人 = u.acc; n.到貨時間 = now_(); if (d.arr !== '待到貨' && sh !== '庫存進貨') ordOk_(n, u.acc); touched = true;
@@ -2040,13 +2053,13 @@ function adminOrders(tk) {
   me_(tk);
   var items = {}, sh = {}, lm = lineMeta_(true);
   var bal = {}, td = today_(); rows_('購物金').forEach(function (g) { var l = String(g['LINE ID'] || ''); if (l && Number(g.剩餘) > 0 && String(g.到期日) >= td) bal[l] = (bal[l] || 0) + Number(g.剩餘); });
-  rows_('出貨單').forEach(function (r) { var o = sh[String(r.出貨單ID)] = shipObj_(r); o.lid = String(r['LINE ID'] || ''); o.link = String(r.付款連結 || ''); o.bal = bal[o.lid] || 0; var al = shipAlloc_(r); o.ad = al[0]; o.ac = al[1]; });
+  rows_('出貨單').forEach(function (r) { var o = sh[String(r.出貨單ID)] = shipObj_(r); o.lid = String(r['LINE ID'] || ''); o.link = String(r.付款連結 || ''); o.bal = bal[o.lid] || 0; var al = shipAlloc_(r); o.ad = al[0]; o.ac = al[1]; o.unarr = 0; });
   var ofShip = {}, bagSt = settings_(), bagP = {};
   rows_('商品').forEach(function (p) { if (isBag_(p)) bagP[String(p.商品ID)] = 1; });
   rows_('訂單明細').forEach(function (r) {
     var m = lm(r);
     (items[r.訂單ID] = items[r.訂單ID] || []).push({ pid: String(r.商品ID), name: r.品名, qty: Number(r.數量), unit: Number(r.單價), sub: Number(r.小計), arr: r.到貨狀態, sid: String(r.出貨單ID || ''), arrAt: String(r.到貨時間 || ''), typ: m.typ, eta: m.eta, vendor: m.vendor, cost: m.cost, tax: m.tax, src: m.src, spec: m.spec, brand: m.brand, bag: bagP[bp_(r.商品ID)] ? bagGet_(String(r.訂單ID), String(r.商品ID), bagSt).items : null });
-    if (r.出貨單ID && sh[String(r.出貨單ID)]) { var a = ofShip[r.訂單ID] = ofShip[r.訂單ID] || {}; a[String(r.出貨單ID)] = sh[String(r.出貨單ID)]; }
+    if (r.出貨單ID && sh[String(r.出貨單ID)]) { var a = ofShip[r.訂單ID] = ofShip[r.訂單ID] || {}; a[String(r.出貨單ID)] = sh[String(r.出貨單ID)]; if (String(r.到貨狀態) !== '已到貨') sh[String(r.出貨單ID)].unarr++; }
   });
   return { logiLive: logiOn_(),
     flow: FLOW,
@@ -2506,6 +2519,7 @@ function adminUpdateShip(tk, sid, d) {
     }
     var f = FLOW[payNew] || [];
     if (f.indexOf(d.st) < 0) throw new Error('此付款方式沒有「' + d.st + '」這個狀態');
+    if (shipGoSt_(payNew, d.st) && !shipGoSt_(String(s.付款方式), String(s.狀態)) && shipUnarr_(sid)) throw new Error('這張出貨單還有 ' + shipUnarr_(sid) + ' 項商品沒到貨(先付款的客人),全部到貨後才能改成「' + d.st + '」');
     var fee = Number(d.fee);
     if (d.fee === '' || !(fee >= 0)) throw new Error('運費不正確');
     var ship = t_(d.ship, 200), mNew = String(s.配送方式 || '');
@@ -2619,6 +2633,7 @@ function adminBatchShipStatus(tk, ids, st) {
       var f = FLOW[s.付款方式] || [], sid = String(s.出貨單ID);
       if (f.indexOf(st) < 0) { skip.push(sid + '(' + s.付款方式 + '沒有「' + st + '」)'); return; }
       if (String(s.狀態) === st) { skip.push(sid + '(已經是「' + st + '」)'); return; }
+      if (shipGoSt_(s.付款方式, st) && !shipGoSt_(s.付款方式, String(s.狀態)) && shipUnarr_(sid)) { skip.push(sid + '(還有 ' + shipUnarr_(sid) + ' 項商品沒到貨)'); return; }
       var n = cp_(s); n.狀態 = st;
       if (f.indexOf(st) >= si_(s.付款方式)) { if (!s.出貨時間) n.出貨時間 = now_(); } else n.出貨時間 = '';
       n.取貨時間 = st === '已取貨' ? (s.取貨時間 || now_()) : '';
@@ -3251,8 +3266,9 @@ function pickLines_(ctx, items) {
   var mineO = {}; rows_('訂單').forEach(function (o) { if (!ctx || mine_(ctx, o)) mineO[String(o.訂單ID)] = o; });
   var lines = rows_('訂單明細').filter(function (l) { return want[String(l.訂單ID) + '|' + String(l.商品ID)] && mineO[String(l.訂單ID)]; });
   if (!lines.length) throw new Error('請勾選要出貨的商品');
+  var pre = preMem_(ctx);
   lines.forEach(function (l) {
-    if (l.到貨狀態 !== '已到貨') throw new Error('「' + l.品名 + '」尚未到貨');
+    if (l.到貨狀態 !== '已到貨' && !pre) throw new Error('「' + l.品名 + '」尚未到貨');
     if (l.出貨單ID) throw new Error('「' + l.品名 + '」已在出貨單 ' + l.出貨單ID);
   });
   return lines;
@@ -3332,6 +3348,7 @@ function logiPrep_(tk, sid) {
   if (!s) throw new Error('找不到出貨單');
   if (String(s.配送方式) !== '店到店') throw new Error('只有店到店的出貨單可以建立超商物流單');
   if (String(s.綠界物流ID || '')) throw new Error('這張出貨單已經建立過綠界物流單');
+  if (shipUnarr_(sid)) throw new Error('這張出貨單還有 ' + shipUnarr_(sid) + ' 項商品沒到貨,全部到貨後才能建立物流單');
   if (shipMh_(s)) throw new Error('賣貨便的出貨單請到賣貨便後台建立寄件單(門市由客人在賣貨便填寫)');
   var c = cvsOf_(s); if (!c) throw new Error('收件資訊格式不正確,請先在「配送 / 收件資訊」重新填寫');
   if (!c.id) throw new Error('門市沒有店號。請在取貨門市後面加上「(店號 xxxxxx)」,或請客人重新用地圖選門市');
@@ -4030,6 +4047,13 @@ function notifyArrival_(arr) {
     var lid = String(o['LINE ID'] || ''), em = String(o.電子郵件 || '');
     var names = arr[oid].filter(function (x, i, a) { return a.indexOf(x) === i; }).join('、');
     var text = tpl.split('{姓名}').join(o.姓名).split('{品名}').join(names).split('{訂單}').join(oid).split('{連結}').join(appUrl_());
+    // 到貨的品項都已經在出貨單裡(先付款的客人已結帳):不用再請客人勾選出貨
+    var inShip = rows_('訂單明細').filter(function (l) { return String(l.訂單ID) === oid && arr[oid].indexOf(String(l.品名)) >= 0 && String(l.到貨狀態) === '已到貨'; });
+    if (inShip.length && inShip.every(function (l) { return !!String(l.出貨單ID || ''); })) {
+      text = String(o.姓名) + ' 您好,您訂購的 ' + names + ' 已到貨!已經結帳的商品,出貨單內的商品都到齊後會盡快為您寄出🖤';
+      if (lid) { if (pushLine_(lid, text)) r.sent++; else r.failed++; } else if (em) { if (mailTo_(em, '【' + (settings_().店名 || 'coscos') + '】商品到貨通知', text)) r.sent++; else r.failed++; } else r.noLine++;
+      return;
+    }
     if (lid) { if (pushLine_(lid, text, null, arrFlex_(o, arr[oid].filter(function (x, i, a) { return a.indexOf(x) === i; }), text))) r.sent++; else r.failed++; }
     else if (em) { if (mailTo_(em, '【' + (settings_().店名 || 'coscos') + '】商品到貨通知', text)) r.sent++; else r.failed++; }
     else r.noLine++;
@@ -4214,7 +4238,7 @@ function cbHoldUp_(ids, uid) {
 function arrCands_() {
   var out = {};
   rows_('訂單明細').forEach(function (l) {
-    if (String(l.到貨狀態) === '已到貨' || String(l.到貨狀態) === '已出貨' || l.出貨單ID) return;
+    if (String(l.到貨狀態) === '已到貨' || String(l.到貨狀態) === '已出貨') return; // 還沒到貨但已在出貨單裡的(先付款客人已結帳)也要等到貨
     var k = bp_(l.商品ID) + '|' + String(l.規格 || ''); out[k] = (out[k] || 0) + Number(l.數量);
   });
   var rows = rows_('商品').map(function (p) {
@@ -4259,7 +4283,7 @@ function arrPlan_(items, opt) {
     var a = agg[k], left = a.qty, got = [];
     if (a.lots && a.price !== '') plan.cost[a.pid] = a.price; // 酷柏:商品成本跟著最新進價
     var cand = lines.filter(function (l) {
-      return eq(l, a) && (!opt || !opt.oids || opt.oids.indexOf(String(l.訂單ID)) >= 0) && ['已到貨', '已出貨'].indexOf(String(l.到貨狀態)) < 0 && !l.出貨單ID && (taken[l.訂單ID + '|' + l.商品ID] || 0) < Number(l.數量) && ords[String(l.訂單ID)];
+      return eq(l, a) && (!opt || !opt.oids || opt.oids.indexOf(String(l.訂單ID)) >= 0) && ['已到貨', '已出貨'].indexOf(String(l.到貨狀態)) < 0 && (taken[l.訂單ID + '|' + l.商品ID] || 0) < Number(l.數量) && ords[String(l.訂單ID)];
     }).sort(function (x, y) {
       var tx = String(ords[String(x.訂單ID)].下單時間 || ''), ty = String(ords[String(y.訂單ID)].下單時間 || '');
       return tx < ty ? -1 : tx > ty ? 1 : (String(x.訂單ID) < String(y.訂單ID) ? -1 : 1);
@@ -4314,7 +4338,7 @@ function arrEq_(l, a, prods) {
 }
 /** 找到貨要入帳的那一列:原本那列還沒到就用它;已經到了(先前拆過單)就找同一張訂單、同商品同規格、還在等的那一列 */
 function arrLine_(oid, pid) {
-  var ls = rows_('訂單明細', function (x) { return String(x.訂單ID) === oid; }), wait = function (x) { return ['已到貨', '已出貨'].indexOf(String(x.到貨狀態)) < 0 && !x.出貨單ID; };
+  var ls = rows_('訂單明細', function (x) { return String(x.訂單ID) === oid; }), wait = function (x) { return ['已到貨', '已出貨'].indexOf(String(x.到貨狀態)) < 0; };
   var l = ls.filter(function (x) { return String(x.商品ID) === pid; })[0];
   if (l && wait(l)) return l;
   if (!l) return null;
@@ -4854,7 +4878,7 @@ function cbBig_(s) { var o = {}; for (var i = 0; i + 1 < s.length; i++) o[s.subs
 function cbWait_() {
   var w = {};
   rows_('訂單明細').forEach(function (l) {
-    if (String(l.到貨狀態) === '已到貨' || String(l.到貨狀態) === '已出貨' || l.出貨單ID) return;
+    if (String(l.到貨狀態) === '已到貨' || String(l.到貨狀態) === '已出貨') return; // 還沒到貨但已在出貨單裡的(先付款客人已結帳)也要等到貨
     var k = bp_(l.商品ID) + '|' + String(l.規格 || ''); w[k] = (w[k] || 0) + Number(l.數量);
   });
   return w;
@@ -5125,13 +5149,21 @@ function refund_(json) {
 }
 /** 會員付款限制:付款限制=Y → 出貨只能超商店到店或宅配,付款只能匯款或刷卡(不能賣貨便/貨到付款、付現金、自取) */
 var PAYLIM_MSG = '您的帳號出貨只提供超商店到店或宅配,付款方式限匯款或信用卡,如有問題請聯繫客服';
-function payLim_(ctx) { if (!ctx || !ctx.lid) return false; var m = memberRow_(ctx.lid); var v = !!m && String(m.付款限制 || ''); return v === 'Y' || v === 'BAN'; }
+function payLim_(ctx) { if (!ctx || !ctx.lid) return false; var m = memberRow_(ctx.lid); var v = !!m && String(m.付款限制 || ''); return v === 'Y' || v === 'BAN' || v === 'PRE'; }
+/** 先付款會員(付款限制=PRE):下單後要先結帳付款(還沒到貨的商品也能勾選結帳),付款完成才叫貨;到貨後直接寄出。付款方式同付款限制(只能匯款/刷卡) */
+function preMem_(ctx) { if (!ctx || !ctx.lid) return false; var m = memberRow_(ctx.lid); return !!m && String(m.付款限制 || '') === 'PRE'; }
+function preLid_(lid) { var m = lid ? memberRow_(String(lid)) : null; return !!m && String(m.付款限制 || '') === 'PRE'; }
+/** 出貨單裡還沒到貨的件數(先付款會員的出貨單可能先付款、商品還沒到) */
+function shipUnarr_(sid) { var n = 0; rows_('訂單明細').forEach(function (l) { if (String(l.出貨單ID) === String(sid) && String(l.到貨狀態) !== '已到貨') n++; }); return n; }
+/** 這個狀態代表要把商品交給客人(可自取/已出貨以後):出貨單還有沒到貨的商品就不能改 */
+function shipGoSt_(pay, st) { var f = FLOW[pay] || []; return st === '可自取' || (f.indexOf(st) >= si_(pay) && st !== '已退回'); }
 /** 禁止下單的會員(付款限制=BAN):不能再下任何訂單;已經有的訂單、出貨單照常處理 */
+var PRE_MSG = '⚠️ 您的帳號需要下單後先付款:請到會員專區勾選商品按「確定結帳」付款,付款完成後我們才會向廠商訂貨,到貨後直接寄出🖤';
 var BAN_MSG = '您的帳號目前無法下單,如有問題請聯繫客服';
 function banned_(ctx) { if (!ctx || !ctx.lid) return false; var m = memberRow_(ctx.lid); return !!m && String(m.付款限制 || '') === 'BAN'; }
 function meInfo_(lid) {
   var m = memberRow_(lid) || {};
-  return { ban: String(m.付款限制 || '') === 'BAN', lim: String(m.付款限制 || '') === 'Y' || String(m.付款限制 || '') === 'BAN', name: String(m.暱稱 || ''), pname: String(m.姓名 || ''), phone: String(m.電話 || ''), email: String(m.Email || ''), addr: String(m.收件地址 || ''), carrier: String(m.發票載具 || ''), taxId: String(m.統一編號 || ''), taxTitle: String(m.發票抬頭 || ''), taxAddr: String(m.發票地址 || ''), taxEmail: String(m.發票Email || m.Email || ''), pic: String(m.頭像 || ''), level: levelOf_(lid), friend: m.已加好友 === 'Y', balance: balance_(lid),
+  return { ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', lim: ['Y', 'BAN', 'PRE'].indexOf(String(m.付款限制 || '')) >= 0, name: String(m.暱稱 || ''), pname: String(m.姓名 || ''), phone: String(m.電話 || ''), email: String(m.Email || ''), addr: String(m.收件地址 || ''), carrier: String(m.發票載具 || ''), taxId: String(m.統一編號 || ''), taxTitle: String(m.發票抬頭 || ''), taxAddr: String(m.發票地址 || ''), taxEmail: String(m.發票Email || m.Email || ''), pic: String(m.頭像 || ''), level: levelOf_(lid), friend: m.已加好友 === 'Y', balance: balance_(lid),
     grants: grants_(lid).map(function (g) { return { amt: Number(g.剩餘), exp: String(g.到期日), src: String(g.來源) }; }) };
 }
 
@@ -5281,7 +5313,7 @@ function adminMembers(tk) {
     levels: levels_().map(function (r) { return String(r.等級); }),
     members: rows_('會員').reverse().map(function (m) {
       var k = String(m['LINE ID']);
-      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), carrier: String(m.發票載具 || ''), noInv: !!noInvSet_()[k], lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', balance: balance_(k), orders: cnt[k] || 0, spent: spent[k] || 0 };
+      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), carrier: String(m.發票載具 || ''), noInv: !!noInvSet_()[k], lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', balance: balance_(k), orders: cnt[k] || 0, spent: spent[k] || 0 };
     })
   };
 }
@@ -5400,14 +5432,14 @@ function adminPushText(tk, lid, text) {
   if (!ok) throw new Error('傳送失敗' + (m.已加好友 === 'Y' ? '' : '(這位客人沒有加官方 LINE 好友,收不到訊息)') + (LINE_ERR_ ? ':' + LINE_ERR_ : ''));
   return { ok: true, msg: '已傳送給 ' + m.暱稱 };
 }
-function adminSetLevel(tk, lid, level, note, lim, ban) {
+function adminSetLevel(tk, lid, level, note, lim, ban, pre) {
   var u = me_(tk);
   lk_(function () {
     var m = memberRow_(lid); if (!m) throw new Error('找不到會員');
     if (!levels_().some(function (r) { return String(r.等級) === level; })) throw new Error('沒有這個等級');
-    var n = cp_(m); n.等級 = level; n.備註 = t_(note, 100); if (lim !== undefined && lim !== null) n.付款限制 = lim ? 'Y' : ''; if (ban !== undefined && ban !== null) { if (ban) n.付款限制 = 'BAN'; else if (String(n.付款限制) === 'BAN') n.付款限制 = lim ? 'Y' : ''; } put_('會員', m._r, n);
+    var n = cp_(m); n.等級 = level; n.備註 = t_(note, 100); if (lim !== undefined && lim !== null) n.付款限制 = lim ? 'Y' : (String(m.付款限制) === 'PRE' && pre === undefined ? 'PRE' : ''); if (pre !== undefined && pre !== null) { if (pre) n.付款限制 = 'PRE'; else if (String(n.付款限制) === 'PRE') n.付款限制 = lim ? 'Y' : ''; } if (ban !== undefined && ban !== null) { if (ban) n.付款限制 = 'BAN'; else if (String(n.付款限制) === 'BAN') n.付款限制 = pre ? 'PRE' : lim ? 'Y' : ''; } put_('會員', m._r, n);
     if (String(m.等級) !== level) log_(u.acc, '修改會員等級', m.暱稱, m.等級 + '→' + level);
-    if (String(m.付款限制 || '') !== String(n.付款限制 || '')) log_(u.acc, '修改會員付款限制', m.暱稱, n.付款限制 === 'BAN' ? '禁止下單' : n.付款限制 === 'Y' ? '限制:只能店到店/宅配,付款只能匯款/刷卡' : String(m.付款限制) === 'BAN' ? '取消禁止下單' : '取消付款限制');
+    if (String(m.付款限制 || '') !== String(n.付款限制 || '')) log_(u.acc, '修改會員付款限制', m.暱稱, n.付款限制 === 'BAN' ? '禁止下單' : n.付款限制 === 'PRE' ? '先付款:下單後要先結帳付款,付款完成才叫貨' : n.付款限制 === 'Y' ? '限制:只能店到店/宅配,付款只能匯款/刷卡' : String(m.付款限制) === 'BAN' ? '取消禁止下單' : String(m.付款限制) === 'PRE' ? '取消先付款' : '取消付款限制');
   });
   return adminMembers(tk);
 }

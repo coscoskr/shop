@@ -937,7 +937,7 @@ function placeNow(o, sb) {
   google.script.run.withSuccessHandler(function (r) {
     PNONCE = ''; cart = {}; WISH = {}; saveWish(); count(); QT = null; useCr = false; mt = r.mt || LT;
     var oid = r.orderId;
-    MTAB = 'o'; MSEL = {}; memLoad(function () { show('<h2>訂單已成立</h2><p>訂單編號 <b>' + esc(oid) + '</b></p><p class="ds">現貨或已到貨的商品,即可勾選結帳並出貨;預購商品到貨後會通知你。</p><button class="btn a" data-a="mt" data-t="o">我知道了,查看訂單明細</button>'); });
+    MTAB = 'o'; MSEL = {}; memLoad(function () { show('<h2>訂單已成立</h2><p>訂單編號 <b>' + esc(oid) + '</b></p>' + (MD.me && MD.me.pre ? '<p class="ds" style="background:#fdf0ec;color:#8a3b2e;padding:10px 12px;border-radius:10px">⚠️ 您的帳號需要<b>下單後先付款</b>:請在訂單明細勾選商品按「確定結帳」並完成付款,付款完成後我們才會向廠商訂貨。</p>' : '<p class="ds">現貨或已到貨的商品,即可勾選結帳並出貨;預購商品到貨後會通知你。</p>') + '<button class="btn a" data-a="mt" data-t="o">我知道了,查看訂單明細</button>'); });
     D.products.forEach(function (p) { if (p.stock !== null) { var n = 0; o.items.forEach(function (i) { if (bp(i.id) === p.id) n += i.qty; }); if (n) p.stock = Math.max(0, p.stock - n); } });
     grid();
   }).withFailureHandler(function (er) { var pb = $('#pnb'); if (pb) pb.disabled = false; if (sb || pb) { if (sb) sb.disabled = false; showErr('#er', er.message); } else show('<h2>無法下單</h2><p>' + esc(er.message) + '</p><button class="btn a" data-a="cart">返回購物車</button>'); }).placeOrder(o);
@@ -1079,12 +1079,14 @@ function memList() {
       // 已經成立出貨單的品項不再列在訂單明細(到「出貨單」查看)
       var osOpen = os.map(function (o) { var its = o.items.filter(function (i) { return !i.sid; }); return its.length ? Object.assign({}, o, { items: its, part: its.length !== o.items.length }) : null; }).filter(Boolean);
       var nShip = os.reduce(function (t, o) { return t + o.items.filter(function (i) { return !!i.sid; }).length; }, 0);
-      h += osOpen.length ? '<p class="ds">已到貨的商品可以勾選(灰色的是還沒到貨),按「確定出貨」後會建立出貨單,再進行付款與出貨。' + (nShip ? '已成立出貨單的商品請到「出貨單」查看。' : '') + '</p>'
+      var PRE = !!(MD.me && MD.me.pre);
+      h += PRE && osOpen.length ? '<p class="ds" style="background:#fdf0ec;color:#8a3b2e;padding:10px 12px;border-radius:10px">⚠️ 您的帳號需要<b>下單後先付款</b>:請勾選商品按「確定結帳」付款,付款完成後我們才會向廠商訂貨;商品到齊後直接寄出。</p>' : '';
+      h += osOpen.length ? '<p class="ds">' + (PRE ? '所有商品都可以勾選結帳(包含還沒到貨的),' : '已到貨的商品可以勾選(灰色的是還沒到貨),') + '按「' + (PRE ? '確定結帳' : '確定出貨') + '」後會建立出貨單,再進行付款與出貨。' + (nShip ? '已成立出貨單的商品請到「出貨單」查看。' : '') + '</p>'
         : '<p>目前沒有待出貨的商品。</p><p class="ds">已成立出貨單的商品請到「出貨單」查看。</p>';
       osOpen.forEach(function (o) {
         h += '<div class="oc" data-oid="' + esc(o.id) + '" style="cursor:default' + (o.id === HL_O ? ';outline:2px solid var(--acc);outline-offset:2px' : '') + '"><div class="ln" style="border:0;padding:0"><b>' + esc(o.at.slice(0, 10)) + ' 訂購 <span class="ds">' + esc(o.id) + '</span></b><span class="chip">' + esc(o.st) + '</span></div>' +
           o.items.map(function (i) {
-            var can = i.arr === '已到貨' && !i.sid, k = o.id + '|' + i.pid, spc = sp(i.pid);
+            var can = (i.arr === '已到貨' || PRE) && !i.sid, k = o.id + '|' + i.pid, spc = sp(i.pid);
             return '<div class="li' + (can ? ' pk' : '') + '"><div>' + (i.sid ? '' : '<input type="checkbox" class="sk" data-k="' + esc(k) + '"' + (can ? '' : ' disabled') + (MSEL[k] ? ' checked' : '') + ' aria-label="勾選 ' + esc(i.name) + '">') + '</div>' +
               '<div><div class="t">' + esc(i.name) + (spc ? ' <span class="s">(' + esc(spc) + ')</span>' : '') + '</div><div class="s">' + i.qty + ' 件 × ' + money(i.unit) + ' · ' +
               (i.sid ? '<a href="#" data-a="sd" data-id="' + esc(i.sid) + '">已出貨 ' + esc(i.sid) + '</a>' : i.arr === '已到貨' ? '<b>已到貨</b>' : '<span class="tg">待到貨' + (i.eta === '排隊中' ? '(暫不確定,排隊中)' : etaW(i.eta) ? '(預計' + esc(md(etaAdd(o.at, etaW(i.eta)))) + '左右)' : i.eta ? '(預計' + esc(md(i.eta)) + '左右)' : '') + '</span>') + '</div></div>' +
@@ -1094,7 +1096,7 @@ function memList() {
             (o.cred > 0 ? '<div class="dc"><span>購物金折抵</span><span>− ' + money(o.cred) + '</span></div>' : '') +
             '<div class="tt"><span>訂單金額</span><span>' + money(o.total) + '</span></div></div>' : '') + '</div>';
       });
-      if (osOpen.length) h += '<div class="stk"><button class="btn a" data-a="sgo" id="sgo"' + (selCount() ? '' : ' disabled') + '>確定出貨(' + selCount() + ')</button></div>';
+      if (osOpen.length) h += '<div class="stk"><button class="btn a" data-a="sgo" id="sgo"' + (selCount() ? '' : ' disabled') + '>' + (PRE ? '確定結帳' : '確定出貨') + '(' + selCount() + ')</button></div>';
     }
   } else if (MTAB === 's') {
     h += MD.ships.length ? MD.ships.map(function (s) {
@@ -1188,7 +1190,8 @@ function shipForm() {
   var picked = [];
   MD.orders.forEach(function (o) { o.items.forEach(function (i) { if (MSEL[o.id + '|' + i.pid]) picked.push(i); }); });
   var o0 = MD.orders[0] || {}, bal = MD.me ? MD.me.balance : 0;
-  return '<h2>確定出貨</h2><div class="po"><h3>訂 購 單</h3><p class="s" style="text-align:center;margin:0 0 8px;color:var(--mute);font-size:13px">' + esc(D.store || 'coscos韓國選物店') + '</p>' +
+  var preN = picked.filter(function (i) { return i.arr !== '已到貨'; }).length;
+  return '<h2>' + (MD.me && MD.me.pre ? '確定結帳' : '確定出貨') + '</h2>' + (preN ? '<p class="ds" style="background:#fdf0ec;color:#8a3b2e;padding:8px 12px;border-radius:10px">有 ' + preN + ' 項商品還沒到貨:付款完成後我們才會向廠商訂貨,全部到齊後一起寄出。</p>' : '') + '<div class="po"><h3>訂 購 單</h3><p class="s" style="text-align:center;margin:0 0 8px;color:var(--mute);font-size:13px">' + esc(D.store || 'coscos韓國選物店') + '</p>' +
     '<table><thead><tr><th>品名</th><th class="n">數量</th><th class="n">單價</th><th class="n">小計</th></tr></thead><tbody>' +
     picked.map(function (i) { var spc = sp(i.pid); return '<tr><td>' + esc(i.name) + (spc ? '<br><small>' + esc(spc) + '</small>' : '') + '</td><td class="n">' + i.qty + '</td><td class="n">' + i.unit + '</td><td class="n">' + i.sub + '</td></tr>'; }).join('') + '</tbody></table>' +
     '<div id="sq" class="ds" style="margin-top:8px">計算金額中…</div></div>' +
