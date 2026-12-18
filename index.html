@@ -909,6 +909,7 @@ function checkoutHtml() {
   if (LT) { // LINE 會員也要先填姓名+聯絡電話才能下單(會帶入會員資料,第一次填完會存起來下次自動帶)
     var me0 = (window.MD && MD.me) || {};
     h += '<p class="ds">請填寫姓名與聯絡電話,方便我們聯絡你。付款方式與收件資料,等商品到貨要結帳時再填。</p><form id="f"><label>姓名<input name="name" required maxlength="40" autocomplete="name" value="' + esc(me0.pname || '') + '" placeholder="例如:王小明"></label><label>聯絡電話<input name="phone" required inputmode="tel" autocomplete="tel" maxlength="20" value="' + esc(me0.phone || '') + '" placeholder="例如:0912345678"></label>' +
+      '<div class="nocx" style="background:#fdf0ec;border:1.5px solid #e7b9ad;color:#8a3b2e;border-radius:12px;padding:12px 14px;margin:10px 0;line-height:1.6"><b>⚠️ 按下「確認下訂」即表示同意購買</b><br>預購商品會依訂單向廠商訂貨,<b>下單後不接受任何理由取消</b>,請確認商品、規格、數量後再下單🙏<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-weight:600;color:#6b2c22;cursor:pointer"><input type="checkbox" name="nocx" required style="width:20px;height:20px;margin-top:2px;flex-shrink:0"> 我已了解,下單後不能取消</label></div>' +
       '<p id="er" class="tg" role="alert"></p><div class="cta"><button class="btn a" id="sb">確認下訂</button><button type="button" class="btn l" data-a="cart">← 返回購物車</button></div></form>';
   }
   else h += '<p class="ds">請先用 LINE 登入才能下單。</p><div class="cta"><button type="button" class="btn a" data-a="co">LINE 登入下單</button><button type="button" class="btn l" data-a="cart">← 返回購物車</button></div>'; // 已關閉遊客下單
@@ -926,6 +927,7 @@ function refreshQuote() {
 }
 function formHtml() {
   return '<h2>遊客下單</h2><p class="ds">請留下姓名、電話與電子郵件。到貨、出貨通知會寄到你的電子郵件。付款方式與收件資料,等商品到貨要結帳時再填。</p><form id="f"><label>姓名<input name="name" required maxlength="40"></label><label>聯絡電話<input name="phone" required inputmode="tel"></label><label>電子郵件(必填,用來通知與聯絡)<input name="email" type="email" required maxlength="80" autocomplete="email"></label>' +
+    '<div class="nocx" style="background:#fdf0ec;border:1.5px solid #e7b9ad;color:#8a3b2e;border-radius:12px;padding:12px 14px;margin:10px 0;line-height:1.6"><b>⚠️ 按下「確認下訂」即表示同意購買</b><br>預購商品會依訂單向廠商訂貨,<b>下單後不接受任何理由取消</b>,請確認商品、規格、數量後再下單🙏<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-weight:600;color:#6b2c22;cursor:pointer"><input type="checkbox" name="nocx" required style="width:20px;height:20px;margin-top:2px;flex-shrink:0"> 我已了解,下單後不能取消</label></div>' +
     '<p id="er" class="tg" role="alert"></p><button class="btn a" id="sb">確認下訂</button> <button type="button" class="btn l" data-a="cart">返回購物車</button></form>';
 }
 var PNONCE = '', SNONCE = '';
