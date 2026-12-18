@@ -1869,7 +1869,7 @@ function pvMerge(L) {
     if (!m.merged) return;
     var lf = PV.left && PV.left[m.pid];
     m.gone = !P.some(function (p) { return p.id === m.pid; }); // 商品已刪除
-    m.qty = lf ? (m.spec in lf ? lf[m.spec] : Object.keys(lf).reduce(function (a, k) { return a + lf[k]; }, 0)) : (m.gone ? 0 : m.bought);
+    m.qty = lf ? (m.spec ? (lf[m.spec] || 0) : Object.keys(lf).reduce(function (a, k) { return a + lf[k]; }, 0)) : (m.gone ? 0 : m.bought); // 有規格:只看這個規格剩的現貨(這個規格賣完就是 0,不能拿其他顏色的數量來顯示)
     var cs = Object.keys(m.costs); m.cost = cs.length === 1 ? Number(cs[0]) : '';
   });
   return out;
