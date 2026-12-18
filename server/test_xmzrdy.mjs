@@ -49,4 +49,9 @@ ok(rl && rl.qty === 1 && rl.unit_price === 970 && rl.arrival_status === '已到�
 ok(pl && pl.qty === 2 && pl.unit_price === 1000 && pl.line_total === 2000, '預購列原價 1000 ' + JSON.stringify(pl && [pl.qty, pl.unit_price]));
 ok(DB['訂單'][DB['訂單'].length - 1].subtotal === 2970, '訂單商品金額 2970');
 r = await call('getShop'); ok(!r.result.products.find(p => p.id === 'P3').sale, '現貨賣完後不再顯示折扣價');
+r = await call('quote', '', [{ id: 'P3~尺寸S', qty: 3 }], 0, '');
+DB['商品'].find(p => p.id === 'P3').stock = 1; DB['商品'].find(p => p.id === 'P3').specs = '尺寸S=1|尺寸M=0';
+DB['設定'].find(x => x.key === '現貨 P3').value = JSON.stringify({ '尺寸S': [[1, 700]] });
+r = await call('quote', '', [{ id: 'P3~尺寸S', qty: 3 }], 0, ''); ok(!r.result.ok && /剩 2 件/.test(r.result.msg), '剩幾件含現貨:' + r.result.msg);
+r = await call('quote', '', [{ id: 'P3~尺寸M', qty: 1 }], 0, ''); ok(!r.result.ok && /已售完/.test(r.result.msg), 'M 售完:' + r.result.msg);
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

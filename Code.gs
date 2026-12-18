@@ -5201,8 +5201,10 @@ function calc_(want, ctx, wantCredit, code) {
     if (sl.length && !sp) throw new Error('「' + p.名稱 + '」請先選擇規格');
     if (sp && sl.indexOf(sp) < 0) throw new Error('「' + p.名稱 + '」沒有「' + sp + '」這個規格,請重新整理頁面');
     var pn = preOf[id]; // 這筆要算預購的件數(現貨夠就是 0,不看預購名額)
-    if (pn > 0 && p.數量 !== '' && Number(p.數量) < preTot[bp_(id)]) throw new Error('「' + p.名稱 + '」數量不足,剩 ' + Number(p.數量) + ' 件');
-    if (sp && pn > 0) { var sq = specQty_(p)[sp]; if (sq !== null && sq !== undefined && sq < pn) throw new Error('「' + p.名稱 + '」' + sp + (sq ? ' 數量不足,剩 ' + sq + ' 件' : ' 已售完')); }
+    // 提示的「剩幾件」要把現貨也算進去(預購名額 + 現貨)
+    var rdm = (rdyIs_(p) && rdyGet_(bp_(id))) || {}, rdAll = Object.keys(rdm).reduce(function (t, k) { return t + rdyQty_(rdm, k); }, 0);
+    if (pn > 0 && p.數量 !== '' && Number(p.數量) < preTot[bp_(id)]) { var lf = Number(p.數量) + rdAll; throw new Error('「' + p.名稱 + '」' + (lf ? '數量不足,剩 ' + lf + ' 件' : '已售完')); }
+    if (sp && pn > 0) { var sq = specQty_(p)[sp]; if (sq !== null && sq !== undefined && sq < pn) { var sl2 = sq + rdyQty_(rdm, sp); throw new Error('「' + p.名稱 + '」' + sp + (sl2 ? ' 數量不足,剩 ' + sl2 + ' 件' : ' 已售完')); } }
     var u = unit_(Number(p.單價), tiers_(p.階梯價), tot[bp_(id)]);
     var fn = fnOf_(bp_(id)); if (fn && fn.price < u && fnUsed_(bp_(id), fn) + tot[bp_(id)] <= fn.n) u = fn.price; // 前 N 件特價:剩下的特價件數夠這筆才用特價
     if (OVR_ && OVR_[id] !== undefined) u = OVR_[id];
