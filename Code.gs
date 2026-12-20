@@ -2714,6 +2714,15 @@ function invCatWhy_(ls, pm) {
   var hit = (ls || []).filter(function (l) { var p = pm[String(l.商品ID)]; return p && catHit_(cs_(p.類別), ex); })[0];
   return hit ? '含' + ex.join('、') + '分類商品(' + String(hit.品名 || '') + '),整張不開發票' : '';
 }
+/** 開發票金額:出貨單應付,加上用掉的「退款」購物金(客人之前真的付過錢、退成購物金的,錢有收到就要開發票);活動/手動發的購物金是折扣,不開 */
+function invTotal_(s, gmap) {
+  var t = Math.round(Number(s.總額) || 0), d = {};
+  try { d = JSON.parse(String(s.購物金明細 || '{}')) || {}; } catch (e) { d = {}; }
+  var ks = Object.keys(d); if (!ks.length) return t;
+  if (!gmap) { gmap = {}; rows_('購物金').forEach(function (g) { gmap[String(g.序號)] = g; }); }
+  ks.forEach(function (k) { var g = gmap[k]; if (g && String(g.來源) === '退款') t += Math.round(Number(d[k]) || 0); });
+  return t;
+}
 function invPm_() { var pm = {}; rows_('商品').forEach(function (p) { pm[String(p.商品ID)] = p; }); return pm; }
 /** 整理要開發票的出貨單:只開「已出貨/已自取付款」且還沒開過的;金額=出貨單應付(含運費,已扣優惠與購物金) */
 function invPrep_(tk, ids, test, sysAcc) {
@@ -2721,14 +2730,15 @@ function invPrep_(tk, ids, test, sysAcc) {
   ids = (ids || []).map(String).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
   if (!ids.length) throw new Error('請先勾選出貨單');
   if (ids.length > 30) throw new Error('一次最多開 30 張,請分批開立');
-  var all = rows_('出貨單'), lines = rows_('訂單明細'), pm = invPm_(), mem = {}, list = [], skip = [];
+  var all = rows_('出貨單'), lines = rows_('訂單明細'), pm = invPm_(), mem = {}, list = [], skip = [], gmap = {};
+  rows_('購物金').forEach(function (g) { gmap[String(g.序號)] = g; });
   rows_('會員').forEach(function (m) { mem[String(m['LINE ID'])] = m; });
   ids.forEach(function (id) {
     var s = all.filter(function (x) { return String(x.出貨單ID) === id; })[0];
     if (!s) { skip.push({ sid: id, why: '找不到出貨單' }); return; }
     if (String(s.發票號碼 || '')) { skip.push({ sid: id, why: '已開過發票 ' + s.發票號碼 }); return; }
     var nr = invReady_(s) || invCatWhy_(lines.filter(function (l) { return String(l.出貨單ID) === id; }), pm); if (nr) { skip.push({ sid: id, why: nr }); return; }
-    var total = Math.round(Number(s.總額) || 0), fee = Math.round(Number(s.運費) || 0);
+    var total = invTotal_(s, gmap), fee = Math.round(Number(s.運費) || 0);
     if (total <= 0) { skip.push({ sid: id, why: '應付金額是 0,不用開發票' }); return; }
     var phone = nz_(s.電話), m = mem[String(s['LINE ID'] || '')] || {}, email = String(m.Email || '').trim();
     if (!/^09\d{8}$/.test(phone)) phone = /^09\d{8}$/.test(nz_(m.電話)) ? nz_(m.電話) : '';
@@ -2790,9 +2800,9 @@ function invSave_(tk, prep, results, test) {
       var lid = String(s['LINE ID'] || '');
       if (!test && lid) {
         var st = settings_(), tpl = String(st.發票開立通知內容 === undefined ? defSet_('發票開立通知內容') : st.發票開立通知內容 || '').trim();
-        if (tpl) { var itx = tpl.split('{出貨單號}').join(r.sid).split('{發票號碼}').join(r.no).split('{發票日期}').join(String(r.date || '').slice(0, 10)).split('{金額}').join(String(s.總額)).split('{姓名}').join(String(s.姓名 || '')).split('{連結}').join(appUrl_()); if (s.統一編號) itx = itx.replace(/發票已存在綠界載具[^\n]*/, '統編 ' + s.統一編號 + ' 的電子發票證明聯已寄到 ' + (s.發票Email || '您的 Email')); else if (s.發票載具) itx = itx.replace(/發票已存在綠界載具[^\n]*/, '發票已存到您的手機條碼 ' + s.發票載具); pushLine_(lid, itx, null, invFlex_(s, r, itx)); }
+        if (tpl) { var itx = tpl.split('{出貨單號}').join(r.sid).split('{發票號碼}').join(r.no).split('{發票日期}').join(String(r.date || '').slice(0, 10)).split('{金額}').join(String(invTotal_(s))).split('{姓名}').join(String(s.姓名 || '')).split('{連結}').join(appUrl_()); if (s.統一編號) itx = itx.replace(/發票已存在綠界載具[^\n]*/, '統編 ' + s.統一編號 + ' 的電子發票證明聯已寄到 ' + (s.發票Email || '您的 Email')); else if (s.發票載具) itx = itx.replace(/發票已存在綠界載具[^\n]*/, '發票已存到您的手機條碼 ' + s.發票載具); pushLine_(lid, itx, null, invFlex_(s, r, itx)); }
       }
-      log_(prep.acc, '開立發票', r.sid, (test ? '(測試環境)' : '') + r.no + ' 隨機碼 ' + (r.rand || '') + ' 金額 ' + s.總額 + (r.recovered ? '(查回先前已開立)' : ''));
+      log_(prep.acc, '開立發票', r.sid, (test ? '(測試環境)' : '') + r.no + ' 隨機碼 ' + (r.rand || '') + ' 金額 ' + invTotal_(s) + (r.recovered ? '(查回先前已開立)' : ''));
     });
   });
   var msg = (test ? '【目前是綠界測試環境,發票不是真的】\n' : '') + '開立成功 ' + ok.length + ' 張' + (ok.length ? ':\n' + ok.join('\n') : '') +
@@ -2805,10 +2815,11 @@ function invSave_(tk, prep, results, test) {
 function invAutoList_() {
   var st = settings_(), from = String(st.自動開發票起始日 || '').trim();
   if (String(st.自動開發票 || '') === '關閉' || !/^\d{4}-\d{2}-\d{2}$/.test(from)) return { ids: [], from: from, off: true };
-  var pm = invPm_(), byS = {};
+  var pm = invPm_(), byS = {}, gmap = {};
+  rows_('購物金').forEach(function (g) { gmap[String(g.序號)] = g; });
   rows_('訂單明細').forEach(function (l) { var k = String(l.出貨單ID || ''); if (k) (byS[k] = byS[k] || []).push(l); });
   var ids = rows_('出貨單').filter(function (s) {
-    if (String(s.發票號碼 || '') || Math.round(Number(s.總額) || 0) <= 0 || invReady_(s) || invCatWhy_(byS[String(s.出貨單ID)], pm)) return false;
+    if (String(s.發票號碼 || '') || invTotal_(s, gmap) <= 0 || invReady_(s) || invCatWhy_(byS[String(s.出貨單ID)], pm)) return false;
     var d = String(String(s.狀態) === '已取貨' ? (s.取貨時間 || s.出貨時間) : s.出貨時間 || '').slice(0, 10);
     return !!d && d >= from;
   }).map(function (s) { return String(s.出貨單ID); });
@@ -3994,7 +4005,7 @@ function invFlex_(s, inv, alt) {
       body: { type: 'box', layout: 'vertical', backgroundColor: BR_.paper, paddingAll: '16px', contents: [
         flexRow_('開立日期', d, { margin: 'none' }), flexRow_('隨機碼', String(inv.rand || '—')), { type: 'box', layout: 'horizontal', margin: 'sm', contents: [T('發票載具', { size: 'sm', color: BR_.mute, flex: 0 }), T(car, { size: 'sm', color: BR_.ink, align: 'end', wrap: true })] },
         { type: 'separator', margin: 'md', color: BR_.line },
-        flexRow_('發票金額', money_(s.總額), { bold: true, size: 'lg', margin: 'md' }),
+        flexRow_('發票金額', money_(invTotal_(s)), { bold: true, size: 'lg', margin: 'md' }),
         T(tid ? '統編發票的電子發票證明聯已寄到 ' + String(s.發票Email || '您的 Email') + ',可以直接下載列印' : mc ? '發票已存到您的手機條碼,「統一發票兌獎」App 會自動對獎' : '發票已存在綠界載具,可歸戶到財政部手機條碼,用「統一發票兌獎」App 自動對獎', { size: 'xxs', color: BR_.mute, wrap: true, margin: 'md' })] } };
     var base = appUrl_(); if (/^https:\/\//.test(base)) b.footer = { type: 'box', layout: 'vertical', backgroundColor: BR_.paper, contents: [flexBtn_('', { type: 'uri', label: '到會員專區查看', uri: base + (base.indexOf('?') >= 0 ? '&' : '?') + 's=' + encodeURIComponent(sid) }, true)] };
     return { type: 'flex', altText: String(alt || '電子發票已開立').slice(0, 390), contents: b };

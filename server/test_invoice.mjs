@@ -127,4 +127,17 @@ DB['出貨單'].push(ship('V9', '已出貨', { line_id: 'UCAR', inv_tax_id: '220
 { const I = code.INTERNAL, s0 = { 付款方式: '刷卡', 狀態: '已出貨', 配送方式: '宅配', 'LINE ID': 'UNOINV' };
   ok(I.invPayWhy_(s0) === '', '一般會員要開');
 }
+// 退款購物金(客人之前真的付過錢)要算進發票金額;活動購物金不算
+mode = 'ok';
+DB['購物金'].push({ seq: 'GR1', line_id: 'Ur', amount: 3005, remaining: 0, source: '退款', expires: '9999-12-31', granted_at: '2026-12-14', note: '', operator: 'x', order_id: '', activity_id: '' },
+  { seq: 'GA1', line_id: 'Ur', amount: 100, remaining: 0, source: '活動', expires: '9999-12-31', granted_at: '2026-12-14', note: '', operator: 'x', order_id: '', activity_id: '' });
+DB['出貨單'].push(ship('RF1', '已出貨', { pay_method: '刷卡', subtotal: 3100, promo_discount: 95, credit_used: 3005, shipping: 0, total: 0, credit_detail: JSON.stringify({ GR1: 3005 }) }),
+  ship('RF2', '已出貨', { pay_method: '刷卡', subtotal: 1000, promo_discount: 0, credit_used: 100, shipping: 0, total: 900, credit_detail: JSON.stringify({ GA1: 100 }) }));
+DB['訂單明細'].push({ order_id: 'O1', product_name: '拖鞋', qty: 1, unit_price: 3100, line_total: 3100, ship_id: 'RF1' }, { order_id: 'O1', product_name: '帽子', qty: 1, unit_price: 1000, line_total: 1000, ship_id: 'RF2' });
+let nS = seen.length;
+r = await call('adminIssueInvoice', tk, ['RF1', 'RF2']); 
+const iss = seen.slice(nS).filter(x => /\/Issue$/.test(x.url)).map(x => x.d);
+const dR1 = iss.find(d => /^RF1/.test(d.RelateNumber)), dR2 = iss.find(d => /^RF2/.test(d.RelateNumber));
+ok(dR1 && dR1.SalesAmount === 3005 && S('RF1').invoice_no, '退款購物金全額折抵:發票開 3005 ' + JSON.stringify(dR1 && dR1.SalesAmount));
+ok(dR2 && dR2.SalesAmount === 900, '活動購物金不算:發票開 900 ' + JSON.stringify(dR2 && dR2.SalesAmount));
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
