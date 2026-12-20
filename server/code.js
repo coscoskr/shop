@@ -208,7 +208,7 @@ function img_(u) {
 /* ---------- 前台 API ---------- */
 /** 圖片欄可存多張,用 | 分隔,第一張為封面 */
 function imgList_(v, max) { // max 省略 = 不限張數(商品圖片);其他地方可指定上限
-  var l = String(v || '').split('|').map(function (x) { return x.trim(); }).filter(Boolean);
+  var l = String(v || '').split(/[|\r\n]+/).map(function (x) { return x.trim(); }).filter(Boolean); // 一行一個網址也可以
   if (max) l = l.slice(0, max);
   l.forEach(function (u) { if (!img_(u)) throw new Error('圖片網址需為 https:// 開頭,或 Google 雲端硬碟分享連結'); });
   var out = l.join('|');
