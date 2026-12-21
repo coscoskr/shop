@@ -459,12 +459,19 @@ function xmzHide_(p) { var c = cs_(p.類別); return c.length > 0 && c.every(isX
 // 範圍只有聖誕專區分類的活動:聖誕專區開放前不生效(避免同時掛在一般分類的商品提早打折)
 function actXmzWait_(a) { var v = cs_(a.範圍值); return String(a.範圍) === '類別' && v.length > 0 && v.every(isXz_) && xmzOff_(); }
 var SALEA_ = null; // 這次請求可用來「直接顯示折扣價」的活動(全會員、無最低消費、下單觸發的折數活動)
+/** 活動是否在期間內:開始/結束可以只填日期(結束含當天),也可以填到時間「2026-12-23 12:00」(到這個時間就結束) */
+function actOn_(a, now) {
+  now = String(now || now_()).replace('T', ' ');
+  var d = now.slice(0, 10), s = String(a.開始 || '').replace('T', ' '), e = String(a.結束 || '').replace('T', ' ');
+  if (s && (s.length > 10 ? now < s : d < s)) return false;
+  if (e && (e.length > 10 ? now >= e : d > e)) return false;
+  return true;
+}
 function saleActs_() {
   if (SALEA_) return SALEA_;
-  var t = today_();
   return (SALEA_ = rows_('活動').filter(function (a) {
     if (a.啟用 !== 'Y' || a.類型 !== '折數' || a.觸發 !== '下單' || Number(a.最低消費 || 0) > 0) return false;
-    if ((a.開始 && String(a.開始) > t) || (a.結束 && String(a.結束) < t)) return false;
+    if (!actOn_(a)) return false;
     var lv = cs_(a.適用等級); if (lv.length && lv.indexOf('一般會員') < 0) return false;
     var v = Number(a.數值); if (!(v > 0 && v < 100)) return false;
     return XMZPV_ || !actXmzWait_(a); // 管理員預覽:照開放後的樣子顯示折扣價
@@ -5318,7 +5325,7 @@ function calc_(want, ctx, wantCredit, code) {
   }
   rows_('活動').forEach(function (a) {
     if (a.啟用 !== 'Y' || ['折數', '折金額'].indexOf(a.類型) < 0 || a.觸發 !== '下單') return;
-    if ((a.開始 && String(a.開始) > t) || (a.結束 && String(a.結束) < t)) return;
+    if (!actOn_(a)) return;
     if (actXmzWait_(a)) return; // 聖誕專區活動:專區開放後才生效
     if (saleIds[String(a.活動ID)]) return; // 已經算在折扣價裡
     var lv = cs_(a.適用等級); if (lv.length && lv.indexOf(lvl) < 0) return;
@@ -5361,7 +5368,7 @@ function awardCredits_(sid, acc) {
   var st = settings_();
   rows_('活動').forEach(function (a) {
     if (a.啟用 !== 'Y' || ['送購物金', '送購物金%'].indexOf(a.類型) < 0) return;
-    if ((a.開始 && at < String(a.開始)) || (a.結束 && at > String(a.結束))) return;
+    if (!actOn_(a, String(sp.建立時間 || '') || at)) return;
     if (a.觸發 === '付款後' ? !paid : a.觸發 === '出貨完成' ? !done : true) return;
     var lv = cs_(a.適用等級); if (lv.length && lv.indexOf(lvl) < 0) return;
     if (rows_('購物金').some(function (g) { return String(g.訂單ID) === sid && String(g.活動ID) === String(a.活動ID); })) return;
@@ -5584,6 +5591,8 @@ function adminSaveActivity(tk, d) {
     var when = d.type === '折數' || d.type === '折金額' ? '下單' : d.when;
     if (['下單', '付款後', '出貨完成'].indexOf(when) < 0) throw new Error('請選擇發放時機');
     if (d.scope !== '全館' && !t_(d.val, 300)) throw new Error('請填寫類別名稱或商品編號(多個用逗號分隔)');
+    d.from = String(d.from || '').trim().replace('T', ' '); d.to = String(d.to || '').trim().replace('T', ' ');
+    [d.from, d.to].forEach(function (x) { if (x && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(x)) throw new Error('活動日期格式:2026-12-23 或 2026-12-23 12:00'); });
     if (d.from && d.to && d.from > d.to) throw new Error('開始日期不能晚於結束日期');
     var ex = d.id ? rows_('活動').filter(function (a) { return String(a.活動ID) === d.id; })[0] : null;
     var id = d.id;

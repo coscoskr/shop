@@ -1147,10 +1147,10 @@ function actView() {
 }
 function actDesc(a) { return a.type === '折數' ? (a.num / 10) + ' 折' : a.type === '折金額' ? '折 ' + a.num + ' 元' : a.type === '送購物金' ? '送購物金 ' + a.num + ' 元' : '送購物金 ' + a.num + '%'; }
 function drawActs() {
-  var t = new Date().toISOString().slice(0, 10);
+  var n0 = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' '), t = n0.slice(0, 10);
   $('#v').innerHTML = '<h2 style="margin-top:0">活動</h2><div class="fb"><button class="btn a" data-a="nact">新增活動</button></div><table><thead><tr><th>名稱</th><th>期間(依下單日)</th><th>範圍</th><th>適用等級</th><th>優惠</th><th>時機</th><th>最低消費</th><th>狀態</th></tr></thead><tbody>' +
     AC.map(function (a) {
-      var st = !a.on ? '停用' : (a.from && a.from > t) ? '尚未開始' : (a.to && a.to < t) ? '已結束' : '進行中';
+      var st = !a.on ? '停用' : (a.from && (a.from.length > 10 ? n0 < a.from : t < a.from)) ? '尚未開始' : (a.to && (a.to.length > 10 ? n0 >= a.to : t > a.to)) ? '已結束' : '進行中';
       return '<tr data-a="act" data-id="' + esc(a.id) + '"><td>' + esc(a.name) + '</td><td>' + esc(a.from || '不限') + ' ~ ' + esc(a.to || '不限') + '</td><td>' + esc(a.scope) + (a.val ? ':' + esc(a.val) : '') + '</td><td>' + esc(a.lv || '全部') + '</td><td>' + esc(actDesc(a)) + '</td><td>' + esc(a.when) + '</td><td>' + (a.min === '' ? '' : a.min) + '</td><td><span class="chip ' + (st === '進行中' ? 'd' : '') + '">' + st + '</span></td></tr>';
     }).join('') + '</tbody></table>' + (AC.length ? '' : '<p class="m">還沒有活動。折扣類活動會在下單時直接折抵;送購物金類活動會在付款後或出貨完成時自動發放。</p>') +
     '<p class="m">同一筆訂單的折扣(會員等級與下單折扣類活動)只取最優惠的一個,不疊加;送購物金類活動可以和折扣並用。</p>';
@@ -1159,7 +1159,8 @@ function editAct(id) {
   var a = id ? AC.filter(function (x) { return x.id === id; })[0] : { name: '', from: '', to: '', scope: '全館', val: '', lv: '', type: '折金額', num: '', min: '', when: '付款後', days: '', on: true };
   var d = $('#dlg');
   d.innerHTML = '<h3>' + (id ? '編輯活動 ' + esc(id) : '新增活動') + '</h3><form id="acf" data-id="' + esc(id) + '"><div class="g"><div class="f">' + fld('活動名稱', 'name', a.name) + '</div>' +
-    fld('開始日期(依下單日,空白=不限)', 'from', a.from, 'date') + fld('結束日期(含當天)', 'to', a.to, 'date') + '<label>啟用<select name="on"><option value="1"' + (a.on ? ' selected' : '') + '>啟用</option><option value="0"' + (a.on ? '' : ' selected') + '>停用</option></select></label>' +
+    '<label>開始(依下單時間,空白=不限)<span style="display:flex;gap:6px"><input name="from" type="date" value="' + esc(String(a.from || '').slice(0, 10)) + '" style="flex:2"><input name="fromt" type="time" value="' + esc(String(a.from || '').slice(11, 16)) + '" style="flex:1" title="時間可不填(不填=當天 00:00 開始)"></span></label>' +
+    '<label>結束(時間不填=含當天整天)<span style="display:flex;gap:6px"><input name="to" type="date" value="' + esc(String(a.to || '').slice(0, 10)) + '" style="flex:2"><input name="tot" type="time" value="' + esc(String(a.to || '').slice(11, 16)) + '" style="flex:1" title="填時間=到這個時間就恢復原價"></span></label>' + '<label>啟用<select name="on"><option value="1"' + (a.on ? ' selected' : '') + '>啟用</option><option value="0"' + (a.on ? '' : ' selected') + '>停用</option></select></label>' +
     '<label>適用範圍<select name="scope">' + opts(['全館', '類別', '商品'], a.scope) + '</select></label><div style="grid-column:span 2">' + fld('類別名稱或商品編號(多個用逗號分隔)', 'val', a.val, 'text', '例:包包,鞋子 或 P001,P002') + '</div>' +
     '<div class="f">' + fld('適用會員等級(多個用逗號分隔,空白=全部)', 'lv', a.lv, 'text', '例:群友') + '</div>' +
     '<label>優惠類型<select name="type">' + opts(['折數', '折金額', '送購物金', '送購物金%'], a.type) + '</select></label>' + fld('數值(折數填 90=9折;折金額/送購物金填元;% 填比例)', 'num', a.num, 'number') + fld('最低消費(適用範圍內的金額,空白=不限)', 'min', a.min, 'number') +
@@ -1776,7 +1777,7 @@ document.addEventListener('submit', function (e) {
     if (gn > 1) ask('確定發放 ' + gn + ' 張 ' + f.amt.value + ' 元購物金(共 ' + gn * (+f.amt.value || 0) + ' 元)?', function () { gGo(false); }); else gGo(false);
   } else if (f.id === 'acf') {
     $('#ace').textContent = '';
-    call('adminSaveActivity', T, { id: f.dataset.id, name: f.name.value, from: f.from.value, to: f.to.value, on: f.on.value === '1', scope: f.scope.value, val: f.val.value, lv: f.lv.value, type: f.type.value, num: f.num.value, min: f.min.value, excl: f.excl ? f.excl.value : '', when: f.when.value, days: f.days.value })
+    call('adminSaveActivity', T, { id: f.dataset.id, name: f.name.value, from: f.from.value + (f.from.value && f.fromt.value ? ' ' + f.fromt.value : ''), to: f.to.value + (f.to.value && f.tot.value ? ' ' + f.tot.value : ''), on: f.on.value === '1', scope: f.scope.value, val: f.val.value, lv: f.lv.value, type: f.type.value, num: f.num.value, min: f.min.value, excl: f.excl ? f.excl.value : '', when: f.when.value, days: f.days.value })
       .then(function (r) { AC = r; $('#dlg').close(); drawActs(); }).catch(fail('#ace'));
   } else if (f.id === 'stf') {
     $('#ste').textContent = '';
