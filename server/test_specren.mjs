@@ -50,4 +50,12 @@ ok(JSON.stringify(sp).includes('BOTTARI') && !JSON.stringify(sp).includes('排�
 
 r = await call('adminSaveProduct', tk, { ...base, id, name: '護手霜', specs: [{ n: 'BOTTARI', q: 0, o: 'CHAMO' }, { n: 'CHAMO', q: 0, o: 'BOTTARI' }] });
 ok(DB['訂單明細'].some(l => l.product_id === id + '~CHAMO' && l.order_id === 'O3'), '互換名稱不自動改');
+// 商品改名:訂單明細、庫存表、出貨單品項一起改
+DB['出貨單'].push({ id: NEXT++, ship_id: 'S9', order_id: 'O1', status: '待出貨', items: '護手霜#BOTTARI×1、別的護手霜×1' });
+DB['訂單明細'].find(l => l.order_id === 'O1').ship_id = 'S9';
+r = await call('adminSaveProduct', tk, { ...base, id, name: '護手霜30ml', specs: [{ n: 'BOTTARI', q: 0, o: 'BOTTARI' }, { n: 'CHAMO', q: 0, o: 'CHAMO' }] });
+ok(r.ok, 'rename save ' + (r.error || ''));
+ok(DB['訂單明細'].filter(l => l.product_name === '護手霜30ml').length === 3, '訂單明細品名');
+ok(DB['庫存進貨'][0].product_name === '護手霜30ml', '庫存表品名');
+ok(DB['出貨單'].find(x => x.ship_id === 'S9').items === '護手霜30ml#BOTTARI×1、別的護手霜×1', '出貨單品項 ' + DB['出貨單'].find(x => x.ship_id === 'S9').items);
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');

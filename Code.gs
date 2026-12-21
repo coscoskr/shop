@@ -227,6 +227,22 @@ function specParse_(p) {
   return { names: names, q: q };
 }
 function specs_(p) { return specParse_(p).names; }
+/** 商品改名後,訂單明細、庫存表的品名和出貨單的品項文字一起改(只改品名跟舊名稱完全一樣的) */
+function nameSync_(pid, o, n) {
+  if (!o || o === n) return '';
+  var lc = 0, ships = {}, kc = 0, sc = 0;
+  rows_('訂單明細').forEach(function (l) {
+    if (bp_(l.商品ID) !== pid || String(l.品名) !== o) return;
+    var x = cp_(l); x.品名 = n; put_('訂單明細', l._r, x); lc++; if (String(l.出貨單ID || '')) ships[String(l.出貨單ID)] = 1;
+  });
+  rows_('庫存進貨').forEach(function (k) { if (String(k.商品ID) !== pid || String(k.品名) !== o) return; var x = cp_(k); x.品名 = n; put_('庫存進貨', k._r, x); kc++; });
+  rows_('出貨單').forEach(function (sh) {
+    if (!ships[String(sh.出貨單ID)]) return;
+    var t = String(sh.品項 || ''), t2 = t.split('、').map(function (it) { var c = it.charAt(o.length); return it.indexOf(o) === 0 && (c === '×' || c === '#' || c === ' ') ? n + it.slice(o.length) : it; }).join('、');
+    if (t2 !== t) { var x = cp_(sh); x.品項 = t2; put_('出貨單', sh._r, x); sc++; }
+  });
+  return lc + kc + sc ? '品名同步:訂單明細 ' + lc + ' 筆、庫存表 ' + kc + ' 筆、出貨單 ' + sc + ' 張' : '';
+}
 /** 規格改名後,把用舊規格名稱記錄的資料一起改過來;回傳說明文字(寫進操作紀錄) */
 function specRename_(pid, rm) {
   var out = [], olds = Object.keys(rm);
@@ -254,7 +270,7 @@ function specRename_(pid, rm) {
     setSet_(key, pid + '|' + rm[v.slice(i + 1)]); cc++;
   });
   if (cc) out.push('酷柏對照 ' + cc + ' 筆');
-  return olds.map(function (o) { return '「' + o + '」→「' + rm[o] + '」'; }).join('、') + (out.length ? '(一起改:' + out.join('、') + ')' : '');
+  return '規格改名:' + olds.map(function (o) { return '「' + o + '」→「' + rm[o] + '」'; }).join('、') + (out.length ? '(一起改:' + out.join('、') + ')' : '');
 }
 /** 規格名稱整理:最多 60 字,| ~ = 是系統分隔用的字元,換成 / - - */
 function specNorm_(s) { return t_(s, 60).split('|').join('/').split('~').join('-').split('=').join('-'); }
@@ -1100,6 +1116,7 @@ function adminSaveProduct(tk, d) {
       var oNames = specs_(old), nNames = specs.map(function (x) { var i = x.lastIndexOf('='); return i > 0 && /^\d+$/.test(x.slice(i + 1)) ? x.slice(0, i) : x; }), rm = {};
       Object.keys(spRen).forEach(function (o) { var n = spRen[o]; if (oNames.indexOf(o) >= 0 && oNames.indexOf(n) < 0 && nNames.indexOf(o) < 0 && nNames.indexOf(n) >= 0) rm[o] = n; });
       if (Object.keys(rm).length) renTx = specRename_(id, rm);
+      if (String(old.名稱) !== name) { var nt = nameSync_(id, String(old.名稱), name); if (nt) renTx = (renTx ? renTx + ';' : '') + nt; }
     }
     put_('商品', old ? old._r : 0, row);
     put_('商品_內部', oi ? oi._r : 0, inn);
@@ -1129,7 +1146,7 @@ function adminSaveProduct(tk, d) {
     if (nb1 !== nb0) setSet_(NOBACK_ + id, nb1);
     var nc0 = String(settings_()[NOCODE_ + id] || '') === 'Y', nc1 = d.nocode === undefined ? nc0 : !!d.nocode;
     if (nc1 !== nc0) setSet_(NOCODE_ + id, nc1 ? 'Y' : '');
-    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), nb1 !== nb0 ? '取消不回補:' + (nb0 || '無') + '→' + (nb1 || '無') : '', fn1 !== fn0 ? '前N件特價:' + (fn0 || '無') + '→' + (fn1 || '無') : '', lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', fillN ? '已下單沒成本的 ' + fillN + ' 件補上成本 ' + inn.成本 : '', nc1 !== nc0 ? (nc1 ? '設為不能使用折扣碼' : '取消不能使用折扣碼') : '', rdyMv, renTx ? '規格改名:' + renTx : ''].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
+    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), nb1 !== nb0 ? '取消不回補:' + (nb0 || '無') + '→' + (nb1 || '無') : '', fn1 !== fn0 ? '前N件特價:' + (fn0 || '無') + '→' + (fn1 || '無') : '', lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', fillN ? '已下單沒成本的 ' + fillN + ' 件補上成本 ' + inn.成本 : '', nc1 !== nc0 ? (nc1 ? '設為不能使用折扣碼' : '取消不能使用折扣碼') : '', rdyMv, renTx].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
     [].concat(d.cb || []).slice(0, 20).forEach(function (x) { if (x && x.proid) cbBindDo_(u, id, x); }); // 同一次儲存一起綁定酷柏商品(可一次綁多個顏色;規格不對會整筆不存,畫面會顯示原因)
     return adminProducts_();
   } finally { L.releaseLock(); }
