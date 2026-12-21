@@ -885,7 +885,7 @@ function editProd(id) {
     '<p class="er" id="pe" role="alert"></p><button class="btn a">儲存</button> <button type="button" class="btn l" data-a="x">取消</button>' +
     (id ? ' <button type="button" class="btn l" data-a="dp" data-id="' + esc(id) + '">刪除</button>' : '') + '</form>';
   SIMG = {}; Object.keys(p.specImg || {}).forEach(function (k) { SIMG[k] = p.specImg[k]; });
-  SPL = (p.specs || []).map(function (n) { var q = (p.specQty || {})[n]; return { n: n, q: q == null ? '' : q, o: p.id ? n : '' }; }); // o = 原本的規格名稱,改名時後端一起改現貨、訂單明細 spgFill(); drawImgs(); if (!p.id) brandAutoSizes(p.brand); if (innerWidth > 860) d.style.width = 'min(760px,96vw)'; d.addEventListener('close', function () { d.style.width = ''; }, { once: true }); d.showModal(); drawImgs(); drawCats();
+  SPL = (p.specs || []).map(function (n) { var q = (p.specQty || {})[n]; return { n: n, q: q == null ? '' : q, o: p.id ? n : '' }; }); /* o = 原本的規格名稱,改名時後端一起改現貨、訂單明細 */ spgFill(); drawImgs(); if (!p.id) brandAutoSizes(p.brand); if (innerWidth > 860) d.style.width = 'min(760px,96vw)'; d.addEventListener('close', function () { d.style.width = ''; }, { once: true }); d.showModal(); drawImgs(); drawCats();
   var f = $('#pf');
   f.elements.unlimited.onchange = function () { f.elements.stock.disabled = this.checked; if (this.checked) f.elements.stock.value = ''; else if (f.dataset.rdy === '1' && !f.elements.stock.value) f.elements.stock.value = 0; syncStock(); };
   drawSpecs();
