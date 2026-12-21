@@ -227,6 +227,35 @@ function specParse_(p) {
   return { names: names, q: q };
 }
 function specs_(p) { return specParse_(p).names; }
+/** 規格改名後,把用舊規格名稱記錄的資料一起改過來;回傳說明文字(寫進操作紀錄) */
+function specRename_(pid, rm) {
+  var out = [], olds = Object.keys(rm);
+  var ro = rdyGet_(pid), rc = 0;
+  olds.forEach(function (o) { if (ro[o]) { var n = rm[o]; ro[n] = (ro[n] || []).concat(ro[o]); delete ro[o]; rc++; } });
+  if (rc) { rdySave_(pid, ro); out.push('現貨'); }
+  var lc = 0;
+  rows_('訂單明細').forEach(function (l) {
+    var k = String(l.商品ID || ''), p = k.split('~');
+    if (p[0] !== pid || p.length < 2 || rm[p[1]] === undefined) return;
+    p[1] = rm[p[1]]; var n = cp_(l); n.商品ID = p.join('~'); put_('訂單明細', l._r, n); lc++;
+  });
+  if (lc) out.push('訂單明細 ' + lc + ' 筆');
+  var kc = 0;
+  rows_('庫存進貨').forEach(function (k) {
+    if (String(k.商品ID) !== pid || rm[String(k.規格 || '')] === undefined) return;
+    var n = cp_(k); n.規格 = rm[String(k.規格)]; put_('庫存進貨', k._r, n); kc++;
+  });
+  if (kc) out.push('庫存表 ' + kc + ' 筆');
+  var st = settings_(), cc = 0;
+  Object.keys(st).forEach(function (key) {
+    if (key.indexOf(CB_MAP_) !== 0) return;
+    var v = String(st[key] || ''), i = v.indexOf('|');
+    if (i < 0 || v.slice(0, i) !== pid || rm[v.slice(i + 1)] === undefined) return;
+    setSet_(key, pid + '|' + rm[v.slice(i + 1)]); cc++;
+  });
+  if (cc) out.push('酷柏對照 ' + cc + ' 筆');
+  return olds.map(function (o) { return '「' + o + '」→「' + rm[o] + '」'; }).join('、') + (out.length ? '(一起改:' + out.join('、') + ')' : '');
+}
 /** 規格名稱整理:最多 60 字,| ~ = 是系統分隔用的字元,換成 / - - */
 function specNorm_(s) { return t_(s, 60).split('|').join('/').split('~').join('-').split('=').join('-'); }
 function specQty_(p) { return specParse_(p).q; }
@@ -1002,12 +1031,13 @@ function adminSaveProduct(tk, d) {
     var price = Number(d.price);
     if (d.price === '' || !(price >= 0)) throw new Error('單價不正確');
     var stock = '';
-    var specs = [], specAll = true, specSum = 0, seenSp = {};
+    var specs = [], specAll = true, specSum = 0, seenSp = {}, spRen = {};
     [].concat(d.specs || []).forEach(function (s) {
-      var sq = '';
-      if (s && typeof s === 'object') { sq = s.q; s = s.n; }
+      var sq = '', so = '';
+      if (s && typeof s === 'object') { sq = s.q; so = s.o == null ? '' : String(s.o); s = s.n; }
       s = specNorm_(s);
       if (!s || seenSp[s]) return; seenSp[s] = 1;
+      if (so && so !== s) spRen[so] = s; // 後台把原本的規格改名(o = 打開編輯時的舊名稱)
       if (sq === '' || sq == null) { specAll = false; specs.push(s); return; }
       sq = Math.floor(Number(sq)); if (!(sq >= 0)) throw new Error('規格「' + s + '」的數量不正確');
       specSum += sq; specs.push(s + '=' + sq);
@@ -1064,6 +1094,13 @@ function adminSaveProduct(tk, d) {
     var inn = { '商品ID': id, '廠商': t_(d.vendor, 60), '成本': (d.cost === '' || d.cost == null) ? '' : Number(d.cost), '成本含稅': (d.taxIncl === false || d.taxIncl === 'N') ? 'N' : 'Y', '貨源': t_(d.source, 60), '鎖定': 'N' };
     var row = { '商品ID': id, '名稱': name, '類別': (d.cats || []).join(','), '銷售型態': d.type, '單價': price, '數量': stock, '到貨日期': d.arrival || '', '說明': t_(d.desc, 1000), '階梯價': String(d.tiers || '').trim(), '圖片': imgList_(d.img), '上架': d.on ? 'Y' : 'N', '規格': specs.join('|'), '規格圖片': specImgSave_(d.specImg, imgList_(d.img)), '品牌': brandResolve_(u, d), '關團日期': cl };
     row.上架時間 = old && old.上架 === 'Y' && row.上架 === 'Y' ? String(old.上架時間 || '') : '';
+    // 規格改名:舊名稱真的存在、新名稱不是原本另一個規格,才同步改現貨、訂單明細、庫存表、酷柏對照,不然現貨對不到會顯示售完
+    var renTx = '';
+    if (old) {
+      var oNames = specs_(old), nNames = specs.map(function (x) { var i = x.lastIndexOf('='); return i > 0 && /^\d+$/.test(x.slice(i + 1)) ? x.slice(0, i) : x; }), rm = {};
+      Object.keys(spRen).forEach(function (o) { var n = spRen[o]; if (oNames.indexOf(o) >= 0 && oNames.indexOf(n) < 0 && nNames.indexOf(o) < 0 && nNames.indexOf(n) >= 0) rm[o] = n; });
+      if (Object.keys(rm).length) renTx = specRename_(id, rm);
+    }
     put_('商品', old ? old._r : 0, row);
     put_('商品_內部', oi ? oi._r : 0, inn);
     // 商品原本沒填成本、這次補上:已經下單但明細沒成本的(還沒付廠商款),一起補上這個成本,報表利潤才不會是 0
@@ -1092,7 +1129,7 @@ function adminSaveProduct(tk, d) {
     if (nb1 !== nb0) setSet_(NOBACK_ + id, nb1);
     var nc0 = String(settings_()[NOCODE_ + id] || '') === 'Y', nc1 = d.nocode === undefined ? nc0 : !!d.nocode;
     if (nc1 !== nc0) setSet_(NOCODE_ + id, nc1 ? 'Y' : '');
-    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), nb1 !== nb0 ? '取消不回補:' + (nb0 || '無') + '→' + (nb1 || '無') : '', fn1 !== fn0 ? '前N件特價:' + (fn0 || '無') + '→' + (fn1 || '無') : '', lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', fillN ? '已下單沒成本的 ' + fillN + ' 件補上成本 ' + inn.成本 : '', nc1 !== nc0 ? (nc1 ? '設為不能使用折扣碼' : '取消不能使用折扣碼') : '', rdyMv].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
+    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), nb1 !== nb0 ? '取消不回補:' + (nb0 || '無') + '→' + (nb1 || '無') : '', fn1 !== fn0 ? '前N件特價:' + (fn0 || '無') + '→' + (fn1 || '無') : '', lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', fillN ? '已下單沒成本的 ' + fillN + ' 件補上成本 ' + inn.成本 : '', nc1 !== nc0 ? (nc1 ? '設為不能使用折扣碼' : '取消不能使用折扣碼') : '', rdyMv, renTx ? '規格改名:' + renTx : ''].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
     [].concat(d.cb || []).slice(0, 20).forEach(function (x) { if (x && x.proid) cbBindDo_(u, id, x); }); // 同一次儲存一起綁定酷柏商品(可一次綁多個顏色;規格不對會整筆不存,畫面會顯示原因)
     return adminProducts_();
   } finally { L.releaseLock(); }
