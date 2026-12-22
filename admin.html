@@ -2617,9 +2617,16 @@ function stChip(st) { var c = STC[st] || ['#eee', '#555']; return '<span class="
 (function () { var st = document.createElement('style'); st.textContent = '.paybox{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;background:#fff6d6;border:3px solid #d99a00;border-radius:10px;padding:10px 14px;margin:8px 0 12px}.paybox .pt{font-size:12px;color:#7a5800;font-weight:700;width:100%}.paybox .pa{font-size:12px;color:#7a5800}.paybox .pa b{display:block;font-size:22px;color:#222;margin-top:2px}.paybox label{margin:0;display:flex;flex-direction:column;gap:4px;font-size:12px;color:#7a5800}.paybox input{width:150px}'; document.head.appendChild(st); })();
 /** 訂購單上的大字:店到店加上超商(7-11/全家…),跟收件資訊同步 */
 function poMeth(s) {
-  if (s.method !== '店到店') return s.method;
-  var m = String(s.co || '') || ((String(s.ship || '').match(/【店到店】\s*(7-11|全家|萊爾富|OK)/) || [])[1] || '');
-  return (m ? m + ' ' : '') + s.method;
+  var me = s.method || ((String(s.ship || '').match(/^【(店到店|宅配|自取)】/) || [])[1] || '');
+  if (me === '店到店') { var m = String(s.co || '') || ((String(s.ship || '').match(/【店到店】\s*(7-11|全家|萊爾富|OK)/) || [])[1] || ''); return (m ? m + ' ' : '') + me; }
+  if (me === '宅配') return (s.co ? s.co + ' ' : '') + me;
+  return me;
+}
+/** 大字下面的小字:要現場收錢的(超商取貨付款、自取付現金)加註應收金額 */
+function poSub(s) {
+  if (PL(s.pay, s) === '超商取貨付款') return '取貨付款 NT$ ' + nf(s.total);
+  if (s.pay === '付現金' && s.st !== '已自取付款') return '自取付現 NT$ ' + nf(s.total);
+  return '';
 }
 function poLogo() { var m = document.querySelector('#side img'); return m ? m.src : ''; }
 function poHtml(sid) {
@@ -2628,7 +2635,7 @@ function poHtml(sid) {
   O.forEach(function (o) { o.items.forEach(function (i) { if (i.sid === sid) { items.push(i); qty += Number(i.qty) || 0; } }); });
   var lg = poLogo(), cell = function (k, v, wide) { return '<div class="pc' + (wide ? ' w' : '') + '"><span>' + k + '</span><b>' + v + '</b></div>'; };
   return '<div class="pg po"><div class="ph"><div class="pb">' + (lg ? '<img src="' + esc(lg) + '" alt="">' : '') + '<div><div class="pn">coscos 韓國選物店</div><div class="pe">KOREA SELECT SHOP</div></div></div>' +
-    (s.method ? '<div class="pmeth">' + esc(poMeth(s)) + (PL(s.pay, s) === '超商取貨付款' ? '<small>取貨付款 NT$ ' + nf(s.total) + '</small>' : '') + '</div>' : '') + '<div class="pt"><div class="pz">訂購單</div><div class="pe">PURCHASE ORDER</div><div class="pid">' + esc(s.id) + '</div></div></div>' +
+    (poMeth(s) ? '<div class="pmeth">' + esc(poMeth(s)) + (poSub(s) ? '<small>' + esc(poSub(s)) + '</small>' : '') + '</div>' : '') + '<div class="pt"><div class="pz">訂購單</div><div class="pe">PURCHASE ORDER</div><div class="pid">' + esc(s.id) + '</div></div></div>' +
     '<div class="pgrid">' + cell('收件人', esc(s.name)) + cell('電話', esc(s.phone)) + cell('付款方式', esc(PL(s.pay, s)) + (s.last5 ? '(後五碼 ' + esc(s.last5) + ')' : '')) + cell('運送方式', esc(s.method || '')) + cell('建立時間', esc(s.cr.slice(0, 16))) + cell('訂單編號', esc(s.oids.join('、'))) + cell('配送 / 收件資訊', esc(s.ship) + (s.pay === '賣貨便' && (!LOGI || s.mh) ? '<br>(賣貨便以實際下單超商為主)' : ''), true) + '</div>' +
     '<table class="ptb"><thead><tr><th style="width:34px">#</th><th>品名</th><th>規格</th><th class="r">數量</th><th class="r">單價</th><th class="r">小計</th><th class="c" style="width:48px">檢貨</th></tr></thead><tbody>' +
     items.map(function (i, k) { return '<tr><td class="c">' + (k + 1) + '</td><td>' + (i.brand ? '<b>' + esc(i.brand) + '</b> ' : '') + esc(i.name) + '</td><td>' + esc(i.spec) + '</td><td class="r"><b>' + nf(i.qty) + '</b></td><td class="r">' + nf(i.unit) + '</td><td class="r">' + nf(i.sub) + '</td><td class="c"><span class="pbx"></span></td></tr>' +
