@@ -2604,7 +2604,8 @@ function adminUpdateShip(tk, sid, d) {
     }
     var link = t_(d.link, 500); if (link && !/^https:\/\//.test(link)) throw new Error('付款連結需以 https:// 開頭');
     var n = cp_(s);
-    n.付款方式 = payNew; n.狀態 = d.st; if (payChanged && payNew === '匯款') n.收款帳號 = String(settings_().匯款資訊 || ''); n.物流 = t_(d.co, 30) || defCo_(payNew, mNew, ship); if (!String(s.綠界物流ID || '') && cvsCo_(ship) && /^(7-11|全家)$/.test(String(n.物流))) n.物流 = cvsCo_(ship); // 店到店:物流跟著門市的超商走(改門市時不會留著舊的 7-11) /* 賣貨便只寄 7-11、宅配用新竹物流 */ n.物流單號 = t_(d.no, 40); n.付款連結 = link; if (d.last5 !== undefined) n.匯款後五碼 = t_(d.last5, 5); if (d.rdate !== undefined) { var rd = String(d.rdate || ''); if (rd && !/^\d{4}-\d{2}-\d{2}$/.test(rd)) throw new Error('匯款日期格式不正確'); n.匯款日期 = rd; }
+    n.付款方式 = payNew; n.狀態 = d.st; if (payChanged && payNew === '匯款') n.收款帳號 = String(settings_().匯款資訊 || ''); n.物流 = t_(d.co, 30) || defCo_(payNew, mNew, ship); if (!String(s.綠界物流ID || '') && cvsCo_(ship) && /^(7-11|全家)$/.test(String(n.物流))) n.物流 = cvsCo_(ship); /* 店到店:物流跟著門市的超商走(改門市時不會留著舊的 7-11);賣貨便只寄 7-11、宅配用新竹物流 */
+    n.物流單號 = t_(d.no, 40); n.付款連結 = link; if (d.last5 !== undefined) n.匯款後五碼 = t_(d.last5, 5); if (d.rdate !== undefined) { var rd = String(d.rdate || ''); if (rd && !/^\d{4}-\d{2}-\d{2}$/.test(rd)) throw new Error('匯款日期格式不正確'); n.匯款日期 = rd; }
     if (d.rparts !== undefined) { // 分多筆匯款:每筆 [金額, 後五碼, 日期];後五碼/匯款日期欄位用最後一筆
       var rp = (Array.isArray(d.rparts) ? d.rparts : []).slice(0, 10).map(function (x) { var a = Math.round(Number(x && x[0]) || 0), l = t_(x && x[1], 5), dt = String(x && x[2] || ''); if (dt && !/^\d{4}-\d{2}-\d{2}$/.test(dt)) throw new Error('匯款日期格式不正確'); return [a, l, dt]; }).filter(function (x) { return x[0] > 0 || x[1] || x[2]; });
       n.匯款明細 = rp.length ? JSON.stringify(rp) : '';
