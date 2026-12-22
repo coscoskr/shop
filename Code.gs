@@ -2118,6 +2118,7 @@ function adminOrders(tk) {
   var bal = {}, td = today_(); rows_('購物金').forEach(function (g) { var l = String(g['LINE ID'] || ''); if (l && Number(g.剩餘) > 0 && String(g.到期日) >= td) bal[l] = (bal[l] || 0) + Number(g.剩餘); });
   rows_('出貨單').forEach(function (r) { var o = sh[String(r.出貨單ID)] = shipObj_(r); o.lid = String(r['LINE ID'] || ''); o.link = String(r.付款連結 || ''); o.bal = bal[o.lid] || 0; var al = shipAlloc_(r); o.ad = al[0]; o.ac = al[1]; o.unarr = 0; });
   var ofShip = {}, bagSt = settings_(), bagP = {};
+  Object.keys(bagSt).forEach(function (k) { if (k.indexOf(BOX_) === 0 && String(bagSt[k]) && sh[k.slice(BOX_.length)]) { var p = String(bagSt[k]); sh[k.slice(BOX_.length)].box = p; if (sh[p]) sh[p].boxKids = (sh[p].boxKids || []).concat(k.slice(BOX_.length)); } });
   rows_('商品').forEach(function (p) { if (isBag_(p)) bagP[String(p.商品ID)] = 1; });
   rows_('訂單明細').forEach(function (r) {
     var m = lm(r);
@@ -3421,6 +3422,7 @@ function logiPrep_(tk, sid) {
   var u = me_(tk); sid = String(sid || '');
   var s = rows_('出貨單').filter(function (x) { return String(x.出貨單ID) === sid; })[0];
   if (!s) throw new Error('找不到出貨單');
+  var bx = String(settings_()[BOX_ + sid] || ''); if (bx) throw new Error('這張跟 ' + bx + ' 同一箱寄出,請幫 ' + bx + ' 產生物流單,這張會自動填同一個物流單號');
   if (String(s.配送方式) !== '店到店') throw new Error('只有店到店的出貨單可以建立超商物流單');
   if (String(s.綠界物流ID || '')) throw new Error('這張出貨單已經建立過綠界物流單');
   if (shipUnarr_(sid)) throw new Error('這張出貨單還有 ' + shipUnarr_(sid) + ' 項商品沒到貨,全部到貨後才能建立物流單');
@@ -3459,6 +3461,7 @@ function logiBatchSave_(tk, pairs, bad, test) {
       var s = rows_('出貨單').filter(function (y) { return String(y.出貨單ID) === prep.sid; })[0]; if (!s) return;
       var code = String(r.payNo || '') + String(r.valNo || '');
       var n = cp_(s); n.物流 = prep.cvs; n.物流單號 = code; n.綠界物流ID = (test ? '測試:' : '') + [r.id, r.payNo || '', r.valNo || '', prep.sub].join('|'); put_('出貨單', s._r, n);
+      boxKids_(prep.sid).forEach(function (k) { var x = cp_(k); x.物流 = prep.cvs; x.物流單號 = code; put_('出貨單', k._r, x); log_(u.acc, '同箱出貨', String(k.出貨單ID), '跟 ' + prep.sid + ' 同一箱,物流單號一起填 ' + code); });
       log_(u.acc, '建立綠界物流單', prep.sid, (test ? '(測試環境)' : '') + prep.cvs + ' 店號 ' + prep.store + (prep.cod ? ' 取貨付款 ' + prep.amt : ' 取貨不付款') + ' 寄件代碼 ' + code + ' 物流編號 ' + r.id);
       good.push(prep.sid + ' ' + prep.cvs + ' ' + code);
     });
@@ -3488,6 +3491,7 @@ function logiSave_(tk, prep, r, test) {
     var s = rows_('出貨單').filter(function (x) { return String(x.出貨單ID) === prep.sid; })[0]; if (!s) return;
     var code = String(r.payNo || '') + String(r.valNo || '');
     var n = cp_(s); n.物流 = prep.cvs; n.物流單號 = code; n.綠界物流ID = (test ? '測試:' : '') + [r.id, r.payNo || '', r.valNo || '', prep.sub].join('|'); put_('出貨單', s._r, n);
+      boxKids_(prep.sid).forEach(function (k) { var x = cp_(k); x.物流 = prep.cvs; x.物流單號 = code; put_('出貨單', k._r, x); log_(u.acc, '同箱出貨', String(k.出貨單ID), '跟 ' + prep.sid + ' 同一箱,物流單號一起填 ' + code); });
     log_(u.acc, '建立綠界物流單', prep.sid, (test ? '(測試環境)' : '') + prep.cvs + ' 店號 ' + prep.store + (prep.cod ? ' 取貨付款 ' + prep.amt : ' 取貨不付款') + ' 寄件代碼 ' + code + ' 物流編號 ' + r.id);
     msg = (test ? '【目前是綠界物流測試環境,不是真的寄件單】\n' : '') + '已建立綠界物流單\n' + prep.cvs + (prep.cod ? ' 取貨付款 NT$ ' + prep.amt : ' 取貨不付款') + '\n寄件代碼:' + code + '\n\n接下來按「列印寄件單」,或到超商用寄件代碼寄件。';
   });
@@ -3521,8 +3525,43 @@ function logiStatus_(p, test) {
     } else if (cod && ['2074', '2076', '3020', '3025', '3019'].indexOf(code) >= 0 && String(s.狀態) !== '已退回') {
       var n = cp_(s); n.狀態 = '已退回'; put_('出貨單', s._r, n); log_('綠界物流', '未取件退回', sid, code + ' ' + String(p.RtnMsg || '')); out = 'return';
     } else if (!shipped && out !== 'picked') out = 'log';
+    // 同箱寄出的出貨單(帳分開、包裹同一箱):跟著改成已出貨/已取貨,不另外通知客人
+    boxKids_(sid).forEach(function (k) {
+      var why = code + ' ' + String(p.RtnMsg || '') + ',與 ' + sid + ' 同箱';
+      if (LOGI_SENT.indexOf(code) >= 0) { logiMarkShipped_(k, why, true); k = rows_('出貨單').filter(function (x) { return String(x.出貨單ID) === String(k.出貨單ID); })[0] || k; }
+      if (['2067', '3022'].indexOf(code) >= 0) logiMarkPicked_(k, why);
+    });
   });
   return out;
+}
+var BOX_ = '同箱 ';
+/** 跟這張出貨單同一箱寄出的其他出貨單(設定「同箱 子單 = 主單」) */
+function boxKids_(sid) {
+  var st = settings_(), ks = Object.keys(st).filter(function (k) { return k.indexOf(BOX_) === 0 && String(st[k]) === String(sid); }).map(function (k) { return k.slice(BOX_.length); });
+  if (!ks.length) return [];
+  return rows_('出貨單').filter(function (x) { return ks.indexOf(String(x.出貨單ID)) >= 0; });
+}
+/** 後台:把出貨單設成跟另一張同一箱寄(付款方式不同不能合併時用;帳分開,物流單號與貨態跟著主單)。主單留空=取消同箱 */
+function adminShipBox(tk, kid, parent) {
+  var u = me_(tk), msg = '';
+  lk_(function () {
+    kid = String(kid || ''); parent = String(parent || '');
+    var all = rows_('出貨單'), k = all.filter(function (x) { return String(x.出貨單ID) === kid; })[0];
+    if (!k) throw new Error('找不到出貨單 ' + kid);
+    if (!parent) { setSet_(BOX_ + kid, ''); log_(u.acc, '取消同箱', kid, ''); msg = '已取消 ' + kid + ' 的同箱設定'; return; }
+    var p = all.filter(function (x) { return String(x.出貨單ID) === parent; })[0];
+    if (!p) throw new Error('找不到出貨單 ' + parent);
+    if (kid === parent) throw new Error('不能跟自己同箱');
+    var who = function (s) { return String(s['LINE ID'] || '') || ('tel:' + nz_(s.電話)); };
+    if (who(k) !== who(p)) throw new Error('只能跟同一位客人的出貨單同箱');
+    if (String(settings_()[BOX_ + parent] || '')) throw new Error(parent + ' 本身已經跟別張同箱,請選主單');
+    if (String(k.物流單號 || '')) throw new Error(kid + ' 已經有物流單號了');
+    setSet_(BOX_ + kid, parent);
+    if (String(p.物流單號 || '')) { var x = cp_(k); x.物流 = p.物流; x.物流單號 = p.物流單號; put_('出貨單', k._r, x); }
+    log_(u.acc, '設定同箱', kid, '跟 ' + parent + ' 同一箱寄出(物流單號、貨態跟著 ' + parent + ')');
+    msg = kid + ' 設定成跟 ' + parent + ' 同一箱寄出\n只要幫 ' + parent + ' 產生物流單,' + kid + ' 會自動填同一個物流單號,寄出、取貨時也會一起改狀態';
+  });
+  var r = adminOrders(tk); r.msg = msg; return r;
 }
 /* 綠界貨態:代表包裹已經寄出(含之後的運送、到店、取件)
    7-11:2068 交貨便收件(賣家已到門市寄件)、2030 物流中心驗收成功、2063/2073 已到取件門市、2067 已取件
@@ -3549,7 +3588,7 @@ function logiMarkPicked_(s, why) {
   awardCredits_(sid, '綠界物流');
   return '已取貨';
 }
-function logiMarkShipped_(s, why) {
+function logiMarkShipped_(s, why, quiet) {
   var f = FLOW[s.付款方式] || [], sid = String(s.出貨單ID), si = si_(s.付款方式), st = '已出貨';
   if (f.indexOf(st) < 0 || f.indexOf(String(s.狀態)) >= si || String(s.狀態) === '已退回') return '';
   var n = cp_(s); n.狀態 = st; if (!s.出貨時間) n.出貨時間 = now_();
@@ -3557,7 +3596,7 @@ function logiMarkShipped_(s, why) {
   log_('綠界物流', '修改出貨單', sid, diff_(s, n) + '(綠界貨態:' + why + ')');
   String(s.訂單ID).split(',').forEach(function (oid) { syncOrderStatus_(oid, '綠界物流'); });
   awardCredits_(sid, '綠界物流');
-  var nt = shipNotice_(s, n, f); if (nt) log_('綠界物流', '出貨通知', sid, nt);
+  var nt = quiet ? '' : shipNotice_(s, n, f); if (nt) log_('綠界物流', '出貨通知', sid, nt);
   return st;
 }
 /** 收件人必須填本名(超商取貨要核對證件):中文 2~6 字,或英文姓名 */

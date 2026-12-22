@@ -71,5 +71,15 @@ DB['出貨單'].push({ ship_id: 'S9', order_id: 'O1', status: '待出貨', name:
 globalThis.fetch = async (url, init) => { sent = { url, body: Object.fromEntries(new URLSearchParams(init.body)) }; return { status: 200, text: async () => '1|AllPayLogisticsID=99&CVSPaymentNo=C1&CVSValidationNo=1&CheckMacValue=X' }; };
 r = await call('adminLogiCreate', tk, 'S9'); ok(r.ok && sent.body.IsCollection === 'Y' && sent.body.CollectionAmount === '560' && sent.body.GoodsAmount === '560', 'new COD → collection 560 ' + (r.error || JSON.stringify(sent && sent.body).slice(0, 120)));
 globalThis.PROPS = {};
+// 同箱:付款方式不同不能合併時,子單跟著主單的物流單號與貨態
+globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => '{}' });
+DB['出貨單'].push({ ship_id: 'S1B', order_id: 'O1', status: '已刷卡待出貨', name: '王', phone: '0912345678', line_id: S('S1').line_id || '', pay_method: '刷卡', receiver: S('S1').receiver, ship_method: '店到店', subtotal: 300, promo_discount: 0, credit_used: 0, shipping: 0, total: 300, created_at: '2026-11-20 10:00:00' });
+r = await call('adminShipBox', tk, 'S1B', 'S4'); ok(!r.ok, 'box other customer? ' + (r.error || 'ok'));
+r = await call('adminShipBox', tk, 'S1B', 'S1'); ok(r.ok && S('S1B').tracking_no === S('S1').tracking_no, 'box set, tracking copied ' + (r.error || S('S1B').tracking_no));
+r = await call('adminLogiCreate', tk, 'S1B'); ok(!r.ok && /同一箱/.test(r.error), 'kid cannot create logi: ' + r.error);
+S('S1').status = '已查帳待出貨'; S('S1').shipped_at = '';
+{ let pushed = 0; globalThis.fetch = async (u) => { if (/line\.me/.test(String(u))) pushed++; return { ok: true, status: 200, text: async () => '{}' }; };
+  r = await cb('2068'); ok(S('S1').status === '已出貨' && S('S1B').status === '已出貨' && !!S('S1B').shipped_at, 'kid shipped with parent ' + S('S1B').status);
+  r = await cb('2067'); ok(S('S1B').status === '已取貨', 'kid picked with parent ' + S('S1B').status); }
 console.log(DB['操作紀錄'].slice(-4).map(x => x.action + ' ' + x.detail));
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
