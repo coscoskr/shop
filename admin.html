@@ -1672,7 +1672,12 @@ document.addEventListener('click', function (e) {
   }
   if (a === 'lgcl') {
     ask('確定清除出貨單 ' + id + ' 的物流單號?\n請先到綠界後台取消這張物流單,清除後才能改收件資訊、重新產生。', function () {
-      call('adminLogiClear', T, id).then(function (d) { setO(d); if (tab === 's') shipRows(); openShip(id); tell(d.msg); }).catch(function (er) { tell(er.message); });
+      call('adminLogiClear', T, id).then(function (d) { setO(d); if (tab === 's') shipRows(); openShip(id); tell(d.msg); }).catch(function (er) {
+        if (!/已出貨/.test(er.message)) { tell(er.message); return; }
+        ask('這張出貨單已經出貨了。\n\n如果包裹已經「退回」到店裡、要改收件人或門市重新寄,按確定:\n・清除舊的物流單號\n・狀態改回已付款待出貨\n・改好收件資訊後再按「產生物流單號」重新寄', function () {
+          call('adminLogiClear', T, id, true).then(function (d) { setO(d); if (tab === 's') shipRows(); openShip(id); tell(d.msg); }).catch(function (e2) { tell(e2.message); });
+        });
+      });
     }); return;
   }
   if (a === 'lgp') {

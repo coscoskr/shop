@@ -3482,18 +3482,21 @@ function logiBatchSave_(tk, pairs, bad, test) {
   return res;
 }
 /** 清除綠界物流單紀錄(已在綠界後台取消,或要改門市重新產生) */
-function adminLogiClear(tk, sid) {
-  var u = me_(tk); sid = String(sid || '');
+function adminLogiClear(tk, sid, returned) {
+  var u = me_(tk); sid = String(sid || ''); var back = '';
   lk_(function () {
     var s = rows_('出貨單').filter(function (x) { return String(x.出貨單ID) === sid; })[0];
     if (!s) throw new Error('找不到出貨單');
     if (!String(s.綠界物流ID || '')) throw new Error('這張出貨單沒有綠界物流單');
-    var f = FLOW[s.付款方式] || [];
-    if (f.indexOf(String(s.狀態)) >= si_(s.付款方式)) throw new Error('出貨單已出貨,不能清除物流單');
-    var n = cp_(s); n.綠界物流ID = ''; n.物流 = ''; n.物流單號 = ''; n.列印時間 = ''; put_('出貨單', s._r, n); // 舊的寄件單作廢,列印狀態也重來
-    log_(u.acc, '清除綠界物流單', sid, '原物流 ' + s.物流 + ' ' + s.物流單號 + ' 綠界 ' + s.綠界物流ID);
+    var f = FLOW[s.付款方式] || [], shipped = f.indexOf(String(s.狀態)) >= si_(s.付款方式);
+    if (shipped && !returned) throw new Error('出貨單已出貨,不能清除物流單。\n如果包裹已經退回、要重新寄,請在確認視窗選「包裹已退回,重新寄」');
+    var n = cp_(s); n.綠界物流ID = ''; n.物流 = ''; n.物流單號 = ''; n.列印時間 = ''; // 舊的寄件單作廢,列印狀態也重來
+    if (shipped) { back = f[si_(s.付款方式) - 1] || String(s.狀態); n.狀態 = back; n.出貨時間 = ''; n.取貨時間 = ''; } // 包裹退回重寄:狀態回到「已付款待出貨」
+    put_('出貨單', s._r, n);
+    log_(u.acc, '清除綠界物流單', sid, '原物流 ' + s.物流 + ' ' + s.物流單號 + ' 綠界 ' + s.綠界物流ID + (shipped ? ';包裹退回重寄,狀態 ' + s.狀態 + '→' + back : ''));
+    if (shipped) String(s.訂單ID).split(',').forEach(function (oid) { syncOrderStatus_(oid, u.acc); });
   });
-  var res = adminOrders(tk); res.msg = '已清除出貨單 ' + sid + ' 的物流單號,可修改收件資訊後重新產生。\n(請確認已在綠界後台取消原本的物流單)'; return res;
+  var res = adminOrders(tk); res.msg = back ? '已清除出貨單 ' + sid + ' 的物流單號,狀態改回「' + back + '」\n可以修改收件人/門市後,重新產生物流單號寄出。' : '已清除出貨單 ' + sid + ' 的物流單號,可修改收件資訊後重新產生。\n(請確認已在綠界後台取消原本的物流單)'; return res;
 }
 /** 建立成功:寫回物流、寄件代碼 */
 function logiSave_(tk, prep, r, test) {
