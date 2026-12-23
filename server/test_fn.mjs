@@ -37,7 +37,7 @@ const price = oid => Number(DB['訂單明細'].find(l => l.order_id === oid).uni
 let [a, o1] = await buy('0911000001'); ok(a.ok && price(o1) === 999, '第1位 999');
 let [b, o2] = await buy('0911000002'); ok(b.ok && price(o2) === 999, '第2位 999');
 let [c, o3] = await buy('0911000003'); ok(c.ok && price(o3) === 1110, '第3位原價:' + price(o3));
-KV.clear(); r = await call('getShop'); P = r.result.products.find(p => p.id === id); ok(P.fn.left === 0, '額滿 left 0');
+[...KV.keys()].filter(k => !/^t_/.test(k)).forEach(k => KV.delete(k)); r = await call('getShop'); P = r.result.products.find(p => p.id === id); ok(P.fn.left === 0, '額滿 left 0');
 DB['訂單'].find(o => o.order_id === o1).status = '已取消';
 let [d2, o4] = await buy('0911000004'); ok(d2.ok && price(o4) === 999, '取消釋出名額 999');
 // 件數:剩 0 件時 → 原價;改成 3 件特價後已用 2 件,剩 1 件:買 2 件原價、買 1 件特價
@@ -46,4 +46,14 @@ let x = await call('placeOrder', { email: 'a@b.co', name: '王5', phone: '091100
 ok(x.ok && price(o5) === 1110, '買 2 件超過剩下 1 件 → 原價');
 let [e1, o6] = await buy('0911000006'); ok(e1.ok && price(o6) === 999, '買 1 件 → 特價');
 let [e2, o7] = await buy('0911000007'); ok(e2.ok && price(o7) === 1110, '特價賣完 → 原價');
+// 階梯合併:不同顏色面膜合併算 5 件優惠
+r = await call('adminSaveProduct', tk, { name: '面膜粉', price: 410, stock: 20, type: '現貨', tiers: '5=400', cats: ['保養'], on: true, vendor: 'B', cost: 300, taxIncl: true, source: 'KR', newBrand: 'Bio' });
+r = await call('adminSaveProduct', tk, { name: '面膜紫', price: 410, stock: 20, type: '現貨', tiers: '5=400', cats: ['保養'], on: true, vendor: 'B', cost: 300, taxIncl: true, source: 'KR', brand: 'Bio' });
+[...KV.keys()].filter(k => !/^t_/.test(k)).forEach(k => KV.delete(k)); r = await call('getShop'); const M1 = r.result.products.find(p => p.name === '面膜粉').id, M2 = r.result.products.find(p => p.name === '面膜紫').id;
+let y = await call('placeOrder', { email: 'a@b.co', name: '丙', phone: '0911000777', items: [{ id: M1, qty: 3 }, { id: M2, qty: 2 }] }); let oy = DB['訂單'][DB['訂單'].length - 1].order_id;
+ok(y.ok && price(oy) === 410, '沒設合併:各自不到 5 件 → 410');
+DB['設定'].push({ key: '階梯合併', value: M1 + ',' + M2 }); [...KV.keys()].filter(k => !/^t_/.test(k)).forEach(k => KV.delete(k));
+r = await call('getShop'); ok(r.result.products.find(p => p.id === M1).tg === M1, 'getShop tg');
+y = await call('placeOrder', { email: 'a@b.co', name: '丁', phone: '0911000888', items: [{ id: M1, qty: 3 }, { id: M2, qty: 2 }] }); oy = DB['訂單'][DB['訂單'].length - 1].order_id;
+ok(y.ok && DB['訂單明細'].filter(l => l.order_id === oy).every(l => Number(l.unit_price) === 400), '合併 3+2=5 件 → 400');
 console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);

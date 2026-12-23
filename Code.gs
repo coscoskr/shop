@@ -434,6 +434,9 @@ function fnUsed_(pid, fn) {
 function fnPub_(pid, st) { var f = fnOf_(pid, st); if (!f) return null; return { n: f.n, price: f.price, left: Math.max(0, f.n - fnUsed_(pid, f)) }; }
 var NOBACK_ = '取消不回補 '; // 商品層級:這些規格(逗號分隔,* = 全部)取消或改規格時,不加回名額、不記庫存(例:廠商沒買到的顏色)
 function noBack_(pid, sp) { var v = String(settings_()[NOBACK_ + pid] || '').split(/[,,、]/).map(function (x) { return x.trim(); }).filter(String); return v.indexOf('*') >= 0 || v.indexOf(String(sp || '')) >= 0; }
+var TGRP_KEY = '階梯合併'; // 設定:不同商品合併計算階梯價件數,一行(或 ; 分隔)一組,組內用逗號分隔商品ID,例 P017,P018,P019
+/** 商品ID → 合併組代號(組內第一個商品ID);沒有設定的商品不在裡面 */
+function tgrp_(st) { var m = {}; String((st || settings_())[TGRP_KEY] || '').split(/[;\n]/).forEach(function (g) { var ids = g.split(/[,,、\s]+/).map(function (x) { return x.trim(); }).filter(String); if (ids.length > 1) ids.forEach(function (id) { m[id] = ids[0]; }); }); return m; }
 var NOCODE_ = '不適用折扣碼 '; // 商品層級:設定為 Y 的商品不能使用任何折扣碼(不算進折扣碼的折扣金額)
 var CODEX_ = '折扣碼排除 '; // 折扣碼不適用的分類(逗號分隔,例:精品),這些分類的商品不算進折扣 // 商品「原價」:比現在售價高時,前台用紅線劃掉顯示 // 商品下單許願/備註欄的提示文字(有設定才會在商品頁顯示輸入框)
 function limOf_(pid, st) { var n = Math.floor(Number((st || settings_())[LIM_ + pid] || 0)); return n > 0 ? n : 0; }
@@ -513,7 +516,7 @@ function pub_(p) {
   return {
     id: p.商品ID, name: p.名稱, cats: xmzCats_(p), type: p.銷售型態, price: Number(p.單價), at: String(p.上架時間 || ''),
     stock: p.數量 === '' ? null : Number(p.數量) + (rd ? Object.keys(rd).reduce(function (a, k) { return a + rd[k]; }, 0) : 0), arrival: p.到貨日期, desc: p.說明, // 只賣現貨(預購名額 0):剩餘數量＝現貨件數
-    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: (rd && p.數量 !== '' && Number(p.數量) === 0) ? specs_(p).reduce(function (o, k) { o[k] = Number(rd[k] || 0); return o; }, {}) : rd ? (function (q0) { var q = {}; Object.keys(q0).forEach(function (k) { q[k] = (q0[k] !== null && q0[k] !== undefined) ? Number(q0[k]) + Number(rd[k] || 0) : q0[k]; }); return q; })(specQty_(p)) : specQty_(p), specImg: specImg_(p), specNote: specNote_(p), sale: saleOf_(p), was: Number((LIMS_ || (LIMS_ = settings_()))[WAS_ + p.商品ID] || 0) || 0, nocode: String((LIMS_ || (LIMS_ = settings_()))[NOCODE_ + p.商品ID] || '') === 'Y', fn: fnPub_(String(p.商品ID), LIMS_ || (LIMS_ = settings_())), wish: String((LIMS_ || (LIMS_ = settings_()))[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
+    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: (rd && p.數量 !== '' && Number(p.數量) === 0) ? specs_(p).reduce(function (o, k) { o[k] = Number(rd[k] || 0); return o; }, {}) : rd ? (function (q0) { var q = {}; Object.keys(q0).forEach(function (k) { q[k] = (q0[k] !== null && q0[k] !== undefined) ? Number(q0[k]) + Number(rd[k] || 0) : q0[k]; }); return q; })(specQty_(p)) : specQty_(p), specImg: specImg_(p), specNote: specNote_(p), sale: saleOf_(p), was: Number((LIMS_ || (LIMS_ = settings_()))[WAS_ + p.商品ID] || 0) || 0, nocode: String((LIMS_ || (LIMS_ = settings_()))[NOCODE_ + p.商品ID] || '') === 'Y', fn: fnPub_(String(p.商品ID), LIMS_ || (LIMS_ = settings_())), tg: tgrp_(LIMS_)[String(p.商品ID)] || '', wish: String((LIMS_ || (LIMS_ = settings_()))[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
   };
 }
 function getShop() {
@@ -5320,7 +5323,7 @@ function calc_(want, ctx, wantCredit, code) {
   var ids = Object.keys(want);
   if (!ids.length) throw new Error('購物車是空的');
   var by = {}; rows_('商品').forEach(function (p) { by[String(p.商品ID)] = p; });
-  var lines = [], sub = 0, tot = {}, preTot = {}, preOf = {};
+  var lines = [], sub = 0, tot = {}, preTot = {}, preOf = {}, tgm = tgrp_();
   ids.forEach(function (id) {
     var b = bp_(id), p0 = by[b]; tot[b] = (tot[b] || 0) + want[id];
     preOf[id] = (p0 && rdyIs_(p0)) ? Math.max(0, want[id] - rdyQty_(rdyGet_(b), spec_(id))) : want[id]; // 扣掉可以用現貨出的,剩下才是預購
@@ -5338,7 +5341,8 @@ function calc_(want, ctx, wantCredit, code) {
     var rdm = (rdyIs_(p) && rdyGet_(bp_(id))) || {}, rdAll = Object.keys(rdm).reduce(function (t, k) { return t + rdyQty_(rdm, k); }, 0);
     if (pn > 0 && p.數量 !== '' && Number(p.數量) < preTot[bp_(id)]) { var lf = Number(p.數量) + rdAll; throw new Error('「' + p.名稱 + '」' + (lf ? '數量不足,剩 ' + lf + ' 件' : '已售完')); }
     if (sp && pn > 0) { var sq = specQty_(p)[sp]; if (sq !== null && sq !== undefined && sq < pn) { var sl2 = sq + rdyQty_(rdm, sp); throw new Error('「' + p.名稱 + '」' + sp + (sl2 ? ' 數量不足,剩 ' + sl2 + ' 件' : ' 已售完')); } }
-    var u = unit_(Number(p.單價), tiers_(p.階梯價), tot[bp_(id)]);
+    var tg = tgm[bp_(id)], tn = tg ? Object.keys(tot).reduce(function (a, k) { return a + (tgm[k] === tg ? tot[k] : 0); }, 0) : tot[bp_(id)]; // 階梯合併:同組商品件數加總
+    var u = unit_(Number(p.單價), tiers_(p.階梯價), tn);
     var fn = fnOf_(bp_(id)); if (fn && fn.price < u && fnUsed_(bp_(id), fn) + tot[bp_(id)] <= fn.n) u = fn.price; // 前 N 件特價:剩下的特價件數夠這筆才用特價
     if (OVR_ && OVR_[id] !== undefined) u = OVR_[id];
     lines.push([p, n, u, sp]); sub += u * n;
