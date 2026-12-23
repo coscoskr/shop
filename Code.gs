@@ -3490,7 +3490,7 @@ function adminLogiClear(tk, sid, returned) {
     var f = FLOW[s.付款方式] || [], shipped = f.indexOf(String(s.狀態)) >= si_(s.付款方式);
     if (shipped && !returned) throw new Error('出貨單已出貨,不能清除物流單。\n如果包裹已經退回、要重新寄,請在確認視窗選「包裹已退回,重新寄」');
     var n = cp_(s); n.綠界物流ID = ''; n.物流 = ''; n.物流單號 = ''; n.列印時間 = ''; // 舊的寄件單作廢,列印狀態也重來
-    if (shipped) { back = f[si_(s.付款方式) - 1] || String(s.狀態); n.狀態 = back; n.出貨時間 = ''; n.取貨時間 = ''; } // 包裹退回重寄:狀態回到「已付款待出貨」
+    if (shipped) { back = f.slice(0, si_(s.付款方式)).filter(function (x) { return x !== '可自取'; }).pop() || String(s.狀態); n.狀態 = back; n.出貨時間 = ''; n.取貨時間 = ''; } // 包裹退回重寄:狀態回到「已付款待出貨」
     put_('出貨單', s._r, n);
     log_(u.acc, '清除綠界物流單', sid, '原物流 ' + s.物流 + ' ' + s.物流單號 + ' 綠界 ' + s.綠界物流ID + (shipped ? ';包裹退回重寄,狀態 ' + s.狀態 + '→' + back : ''));
     if (shipped) String(s.訂單ID).split(',').forEach(function (oid) { syncOrderStatus_(oid, u.acc); });
