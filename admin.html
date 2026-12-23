@@ -2624,7 +2624,6 @@ function stChip(st) { var c = STC[st] || ['#eee', '#555']; return '<span class="
 function poMeth(s) {
   var me = s.method || ((String(s.ship || '').match(/^【(店到店|宅配|自取)】/) || [])[1] || '');
   if (me === '店到店') { var m = String(s.co || '') || ((String(s.ship || '').match(/【店到店】\s*(7-11|全家|萊爾富|OK)/) || [])[1] || ''); return (m ? m + ' ' : '') + me; }
-  if (me === '宅配') return (s.co ? s.co + ' ' : '') + me;
   return me;
 }
 /** 大字下面的小字:要現場收錢的(超商取貨付款、自取付現金)加註應收金額 */
