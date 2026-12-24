@@ -1867,9 +1867,9 @@ function pvDraw() {
   $('#v').innerHTML = h; pvRows();
 }
 function pvShare(l) {
-  if (!l.disc) return 0;
+  if (!l.disc || l.dna) return 0; // dna:折扣碼不適用這個商品,不分攤折扣
   if (PV._byO !== PV.lines || PV._byN !== PV.lines.length) { PV._byO = PV.lines; PV._byN = PV.lines.length; PV._og = {}; PV.lines.forEach(function (x) { if (!x.stock) (PV._og[x.oid] = PV._og[x.oid] || []).push(x); }); }
-  var L = PV._og[l.oid] || [];
+  var L = (PV._og[l.oid] || []).filter(function (x) { return !x.dna; });
   var total = L.reduce(function (a, x) { return a + x.qty * x.unit; }, 0), d = l.disc || 0, left = d, out = 0;
   if (!d || !total) return 0;
   for (var i = 0; i < L.length; i++) {
@@ -1881,6 +1881,7 @@ function pvShare(l) {
 function pvDisc(l, w) {
   if (l.stock) return '<span class="m">—</span>';
   if (!l.disc && !l.code) return '<span class="m">—</span>';
+  if (l.dna) return w === 'n' ? '<span class="m" title="訂單有用折扣碼 ' + esc(l.code) + ',但這個商品不適用,沒有折扣">不適用</span>' : '<span class="m">—</span>';
   return w === 'n' ? (l.code ? '<b>' + esc(l.code) + '</b>' : '<span class="m">—</span>') : '<b>− ' + money(pvShare(l)) + '</b>';
 }
 function pvAmt(l) {
