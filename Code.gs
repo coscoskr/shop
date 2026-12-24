@@ -233,12 +233,18 @@ function specNote_(p) {
   var st = LIMS_ || (LIMS_ = settings_()), o = {}; try { o = JSON.parse(String(st[SPNOTE_ + p.商品ID] || '') || '{}') || {}; } catch (e) { o = {}; }
   var names = specs_(p), r = {}; Object.keys(o).forEach(function (k) { if (names.indexOf(k) >= 0 && o[k]) r[k] = String(o[k]); }); return r;
 }
-var SPTAG_ = '規格標記 ';
-/** 規格的訂單標記(例如「第三團預購」):之後下單的這個規格,訂單明細品名後面會加上(標記),舊訂單不受影響 */
+/** 下單時訂單品名後面加的文字=「點選時提醒」同一段(只影響之後的訂單)。去掉會和出貨單品項格式(、×#)、括號衝突的符號 */
 function specTag_(p) {
-  var st = LIMS_ || (LIMS_ = settings_()), o = {}; try { o = JSON.parse(String(st[SPTAG_ + p.商品ID] || '') || '{}') || {}; } catch (e) { o = {}; }
-  var names = specs_(p), r = {}; Object.keys(o).forEach(function (k) { if (names.indexOf(k) >= 0 && o[k]) r[k] = String(o[k]); }); return r;
+  var n = specNote_(p), r = {};
+  Object.keys(n).forEach(function (k) { var t = n[k].replace(/[()（）]/g, ' ').replace(/、/g, ',').replace(/×/g, 'x').replace(/[#\s]+/g, ' ').trim(); if (t) r[k] = t; });
+  return r;
 }
+/** 給發票、刷卡頁用的品名:拿掉下單時加在後面的(提醒文字),只留商品名稱 */
+function plainName_(l, names) {
+  var nm = String(l.品名 || ''), o = names[bp_(l.商品ID)] || '';
+  return o && nm.indexOf(o + '(') === 0 && nm.charAt(nm.length - 1) === ')' ? o : nm;
+}
+function prodNames_() { var m = {}; rows_('商品').forEach(function (p) { m[String(p.商品ID)] = String(p.名稱); }); return m; }
 /** 商品改名後,訂單明細、庫存表的品名和出貨單的品項文字一起改(只改品名跟舊名稱完全一樣的) */
 function nameSync_(pid, o, n) {
   if (!o || o === n) return '';
@@ -283,7 +289,6 @@ function specRename_(pid, rm) {
   });
   if (cc) out.push('酷柏對照 ' + cc + ' 筆');
   try { var sn = JSON.parse(String(st[SPNOTE_ + pid] || '') || '{}') || {}, sc = 0; olds.forEach(function (o) { if (sn[o] !== undefined) { sn[rm[o]] = sn[o]; delete sn[o]; sc++; } }); if (sc) { setSet_(SPNOTE_ + pid, JSON.stringify(sn)); out.push('規格提醒'); } } catch (e) {}
-  try { var sn = JSON.parse(String(st[SPTAG_ + pid] || '') || '{}') || {}, sc = 0; olds.forEach(function (o) { if (sn[o] !== undefined) { sn[rm[o]] = sn[o]; delete sn[o]; sc++; } }); if (sc) { setSet_(SPTAG_ + pid, JSON.stringify(sn)); out.push('規格標記'); } } catch (e) {}
   return '規格改名:' + olds.map(function (o) { return '「' + o + '」→「' + rm[o] + '」'; }).join('、') + (out.length ? '(一起改:' + out.join('、') + ')' : '');
 }
 /** 規格名稱整理:最多 60 字,| ~ = 是系統分隔用的字元,換成 / - - */
@@ -773,7 +778,7 @@ function adminProducts_() {
       stock: p.數量 === '' ? '' : Number(p.數量), arrival: p.到貨日期, desc: p.說明, tiers: String(p.階梯價 || ''),
       img: String(p.圖片 || ''), on: p.上架 === 'Y', close: String(p.關團日期 || ''), closed: closed_(p), xmzWait: p.上架 === 'Y' && xmzHide_(p), brand: String(p.品牌 || ''), vendor: String(i.廠商 || ''),
       cost: (i.成本 === undefined || i.成本 === '') ? '' : Number(i.成本), taxIncl: i.成本含稅 === 'Y',
-      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), specNote: specNote_(p), specTag: specTag_(p), wish: String(LIMS_[WISH_ + p.商品ID] || ''), was: Number(LIMS_[WAS_ + p.商品ID] || 0) || 0, nocode: String(LIMS_[NOCODE_ + p.商品ID] || '') === 'Y', noback: String(LIMS_[NOBACK_ + p.商品ID] || ''), fnN: (fnOf_(String(p.商品ID), LIMS_) || {}).n || '', fnP: (fnOf_(String(p.商品ID), LIMS_) || {}).price || '', limit: limOf_(p.商品ID, LIMS_)
+      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), specNote: specNote_(p), wish: String(LIMS_[WISH_ + p.商品ID] || ''), was: Number(LIMS_[WAS_ + p.商品ID] || 0) || 0, nocode: String(LIMS_[NOCODE_ + p.商品ID] || '') === 'Y', noback: String(LIMS_[NOBACK_ + p.商品ID] || ''), fnN: (fnOf_(String(p.商品ID), LIMS_) || {}).n || '', fnP: (fnOf_(String(p.商品ID), LIMS_) || {}).price || '', limit: limOf_(p.商品ID, LIMS_)
     };
   });
 }
@@ -1071,13 +1076,12 @@ function adminSaveProduct(tk, d) {
     var price = Number(d.price);
     if (d.price === '' || !(price >= 0)) throw new Error('單價不正確');
     var stock = '';
-    var specs = [], specAll = true, specSum = 0, seenSp = {}, spRen = {}, spNote = null, spTag = null;
+    var specs = [], specAll = true, specSum = 0, seenSp = {}, spRen = {}, spNote = null;
     [].concat(d.specs || []).forEach(function (s) {
-      var sq = '', so = '', sm = null, stg = null;
-      if (s && typeof s === 'object') { sq = s.q; so = s.o == null ? '' : String(s.o); if (s.m !== undefined) sm = t_(s.m, 120); if (s.t !== undefined) stg = t_(String(s.t).replace(/[()（）]/g, ''), 20); s = s.n; }
+      var sq = '', so = '', sm = null;
+      if (s && typeof s === 'object') { sq = s.q; so = s.o == null ? '' : String(s.o); if (s.m !== undefined) sm = t_(s.m, 120); s = s.n; }
       s = specNorm_(s);
       if (!s || seenSp[s]) return; seenSp[s] = 1;
-      if (stg !== null) { spTag = spTag || {}; if (stg) spTag[s] = stg; } /* 訂單標記:之後下單的品名加(標記) */
       if (sm !== null) { spNote = spNote || {}; if (sm) spNote[s] = sm; } // 規格提醒:客人點這個規格時顯示
       if (so && so !== s) spRen[so] = s; // 後台把原本的規格改名(o = 打開編輯時的舊名稱)
       if (sq === '' || sq == null) { specAll = false; specs.push(s); return; }
@@ -1146,7 +1150,6 @@ function adminSaveProduct(tk, d) {
     }
     put_('商品', old ? old._r : 0, row);
     put_('商品_內部', oi ? oi._r : 0, inn);
-    if (spTag !== null) { var stg0 = String(settings_()[SPTAG_ + id] || ''), stg1 = Object.keys(spTag).length ? JSON.stringify(spTag) : ''; if (stg0 !== stg1) { setSet_(SPTAG_ + id, stg1); renTx = (renTx ? renTx + ';' : '') + '訂單標記:' + (Object.keys(spTag).map(function (k) { return k + '「' + spTag[k] + '」'; }).join('、') || '清除'); } }
     if (spNote !== null) { var spn0 = String(settings_()[SPNOTE_ + id] || ''), spn1 = Object.keys(spNote).length ? JSON.stringify(spNote) : ''; if (spn0 !== spn1) { setSet_(SPNOTE_ + id, spn1); renTx = (renTx ? renTx + ';' : '') + '規格提醒:' + (Object.keys(spNote).map(function (k) { return k + '「' + spNote[k] + '」'; }).join('、') || '清除'); } }
     // 商品原本沒填成本、這次補上:已經下單但明細沒成本的(還沒付廠商款),一起補上這個成本,報表利潤才不會是 0
     var fillN = 0;
@@ -2836,10 +2839,10 @@ function invPrep_(tk, ids, test, sysAcc) {
     if (net > 0) {
       if (!ls.length || P <= 0) items.push({ name: '商品一批', qty: 1, amt: net });
       else {
-        var acc = 0, big = 0;
+        var acc = 0, big = 0, pnm = prodNames_();
         ls.forEach(function (l, i) {
           var a = Math.round(Math.max(0, Number(l.小計) || 0) * net / P); acc += a;
-          var nm = String(l.品名 || '商品') + (String(l.規格 || '') ? ' ' + l.規格 : '');
+          var nm = (plainName_(l, pnm) || '商品') + (String(l.規格 || '') ? ' ' + l.規格 : '');
           items.push({ name: nm, qty: Math.max(1, Math.round(Number(l.數量) || 1)), amt: a });
           if (a > items[big].amt) big = i;
         });
@@ -3388,7 +3391,7 @@ function payPrep_(tk, sid) {
   if (String(s.付款方式) !== '刷卡') throw new Error('這張出貨單的付款方式不是信用卡');
   if (String(s.狀態) !== '待刷卡') throw new Error('這張出貨單已付款或已處理(' + s.狀態 + ')');
   var total = Math.round(Number(s.總額) || 0); if (total <= 0) throw new Error('應付金額為 0,不需要刷卡');
-  var names = rows_('訂單明細').filter(function (l) { return String(l.出貨單ID) === sid; }).map(function (l) { return String(l.品名).replace(/[#&<>'~]/g, ' ') + ' x' + l.數量; });
+  var pnm = prodNames_(), names = rows_('訂單明細').filter(function (l) { return String(l.出貨單ID) === sid; }).map(function (l) { return plainName_(l, pnm).replace(/[#&<>'~]/g, ' ') + ' x' + l.數量; });
   if (Number(s.運費) > 0) names.push('運費 x1');
   return { sid: sid, total: total, items: (names.join('#') || '商品一批').slice(0, 380), url: appUrl_(), kind: String(s.付款類型 || '') };
 }
