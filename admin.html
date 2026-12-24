@@ -90,8 +90,8 @@ dialog{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius
 @media(max-width:480px){.g{grid-template-columns:1fr}}
 .g.pfg{grid-template-columns:repeat(2,minmax(0,1fr))}.pfg>*{min-width:0}.pfg input:not([type=checkbox]),.pfg select{min-width:0;max-width:100%}@media(max-width:480px){.g.pfg{grid-template-columns:minmax(0,1fr)}}
 .pf2{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:4px 22px}.pf2>div{min-width:0}.pf2 label{min-width:0}.pf2 input:not([type=checkbox]){min-width:0;max-width:100%}
-.spr{display:flex;gap:6px;margin:4px 0;align-items:center}.spr input{min-width:0}.spr .spi{flex:2.4}.spr .spp{width:84px}.spr .spq{width:70px}.spr .spm{flex:1}.spr .btn{flex:none}
-@media(max-width:860px){.pf2{grid-template-columns:minmax(0,1fr)}.spr{flex-wrap:wrap;padding-bottom:6px;border-bottom:1px dashed #e5ddd9}.spr .spi{flex:1 1 100%}.spr .spm{flex:1 1 90px}}
+.spr{display:flex;gap:6px;margin:4px 0;align-items:center}.spr input{min-width:0}.spr .spi{flex:2.4}.spr .spp,.spr .spc{width:84px}.spr .spq{width:70px}.spr .spm{flex:1}.spr .btn{flex:none}
+@media(max-width:860px){.pf2{grid-template-columns:minmax(0,1fr)}.spr{flex-wrap:wrap;padding-bottom:6px;border-bottom:1px dashed #e5ddd9}.spr .spi{flex:1 1 100%}.spr .spp,.spr .spc,.spr .spq{flex:1 1 60px;width:auto}.spr .spm{flex:1 1 100%;order:9}}
 @media print{#app,#lg,#dq,#busy,.noprint{display:none!important}body{background:#fff}dialog{position:absolute!important;left:0!important;top:0!important;margin:0!important;width:100%!important;max-height:none!important;overflow:visible!important;padding:0!important}.pg{page-break-after:always}.pg:last-child{page-break-after:auto}}
 dialog::backdrop{background:rgba(42,31,37,.5)}
 dialog h3{margin:0 0 10px}.dtop{position:sticky;top:-24px;z-index:5;background:#fff;margin:-24px -24px 10px;padding:16px 24px 10px;border-bottom:1px solid #eee;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}.dtop h3{margin:0;flex:1 1 300px}.dbtn{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}@media(max-width:700px){.dtop{top:-14px;margin:-14px -12px 10px;padding:12px}}dialog h4{margin:18px 0 6px}
@@ -520,7 +520,7 @@ function openOrder(id) {
   h += '<h4>訂單品項</h4><label class="ck"><input type="checkbox" id="ntf" checked> 把「到貨狀態」改成已到貨時,用 LINE 通知客人</label>' +
     o.items.map(function (i) {
       var lock = !!i.sid, dis = lock ? ' disabled' : '';
-      return '<div class="ln ic" data-pid="' + esc(i.pid) + '">' +
+      return '<div class="ln ic" data-pid="' + esc(i.pid) + '" data-vp="' + (i.vp ? '1' : '') + '">' +
         '<div class="r1"><label>品名<input class="ln_n" value="' + esc(i.name) + '"></label><label>規格<input class="ln_p" value="' + esc(i.spec || '') + '" placeholder="顏色/尺寸"></label></div>' +
         '<div class="r2"><label>現貨/預購<select class="ln_t"' + dis + '>' + opts(['現貨', '預購'], i.typ) + '</select></label>' +
         '<label>單價<input class="lu" type="number" min="0" value="' + i.unit + '"' + (lock ? ' title="已開出貨單:改單價後出貨單金額會跟著更新,已收款的會提示要退/補多少"' : '') + '></label><label>數量<input class="lq" type="number" min="1" value="' + i.qty + '"' + dis + '></label>' +
@@ -562,13 +562,14 @@ function bagPick(r) {
   s.placeholder = p && p.specs && p.specs.length ? p.specs.join('/') : '規格';
   if (!p || r.dataset.pid === p.id) return;
   r.dataset.pid = p.id;
-  if (p.cost !== '' && p.cost != null) r.querySelector('.bgc').value = p.cost;
   r.querySelector('.bgst').checked = true;
   if (p.specs && p.specs.length === 1) s.value = p.specs[0];
+  var c = specC(p, s.value.trim()); if (c !== '') r.querySelector('.bgc').value = c; r.dataset.ac = c;
 }
 document.addEventListener('input', function (e) {
   var r = e.target.closest && e.target.closest('.bgr'); if (!r) return;
   if (e.target.classList.contains('bgn')) bagPick(r);
+  if (e.target.classList.contains('bgs')) { var bp0 = bagProd(r.querySelector('.bgn').value), bc = r.querySelector('.bgc'); if (bp0 && (bc.value === '' || bc.value === r.dataset.ac)) { bc.value = specC(bp0, e.target.value.trim()); r.dataset.ac = bc.value; } } // 選了規格:成本換成那個規格的(自己改過的不動)
   bagSum(r.closest('.bag'));
 });
 document.addEventListener('click', function (e) {
@@ -696,7 +697,7 @@ function prodView() {
 
     '<table><thead><tr><th><input type="checkbox" id="pall" aria-label="全選目前清單"></th><th>編號</th><th>品牌</th><th>品名</th><th>大分類</th><th>小分類</th><th>型態</th><th>單價</th><th>數量</th><th>到貨日</th><th>關團日</th><th>上架</th><th>廠商</th><th>成本</th><th>貨源</th></tr></thead><tbody>' +
     rows.map(function (p) {
-      return '<tr data-a="pe" data-id="' + esc(p.id) + '"><td><input type="checkbox" class="sel" data-id="' + esc(p.id) + '"' + (SEL[p.id] ? ' checked' : '') + '></td><td>' + esc(p.id) + '</td><td>' + esc(p.brand) + '</td><td>' + esc(p.name) + '</td><td>' + esc(catBig(p.cats)) + '</td><td>' + esc(catSub(p.cats)) + '</td><td>' + esc(p.type) + '</td><td>' + priceTx(p) + '</td><td>' + (p.stock === '' ? '不限' : nf(p.stock)) + '</td><td>' + esc(p.arrival) + '</td><td>' + (p.close ? esc(p.close.slice(5).replace('-', '/')) + ' 14:00' + (p.closed ? '<br><small class="m">已關團</small>' : '') : '') + '</td><td>' + (p.on && !p.closed ? '是' : '否') + (p.xmzWait ? '<br><small class="m" title="到「設定」按「開放聖誕專區＋通知客人」後才會出現在前台">聖誕專區未開放</small>' : '') + '</td><td>' + esc(p.vendor) + '</td><td>' + (p.cost === '' ? '' : nf(p.cost) + (p.taxIncl ? '(含稅)' : '(未稅)')) + '</td><td>' + esc(p.source) + '</td></tr>';
+      return '<tr data-a="pe" data-id="' + esc(p.id) + '"><td><input type="checkbox" class="sel" data-id="' + esc(p.id) + '"' + (SEL[p.id] ? ' checked' : '') + '></td><td>' + esc(p.id) + '</td><td>' + esc(p.brand) + '</td><td>' + esc(p.name) + '</td><td>' + esc(catBig(p.cats)) + '</td><td>' + esc(catSub(p.cats)) + '</td><td>' + esc(p.type) + '</td><td>' + priceTx(p) + '</td><td>' + (p.stock === '' ? '不限' : nf(p.stock)) + '</td><td>' + esc(p.arrival) + '</td><td>' + (p.close ? esc(p.close.slice(5).replace('-', '/')) + ' 14:00' + (p.closed ? '<br><small class="m">已關團</small>' : '') : '') + '</td><td>' + (p.on && !p.closed ? '是' : '否') + (p.xmzWait ? '<br><small class="m" title="到「設定」按「開放聖誕專區＋通知客人」後才會出現在前台">聖誕專區未開放</small>' : '') + '</td><td>' + esc(p.vendor) + '</td><td>' + (costTx(p) === '' ? '' : costTx(p) + (p.taxIncl ? '(含稅)' : '(未稅)')) + '</td><td>' + esc(p.source) + '</td></tr>';
     }).join('') + '</tbody></table>' + (rows.length ? '' : '<p class="m">沒有符合的商品。</p>');
   var pa = $('#pall'); pa.checked = rows.length > 0 && rows.every(function (p) { return SEL[p.id]; });
   pa.onchange = function () { var on = this.checked; rows.forEach(function (p) { SEL[p.id] = on; }); document.querySelectorAll('.sel').forEach(function (c) { c.checked = on; }); $('#sn').textContent = selIds().length; };
@@ -740,7 +741,7 @@ function runBatch(op, data, title, confirmMsg) {
 function batchInfo() {
   var ids = selIds(); if (!ids.length) { tell('請先勾選商品'); return; }
   var d = $('#dlg');
-  d.innerHTML = '<h3>批次修改 ' + ids.length + ' 項商品</h3><p class="m">只會修改有填寫的欄位,空白欄位保持不變。</p><form id="bf"><div class="g">' + '<label>廠商<select name="vendor">' + vopt('', '(不修改)') + '</select></label>' + fld('貨源', 'source', '') + fld('成本', 'cost', '', 'number') +
+  d.innerHTML = '<h3>批次修改 ' + ids.length + ' 項商品</h3><p class="m">只會修改有填寫的欄位,空白欄位保持不變。</p><form id="bf"><div class="g">' + '<label>廠商<select name="vendor">' + vopt('', '(不修改)') + '</select></label>' + fld('貨源', 'source', '') + fld('成本(單獨填過成本的規格不會改)', 'cost', '', 'number') +
     '<label>成本是否含稅<select name="tax"><option value="">不修改</option><option value="N">未稅</option><option value="Y">含稅</option></select></label></div>' +
     '<p class="er" id="be" role="alert"></p><button class="btn a">套用</button> <button type="button" class="btn l" data-a="x">取消</button></form>';
   d.showModal();
@@ -785,17 +786,22 @@ var SPL = [];
 /* 規格單獨定價:specP = 這個規格賣多少;priceTx = 商品價格文字(各規格不同時顯示範圍) */
 function specP(p, v) { return (p.specPrice || {})[v] || Number(p.price) || 0; }
 function priceTx(p) { var l = p.specs && p.specs.length ? p.specs.map(function (v) { return specP(p, v); }) : [Number(p.price) || 0], a = Math.min.apply(null, l), b = Math.max.apply(null, l); return a === b ? nf(a) : nf(a) + '～' + nf(b); }
-/* 改訂單品項的規格:兩個規格價格不同,而且目前單價就是原規格的定價 → 單價跟著換(有折扣或議價過的不動) */
+/* 規格單獨成本:specC = 這個規格的成本('' = 沒填);costTx = 成本文字(各規格不同時顯示範圍) */
+function specC(p, v) { var c = (p.specCost || {})[v]; return c != null ? c : (p.cost == null ? '' : p.cost); }
+function costTx(p) { var l = (p.specs && p.specs.length ? p.specs.map(function (v) { return specC(p, v); }) : [p.cost]).filter(function (x) { return x !== '' && x != null; }).map(Number); if (!l.length) return ''; var a = Math.min.apply(null, l), b = Math.max.apply(null, l); return a === b ? nf(a) : nf(a) + '～' + nf(b); }
+/* 改訂單品項的規格:目前單價/成本就是原規格的定價/成本 → 跟著換成新規格的(有折扣、議價、實際進價或已付廠商款的不動) */
 document.addEventListener('change', function (e) {
   var t = e.target; if (!t.classList || !t.classList.contains('ln_p')) return;
   var r = t.closest('.ln'), b = r && r.querySelector('[data-pid]'), lu = r && r.querySelector('.lu'); if (!b || !lu) return;
   var p = P.filter(function (x) { return x.id === String(b.dataset.pid).split('~')[0]; })[0], o = t.dataset.pv === undefined ? t.defaultValue : t.dataset.pv, v = t.value.trim(); if (!p || (p.specs || []).indexOf(v) < 0) return;
-  var a = specP(p, o), n = specP(p, v); t.dataset.pv = v; if (a === n || Number(lu.value) !== a) return;
-  lu.value = n; lu.dispatchEvent(new Event('input', { bubbles: true })); tell('「' + v + '」的價格是 ' + money(n) + ',單價已從 ' + money(a) + ' 改過來。確認後按儲存才會生效');
+  var a = specP(p, o), n = specP(p, v), ca = specC(p, o), cn = specC(p, v), lc = r.querySelector('.ln_c'), m = []; t.dataset.pv = v;
+  if (a !== n && Number(lu.value) === a) { lu.value = n; lu.dispatchEvent(new Event('input', { bubbles: true })); m.push('單價 ' + money(a) + ' → ' + money(n)); }
+  if (lc && r.dataset.vp !== '1' && cn !== '' && String(ca) !== String(cn) && lc.value === String(ca)) { lc.value = cn; m.push('成本 ' + (ca === '' ? '空白' : money(ca)) + ' → ' + money(cn)); }
+  if (m.length) tell('規格改成「' + v + '」,已跟著更新:\n' + m.join('\n') + '\n確認後按儲存才會生效');
 });
 function drawSpecs() {
   var b = $('#spl'); if (!b) return; setTimeout(drawImgs, 0);
-  b.innerHTML = SPL.map(function (x, i) { return '<div class="spr"><input class="spi" data-i="' + i + '" value="' + esc(x.n) + '" maxlength="60" placeholder="規格:黑色 / M" title="' + esc(x.n) + '"><input class="spp" data-i="' + i + '" type="number" min="1" step="1" value="' + esc(x.p == null ? '' : x.p) + '" placeholder="價格" title="這個規格單獨的價格,例如補充蕊;留空 = 用右邊的單價" aria-label="此規格價格"><input class="spq" data-i="' + i + '" type="number" min="0" step="1" value="' + esc(x.q) + '" placeholder="數量" aria-label="此規格數量"><input class="spm" data-i="' + i + '" value="' + esc(x.m || '') + '" maxlength="120" placeholder="點選時提醒(選填)" title="客人點這個規格時會顯示,之後下單的訂單品名後面也會加上同樣的文字。例如:要等 1～2 個月以上,可以接受再下單"><button type="button" class="btn l s" data-a="sprm" data-i="' + i + '">移除</button></div>'; }).join('') || '<span class="m">沒有規格</span>';
+  b.innerHTML = SPL.map(function (x, i) { return '<div class="spr"><input class="spi" data-i="' + i + '" value="' + esc(x.n) + '" maxlength="60" placeholder="規格:黑色 / M" title="' + esc(x.n) + '"><input class="spp" data-i="' + i + '" type="number" min="1" step="1" value="' + esc(x.p == null ? '' : x.p) + '" placeholder="價格" title="這個規格單獨的價格,例如補充蕊;留空 = 用右邊的單價" aria-label="此規格價格"><input class="spc" data-i="' + i + '" type="number" min="0" step="any" value="' + esc(x.c == null ? '' : x.c) + '" placeholder="成本" title="這個規格單獨的成本(前台看不到);留空 = 用下方內部資料的「成本」" aria-label="此規格成本"><input class="spq" data-i="' + i + '" type="number" min="0" step="1" value="' + esc(x.q) + '" placeholder="數量" aria-label="此規格數量"><input class="spm" data-i="' + i + '" value="' + esc(x.m || '') + '" maxlength="120" placeholder="點選時提醒(選填)" title="客人點這個規格時會顯示,之後下單的訂單品名後面也會加上同樣的文字。例如:要等 1～2 個月以上,可以接受再下單"><button type="button" class="btn l s" data-a="sprm" data-i="' + i + '">移除</button></div>'; }).join('') || '<span class="m">沒有規格</span>';
   syncStock();
 }
 /* 顏色×尺寸:規格名稱用「顏色 / 尺寸」存(中間是空白/空白),前台會拆成兩排按鈕 */
@@ -876,7 +882,7 @@ function editProd(id) {
   var d = $('#dlg');
   d.innerHTML = '<h3>' + (id ? '編輯 ' + esc(p.id) : '新增商品') + '</h3><form id="pf" data-ver="' + esc(id ? p.ver || '' : '') + '" data-rdy="' + ((id && p.type === '預購' && String(p.stock) === '0') ? '1' : '') + '"><div class="g pfg">' +
     '<div class="f"><span class="m">品牌(從清單選;清單沒有就在右邊空白格輸入新品牌,按「新增」)</span><div style="display:flex;gap:8px;margin-top:4px"><select name="brand" id="brsel" style="flex:1">' + brOpts(p.brand) + '</select><button type="button" class="btn l s" data-cp="brsel" title="複製目前選的品牌名稱">複製</button><input name="newBrand" id="brnew" placeholder="新品牌:直接輸入" maxlength="40" autocomplete="off" style="flex:1"><button type="button" class="btn a" data-a="bradd">新增</button></div><span class="m" id="brmsg">輸入的品牌若和清單裡的只差大小寫(例:lloyd / LLOYD),會自動用清單裡的寫法。</span></div>' +
-        '<div class="f pf2"><div>' + fld('品名', 'name', p.name) + '<div style="margin-top:10px"><span class="m">規格(可新增,沒有上限;沒有規格就留空)<br>價格不同的規格才填「價格」,留空 = 用「單價」;有填的不套用多數量優惠、前幾件特價</span><div id="spl"></div><button type="button" class="btn l s" data-a="spadd">+ 新增規格</button>' +
+        '<div class="f pf2"><div>' + fld('品名', 'name', p.name) + '<div style="margin-top:10px"><span class="m">規格(可新增,沒有上限;沒有規格就留空)<br>價格、成本不同的規格才填,留空 = 用「單價」和下方內部資料的「成本」(成本前台看不到)。填了價格的規格不套用多數量優惠、前幾件特價</span><div id="spl"></div><button type="button" class="btn l s" data-a="spadd">+ 新增規格</button>' +
           '<div style="margin-top:10px;padding:10px;border:1px dashed #d9c9bd;border-radius:8px"><b style="font-size:13px">顏色 × 尺寸 快速產生</b><span class="m" style="display:block;font-size:12px;margin:2px 0 6px">輸入一個按 Enter(或「加入」),可加很多個;再按「加入組合」就會把每個顏色×尺寸加到上面的規格清單(原本的規格會保留)。不同顏色尺寸不同時,可以分次加入。</span>' +
           '<div class="spgr"><span>顏色</span><div id="spgcl" class="spgl"></div><input id="spgc" placeholder="例如:沙色"><button type="button" class="btn l s" data-a="spgi" data-k="c">加入</button></div>' +
           '<div class="spgr"><span>尺寸</span><div id="spgsl" class="spgl"></div><input id="spgs" placeholder="例如:EU35"><button type="button" class="btn l s" data-a="spgi" data-k="s">加入</button></div>' +
@@ -900,7 +906,7 @@ function editProd(id) {
     '<p class="er" id="pe" role="alert"></p><button class="btn a">儲存</button> <button type="button" class="btn l" data-a="x">取消</button>' +
     (id ? ' <button type="button" class="btn l" data-a="dp" data-id="' + esc(id) + '">刪除</button>' : '') + '</form>';
   SIMG = {}; Object.keys(p.specImg || {}).forEach(function (k) { SIMG[k] = p.specImg[k]; });
-  SPL = (p.specs || []).map(function (n) { var q = (p.specQty || {})[n]; return { n: n, q: q == null ? '' : q, o: p.id ? n : '', m: (p.specNote || {})[n] || '', p: (p.specPrice || {})[n] || '' }; }); /* o = 原本的規格名稱,改名時後端一起改現貨、訂單明細 */ spgFill(); drawImgs(); if (!p.id) brandAutoSizes(p.brand); if (innerWidth > 860) d.style.width = 'min(1040px,96vw)'; d.addEventListener('close', function () { d.style.width = ''; }, { once: true }); d.showModal(); drawImgs(); drawCats();
+  SPL = (p.specs || []).map(function (n) { var q = (p.specQty || {})[n]; return { n: n, q: q == null ? '' : q, o: p.id ? n : '', m: (p.specNote || {})[n] || '', p: (p.specPrice || {})[n] || '', c: (p.specCost || {})[n] == null ? '' : p.specCost[n] }; }); /* o = 原本的規格名稱,改名時後端一起改現貨、訂單明細 */ spgFill(); drawImgs(); if (!p.id) brandAutoSizes(p.brand); if (innerWidth > 860) d.style.width = 'min(1140px,96vw)'; d.addEventListener('close', function () { d.style.width = ''; }, { once: true }); d.showModal(); drawImgs(); drawCats();
   var f = $('#pf');
   f.querySelectorAll('.pf2 input[placeholder]').forEach(function (x) { if (!x.title) x.title = x.placeholder; }); /* 欄位較窄,提示文字被切掉時滑鼠移上去看得到全文 */
   f.elements.unlimited.onchange = function () { f.elements.stock.disabled = this.checked; if (this.checked) f.elements.stock.value = ''; else if (f.dataset.rdy === '1' && !f.elements.stock.value) f.elements.stock.value = 0; syncStock(); };
@@ -1588,7 +1594,7 @@ document.addEventListener('submit', function (e) {
     if (spgPending()) { spgGen(); $('#pe').textContent = '剛才輸入的顏色/尺寸還沒按「加入組合」,已經幫你加進上方規格清單,請確認規格與數量後再按一次「儲存」。'; var sb = $('#spl'); if (sb) sb.scrollIntoView({ block: 'center' }); return; }
     /* 圖片網址貼了但沒按 Enter:一起加入 */
     if (g('imgurl') && g('imgurl').value.trim()) { imgSet(imgGet().concat([g('imgurl').value.trim()])); g('imgurl').value = ''; }
-    var o2 = { id: CUR, name: g('name').value, price: g('price').value, stock: g('stock').value, arrival: g('arrivalq').checked ? '排隊中' : +g('arrw').value > 0 ? '下單後' + Math.round(+g('arrw').value) + '週' : g('arrival').value, close: g('close').value ? g('close').value + (g('closet') && g('closet').value && g('closet').value !== '14:00' ? ' ' + g('closet').value : '') : '', tiers: g('tiers').value, limit: g('limit') ? g('limit').value : '', wish: g('wish') ? g('wish').value : undefined, was: g('was') ? g('was').value : undefined, noback: g('noback') ? g('noback').value : undefined, fnN: g('fnN') ? g('fnN').value : undefined, fnP: g('fnP') ? g('fnP').value : undefined, nocode: g('nocode') ? g('nocode').checked : undefined, unlimited: g('unlimited').checked, brand: g('brand').value, newBrand: g('newBrand').value, specs: SPL.filter(function (x) { return String(x.n).trim(); }).map(function (x) { return { n: x.n.trim(), q: x.q, o: x.o || '', m: String(x.m || '').trim(), p: String(x.p == null ? '' : x.p).trim() }; }), specImg: (function () { var o = {}, ks = simgKeys(), im = g('img').value.split('|'); Object.keys(SIMG).forEach(function (k) { if (ks.indexOf(k) >= 0 && im.indexOf(SIMG[k]) >= 0) o[k] = SIMG[k]; }); return o; })(), img: g('img').value, desc: g('desc').value, type: g('type').value, on: g('on').checked,
+    var o2 = { id: CUR, name: g('name').value, price: g('price').value, stock: g('stock').value, arrival: g('arrivalq').checked ? '排隊中' : +g('arrw').value > 0 ? '下單後' + Math.round(+g('arrw').value) + '週' : g('arrival').value, close: g('close').value ? g('close').value + (g('closet') && g('closet').value && g('closet').value !== '14:00' ? ' ' + g('closet').value : '') : '', tiers: g('tiers').value, limit: g('limit') ? g('limit').value : '', wish: g('wish') ? g('wish').value : undefined, was: g('was') ? g('was').value : undefined, noback: g('noback') ? g('noback').value : undefined, fnN: g('fnN') ? g('fnN').value : undefined, fnP: g('fnP') ? g('fnP').value : undefined, nocode: g('nocode') ? g('nocode').checked : undefined, unlimited: g('unlimited').checked, brand: g('brand').value, newBrand: g('newBrand').value, specs: SPL.filter(function (x) { return String(x.n).trim(); }).map(function (x) { return { n: x.n.trim(), q: x.q, o: x.o || '', m: String(x.m || '').trim(), p: String(x.p == null ? '' : x.p).trim(), c: String(x.c == null ? '' : x.c).trim() }; }), specImg: (function () { var o = {}, ks = simgKeys(), im = g('img').value.split('|'); Object.keys(SIMG).forEach(function (k) { if (ks.indexOf(k) >= 0 && im.indexOf(SIMG[k]) >= 0) o[k] = SIMG[k]; }); return o; })(), img: g('img').value, desc: g('desc').value, type: g('type').value, on: g('on').checked,
       cats: CSEL.slice(),
       vendor: g('vendor').value, source: g('source').value, cost: g('cost').value, taxIncl: g('tax').value === 'Y', ver: f.dataset.ver || ''};
     if (window.cbCollect) { var cbd = window.cbCollect(); if (cbd) o2.cb = cbd; }
@@ -2023,7 +2029,7 @@ function pvSum() {
   var vis = pvLines().filter(function (l) { return !l.stock && !l.ord; }), vq = vis.reduce(function (a, l) { return a + l.qty; }, 0);
   var el = $('#pvsum'); if (el) el.innerHTML = '<b>勾選資料</b>' + (n ? '<div>已勾選 ' + pvAgg(PV.lines.filter(function (l) { return PSEL[l.key]; })) + '</div>' : '<div class="m">尚未勾選品項</div>');
 }
-document.addEventListener('input', function (e) { var c = e.target.classList; if (!c) return; if (c.contains('spp')) { SPL[Number(e.target.dataset.i)].p = e.target.value; } else if (c.contains('spm')) { SPL[Number(e.target.dataset.i)].m = e.target.value; } else if (c.contains('spi')) { SPL[Number(e.target.dataset.i)].n = e.target.value; syncStock(); } else if (c.contains('spq')) { SPL[Number(e.target.dataset.i)].q = e.target.value; syncStock(); } });
+document.addEventListener('input', function (e) { var c = e.target.classList; if (!c) return; if (c.contains('spc')) { SPL[Number(e.target.dataset.i)].c = e.target.value; } else if (c.contains('spp')) { SPL[Number(e.target.dataset.i)].p = e.target.value; } else if (c.contains('spm')) { SPL[Number(e.target.dataset.i)].m = e.target.value; } else if (c.contains('spi')) { SPL[Number(e.target.dataset.i)].n = e.target.value; syncStock(); } else if (c.contains('spq')) { SPL[Number(e.target.dataset.i)].q = e.target.value; syncStock(); } });
 document.addEventListener('input', function (e) {
   var k = e.target.dataset && e.target.dataset.k, f = e.target.closest && e.target.closest('#pvf'); if (!f || !k) return;
   VF[k] = e.target.value; if (k === 'arr' && VF.arr === '已取消') PVX = null; if (e.target.type === 'date' || e.target.tagName === 'SELECT' || k === 'qo' || k === 'qb' || k === 'qn' || k === 'qs') pvRows();
@@ -2736,7 +2742,7 @@ function drawStock() {
   var opt = function (v, l, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(l) + '</option>'; };
   $('#v').innerHTML = '<h2 style="margin-top:0">庫存表</h2><p class="m">一批貨到了,一部分是客人訂的、一部分是要放庫存:客訂在「訂單明細」,庫存部分在這裡新增「庫存進貨」。兩種都會出現在「訂單明細」(庫存的訂購人顯示【庫存】),可以一起勾選做廠商付款。庫存進貨改成「已到貨」時才會增加商品數量;<b>預購商品</b>則變成該商品的「現貨」(前台會顯示現貨件數,客人下單時該規格的現貨夠這筆的數量就直接用現貨、可出貨,不夠就整筆照預購)。</p>' +
 '<details class="paybox" id="skadd" style="margin:10px 0"><summary style="cursor:pointer;font-weight:700">＋ 新增庫存進貨／上架現貨(同一個商品可以部分現貨、部分預購,現貨成本可以跟預購不同)</summary><form id="skf" style="max-width:760px;margin-top:10px"><div class="g"><label>商品<input id="skpq" type="search" placeholder="搜尋商品編號或品名,例如 P002、網球手鍊" autocomplete="off" style="margin-bottom:6px"><select name="pid" id="skp">' + skOpts('') + '</select></label>' +
-    '<label>規格<select name="spec" id="sks"></select></label>' + fld('數量', 'qty', '', 'number') + '<label>廠商<select name="vendor">' + vopt('', '(用商品預設)') + '</select></label>' + fld('單件成本(空白=用商品預設)', 'cost', '', 'number') + fld('貨源(空白=用商品預設)', 'src', '') + '</div>' +
+    '<label>規格<select name="spec" id="sks"></select></label>' + fld('數量', 'qty', '', 'number') + '<label>廠商<select name="vendor">' + vopt('', '(用商品預設)') + '</select></label>' + fld('單件成本(空白=用這個商品/規格設定的成本)', 'cost', '', 'number') + fld('貨源(空白=用商品預設)', 'src', '') + '</div>' +
     '<label class="ck"><input type="checkbox" name="arrived" checked> 已到貨(直接上架成現貨;沒勾=還在路上,到貨後再改)</label><p class="er" id="ske" role="alert"></p><button class="btn a">新增</button></form></details>' +
     '<div class="skfb" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:10px 0">' +
     '<label style="margin:0">搜尋<input id="skq" value="' + esc(SKF.q) + '" placeholder="品名、商品編號、品牌、規格(可空格分隔多個字)" style="width:280px"></label>' +
@@ -2773,7 +2779,7 @@ function skTables() {
   });
   $('#skn').textContent = '共 ' + L.length + ' / ' + all.length + ' 項商品';
   $('#sktb').innerHTML = '<table><thead><tr><th>商品</th><th>型態</th><th>目前數量</th><th>待到貨(客訂)</th><th>待到貨(庫存進貨)</th><th>預設廠商</th><th>成本</th></tr></thead><tbody>' +
-    (L.map(function (p) { var br = skBrand(p.id); return '<tr' + (p.on ? '' : ' style="opacity:.6"') + '><td style="white-space:normal">' + (br ? '<span class="m">' + esc(br) + '</span> ' : '') + esc(p.name) + ' <span class="m">' + esc(p.id) + (p.on ? '' : '・已下架') + '</span></td><td>' + esc(p.type) + '</td><td>' + (p.stock === '' ? '無限' : nf(p.stock)) + (p.ready ? '<br><b style="color:#1b7a36">現貨 ' + Object.keys(p.ready).map(function (k) { return esc(k || '') + (k ? '×' : '') + nf(p.ready[k]); }).join('、') + '</b>' : '') + '</td><td>' + nf(p.waitOrders) + '</td><td>' + nf(p.waitStock) + '</td><td>' + esc(p.vendor) + '</td><td>' + (p.cost === '' ? '' : nf(p.cost)) + '</td></tr>'; }).join('') || '<tr><td colspan="7" class="m">沒有符合條件的商品</td></tr>') + '</tbody></table>';
+    (L.map(function (p) { var br = skBrand(p.id); return '<tr' + (p.on ? '' : ' style="opacity:.6"') + '><td style="white-space:normal">' + (br ? '<span class="m">' + esc(br) + '</span> ' : '') + esc(p.name) + ' <span class="m">' + esc(p.id) + (p.on ? '' : '・已下架') + '</span></td><td>' + esc(p.type) + '</td><td>' + (p.stock === '' ? '無限' : nf(p.stock)) + (p.ready ? '<br><b style="color:#1b7a36">現貨 ' + Object.keys(p.ready).map(function (k) { return esc(k || '') + (k ? '×' : '') + nf(p.ready[k]); }).join('、') + '</b>' : '') + '</td><td>' + nf(p.waitOrders) + '</td><td>' + nf(p.waitStock) + '</td><td>' + esc(p.vendor) + '</td><td>' + costTx(p) + '</td></tr>'; }).join('') || '<tr><td colspan="7" class="m">沒有符合條件的商品</td></tr>') + '</tbody></table>';
   var R = SK.ins.filter(function (l) {
     if (f.rq && !skHit([l.id, l.name, l.spec, l.vendor, l.at].join(' '), f.rq)) return false;
     if (f.rarr && l.arr !== f.rarr) return false;
