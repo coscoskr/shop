@@ -45,4 +45,5 @@ DB['活動']&&0;
 for (const b of ['0','-5','abc']) { r=await call('adminSaveProduct',tk,S('',b,{o:'補充蕊(替換)',n:'補充蕊(替換)'})); ok(!r.ok&&/價格不正確/.test(r.error),'擋 '+b+' '+r.error); }
 r = await call('adminSaveProduct',tk,S('1200','',{o:'補充蕊(替換)',n:'補充蕊(替換)'})); ok(r.ok&&Object.keys((await sh()).specPrice).length===0,'清空=用單價');
 await T({粉餅:1,'補充蕊(替換)':1},'粉餅1100x1,補充蕊(替換)1100x1=2200','清空後照舊合併階梯');
+r = await call('adminSaveProduct',tk,{...S('','600',{o:'補充蕊(替換)',n:'補充蕊(替換)'}),tiers:'2=2000'}); ok(!r.ok&&/請改填 2=1000/.test(r.error),'擋總價 '+r.error);
 process.exit(fails?1:0);
