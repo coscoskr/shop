@@ -1132,7 +1132,9 @@ function adminSaveProduct(tk, d) {
       if (!specs.length && stock === '') throw new Error('現貨商品要填實際數量,不能勾「無限」');
     }
     if (d.arrival && !etaOk_(d.arrival)) throw new Error('到貨日期格式不正確(日期、排隊中,或下單後 1~52 週)');
-    tiers_(d.tiers, true);
+    tiers_(d.tiers, true).forEach(function (t) { // 多數量優惠填的是「每件」價格,不是總價;比單價高一定是填成總價了
+      if (t.price >= price) throw new Error('「多數量優惠」填的是每件的價格,不是總價:現在單價 $' + price + ',買 ' + t.min + ' 件卻設成每件 $' + t.price + '。' + (t.price / t.min < price ? '\n如果是 ' + t.min + ' 件共 $' + t.price + ',請改填 ' + t.min + '=' + Math.round(t.price / t.min * 100) / 100 : ''));
+    });
     var cl = String(d.close || '').trim();
     if (cl && !closeAt_(cl)) throw new Error('關團日期格式不正確');
     if (d.on && closed_({ 關團日期: cl })) throw new Error('關團時間 ' + closeTx_(cl) + ' 已經過了,要上架請先改關團日期或清空');
