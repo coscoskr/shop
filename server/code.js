@@ -2400,6 +2400,22 @@ function adminEditLineFull(tk, oid, pid, d) {
       n.商品ID = k2; extra += ';規格:' + (oldSp || '無') + '→' + (newSp || '無');
     }
     n.品名 = name; n.型態 = type; n.數量 = q; n.單價 = up; n.小計 = q * up;
+    /* 改數量、單價沒手動改:有階梯價(多件優惠)的商品,照同訂單這個商品的總件數自動換成對應的價格,同訂單同商品還沒出貨的其他規格也一起換 */
+    var tl = p ? tiers_(p.階梯價) : [];
+    if (p && tl.length && delta !== 0 && up === Number(l.單價)) {
+      var sp1 = spec_(n.商品ID), stS = settings_(), spp = specPrice_(p, stS);
+      var autoP = {}; autoP[Number(p.單價)] = 1; tl.forEach(function (t) { autoP[t.price] = 1; });
+      if (!(sp1 && spp[sp1])) {
+        var sibs = rows_('訂單明細').filter(function (x) { return String(x.訂單ID) === oid && x._r !== l._r && bp_(x.商品ID) === bp_(pid) && !(spec_(x.商品ID) && spp[spec_(x.商品ID)]); });
+        var tq = q + sibs.reduce(function (t, x) { return t + (Number(x.數量) || 0); }, 0), nu = unit_(Number(p.單價), tl, tq);
+        if (autoP[up] && nu !== up) { extra += ';多件優惠:共 ' + tq + ' 件,單價 ' + up + '→' + nu; up = nu; n.單價 = nu; n.小計 = q * nu; }
+        sibs.forEach(function (x) {
+          if (x.出貨單ID || !autoP[Number(x.單價)] || Number(x.單價) === nu) return;
+          var xn = cp_(x); xn.單價 = nu; xn.小計 = (Number(x.數量) || 0) * nu; put_('訂單明細', x._r, xn);
+          extra += ';' + (x.規格 || x.品名) + ' 單價 ' + x.單價 + '→' + nu;
+        });
+      }
+    }
     if (newInfo) Object.keys(newInfo).forEach(function (k) { n[k] = newInfo[k]; });
     if (arr !== String(l.到貨狀態)) { n.到貨狀態 = arr; n.可出貨 = arr === '已到貨' ? 'Y' : 'N'; if (arr === '已出貨') ordOk_(n, u.acc); if (arr === '已到貨') { arrNames = [name]; ordOk_(n, u.acc); } n.到貨操作人 = u.acc; n.到貨時間 = now_(); }
     put_('訂單明細', l._r, n);
