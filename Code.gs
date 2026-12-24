@@ -240,6 +240,13 @@ function specPrice_(p, st) {
   var o = specPriceRaw_(String(p.商品ID), st), names = specs_(p), r = {};
   Object.keys(o).forEach(function (k) { if (names.indexOf(k) >= 0 && o[k] !== Number(p.單價)) r[k] = o[k]; }); return r;
 }
+var SPCOST_ = '規格成本 ';
+/** 規格單獨成本:{規格: 成本}(只有後台看得到);沒設定的規格用商品成本。可以是 0 */
+function specCost_(pid, st) { var o = {}, r = {}; try { o = JSON.parse(String((st || settings_())[SPCOST_ + pid] || '') || '{}') || {}; } catch (e) { o = {}; } Object.keys(o).forEach(function (k) { var v = Number(o[k]); if (o[k] !== '' && o[k] !== null && v >= 0) r[k] = v; }); return r; }
+/** 這個規格的成本:規格有單獨成本就用它,沒有就用商品成本('' = 都沒填) */
+function innCost_(inn, pid, sp, st) { var o = sp ? specCost_(String(pid), st) : {}; return o[sp] !== undefined ? o[sp] : (!inn || inn.成本 === undefined || inn.成本 === null ? '' : inn.成本); }
+/** 訂單明細/庫存進貨這列的規格(訂單明細以品項代碼 商品ID~規格 為準,改名後才對得上) */
+function lineSp_(l) { return String(l.商品ID).split('~')[1] || String(l.規格 || ''); }
 /** 這個商品實際賣的最低價、最高價(各規格價格不同時) */
 function priceRange_(p, st) {
   var o = specPrice_(p, st), l = specs_(p).map(function (k) { return o[k] || Number(p.單價) || 0; }); if (!l.length) l = [Number(p.單價) || 0];
@@ -301,7 +308,7 @@ function specRename_(pid, rm) {
   });
   if (cc) out.push('酷柏對照 ' + cc + ' 筆');
   try { var sn = JSON.parse(String(st[SPNOTE_ + pid] || '') || '{}') || {}, sc = 0; olds.forEach(function (o) { if (sn[o] !== undefined) { sn[rm[o]] = sn[o]; delete sn[o]; sc++; } }); if (sc) { setSet_(SPNOTE_ + pid, JSON.stringify(sn)); out.push('規格提醒'); } } catch (e) {}
-  try { var so = JSON.parse(String(st[SPPRICE_ + pid] || '') || '{}') || {}, sd = 0, sv = {}; olds.forEach(function (o) { if (so[o] !== undefined) { sv[rm[o]] = so[o]; delete so[o]; sd++; } }); if (sd) { Object.keys(sv).forEach(function (k) { so[k] = sv[k]; }); setSet_(SPPRICE_ + pid, JSON.stringify(so)); out.push('規格價格'); } } catch (e) {}
+  [[SPPRICE_, '規格價格'], [SPCOST_, '規格成本']].forEach(function (kk) { try { var so = JSON.parse(String(st[kk[0] + pid] || '') || '{}') || {}, sd = 0, sv = {}; olds.forEach(function (o) { if (so[o] !== undefined) { sv[rm[o]] = so[o]; delete so[o]; sd++; } }); if (sd) { Object.keys(sv).forEach(function (k) { so[k] = sv[k]; }); setSet_(kk[0] + pid, JSON.stringify(so)); out.push(kk[1]); } } catch (e) {} });
   return '規格改名:' + olds.map(function (o) { return '「' + o + '」→「' + rm[o] + '」'; }).join('、') + (out.length ? '(一起改:' + out.join('、') + ')' : '');
 }
 /** 規格名稱整理:最多 60 字,| ~ = 是系統分隔用的字元,換成 / - - */
@@ -610,7 +617,7 @@ function placeCore_(want, ctx, o, name, phone, email, who, notePre) {
     var cnt = 0;
     rows_('訂單').forEach(function (r) { var id = String(r.訂單ID); if (id.indexOf('O' + d) === 0) cnt = Math.max(cnt, Number(id.slice(7)) || 0); });
     var oid = 'O' + d + ('000' + (cnt + 1)).slice(-3);
-    var innM = {}; rows_('商品_內部').forEach(function (r) { innM[String(r.商品ID)] = r; });
+    var st0c = settings_(), innM = {}; rows_('商品_內部').forEach(function (r) { innM[String(r.商品ID)] = r; });
     c.lines.forEach(function (l) {
       var p = l[0], inStock = p.銷售型態 === '現貨', lpid = l[3] ? String(p.商品ID) + '~' + l[3] : String(p.商品ID);
       // 預購商品:這個規格有現貨就先用現貨(已到貨、可出貨、不佔預購名額);現貨不夠這筆的數量就拆成兩列——現貨一列、剩下的預購一列
@@ -620,7 +627,7 @@ function placeCore_(want, ctx, o, name, phone, email, who, notePre) {
         var st = inStock || rc !== null; if (u === undefined) u = l[2];
         var kc = st ? null : kTakePending_(String(p.商品ID), sp0, qty); // 有多叫、還沒到的庫存:直接分給這筆,算已叫貨
         put_('訂單明細', 0, { '訂單ID': oid, '商品ID': id, '規格': sp0, '品名': p.名稱 + (specTag_(p)[sp0] ? '(' + specTag_(p)[sp0] + ')' : ''), '數量': qty, '單價': u, '小計': qty * u, '到貨狀態': st ? '已到貨' : '待到貨', '可出貨': st ? 'Y' : 'N', '型態': rc !== null ? '現貨' : p.銷售型態,
-          '廠商': inn0.廠商 || '', '成本': (rc !== null && rc !== '') ? rc : (kc !== null && kc !== '') ? kc : (inn0.成本 === undefined ? '' : inn0.成本), '成本含稅': inn0.成本含稅 || 'Y', '貨源': inn0.貨源 || '', '叫貨狀態': (st || kc !== null) ? '已叫貨' : '', '叫貨人': rc !== null ? RDY_WHO_ : kc !== null ? KPEND_WHO_ : st ? '系統' : '', '叫貨時間': (st || kc !== null) ? now_() : '' });
+          '廠商': inn0.廠商 || '', '成本': (rc !== null && rc !== '') ? rc : (kc !== null && kc !== '') ? kc : innCost_(inn0, p.商品ID, sp0, st0c), '成本含稅': inn0.成本含稅 || 'Y', '貨源': inn0.貨源 || '', '叫貨狀態': (st || kc !== null) ? '已叫貨' : '', '叫貨人': rc !== null ? RDY_WHO_ : kc !== null ? KPEND_WHO_ : st ? '系統' : '', '叫貨時間': (st || kc !== null) ? now_() : '' });
       };
       if (rq > 0) mk(lpid, rq, rdyTake_(String(p.商品ID), sp0, rq));
       if (pre > 0) { adjStock_(p, sp0, -pre); mk(rq > 0 ? String(p.商品ID) + '~' + sp0 + '~2' : lpid, pre, null, l[4] !== undefined ? l[4] : l[2]); }
@@ -776,7 +783,7 @@ function adminProductOne(tk, id) {
 function pver_(p, i) {
   i = i || {};
   var t = ['名稱', '類別', '銷售型態', '單價', '數量', '到貨日期', '說明', '階梯價', '圖片', '上架', '規格', '品牌', '關團日期', '規格圖片'].map(function (k) { return String(p[k] == null ? '' : p[k]); })
-    .concat(['廠商', '成本', '成本含稅', '貨源'].map(function (k) { return String(i[k] == null ? '' : i[k]); })), sp = specPrice_(p); if (Object.keys(sp).length) t.push(JSON.stringify(sp)); t = t.join('\u0001'); var h = 5381;
+    .concat(['廠商', '成本', '成本含稅', '貨源'].map(function (k) { return String(i[k] == null ? '' : i[k]); })), sp = specPrice_(p); if (Object.keys(sp).length) t.push(JSON.stringify(sp)); var sc = specCost_(String(p.商品ID), LIMS_); if (Object.keys(sc).length) t.push('c' + JSON.stringify(sc)); t = t.join('\u0001'); var h = 5381;
   for (var k = 0; k < t.length; k++) h = ((h * 33) ^ t.charCodeAt(k)) >>> 0;
   return h.toString(36) + t.length.toString(36);
 }
@@ -791,7 +798,7 @@ function adminProducts_() {
       stock: p.數量 === '' ? '' : Number(p.數量), arrival: p.到貨日期, desc: p.說明, tiers: String(p.階梯價 || ''),
       img: String(p.圖片 || ''), on: p.上架 === 'Y', close: String(p.關團日期 || ''), closed: closed_(p), xmzWait: p.上架 === 'Y' && xmzHide_(p), brand: String(p.品牌 || ''), vendor: String(i.廠商 || ''),
       cost: (i.成本 === undefined || i.成本 === '') ? '' : Number(i.成本), taxIncl: i.成本含稅 === 'Y',
-      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), specNote: specNote_(p), specPrice: specPrice_(p), wish: String(LIMS_[WISH_ + p.商品ID] || ''), was: Number(LIMS_[WAS_ + p.商品ID] || 0) || 0, nocode: String(LIMS_[NOCODE_ + p.商品ID] || '') === 'Y', noback: String(LIMS_[NOBACK_ + p.商品ID] || ''), fnN: (fnOf_(String(p.商品ID), LIMS_) || {}).n || '', fnP: (fnOf_(String(p.商品ID), LIMS_) || {}).price || '', limit: limOf_(p.商品ID, LIMS_)
+      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), specNote: specNote_(p), specPrice: specPrice_(p), specCost: specCost_(String(p.商品ID), LIMS_), wish: String(LIMS_[WISH_ + p.商品ID] || ''), was: Number(LIMS_[WAS_ + p.商品ID] || 0) || 0, nocode: String(LIMS_[NOCODE_ + p.商品ID] || '') === 'Y', noback: String(LIMS_[NOBACK_ + p.商品ID] || ''), fnN: (fnOf_(String(p.商品ID), LIMS_) || {}).n || '', fnP: (fnOf_(String(p.商品ID), LIMS_) || {}).price || '', limit: limOf_(p.商品ID, LIMS_)
     };
   });
 }
@@ -1089,16 +1096,20 @@ function adminSaveProduct(tk, d) {
     var price = Number(d.price);
     if (d.price === '' || !(price >= 0)) throw new Error('單價不正確');
     var stock = '';
-    var specs = [], specAll = true, specSum = 0, seenSp = {}, spRen = {}, spNote = null, spPrice = null;
+    var specs = [], specAll = true, specSum = 0, seenSp = {}, spRen = {}, spNote = null, spPrice = null, spCost = null;
     [].concat(d.specs || []).forEach(function (s) {
-      var sq = '', so = '', sm = null, spr = null;
-      if (s && typeof s === 'object') { sq = s.q; so = s.o == null ? '' : String(s.o); if (s.m !== undefined) sm = t_(s.m, 120); if (s.p !== undefined) spr = String(s.p == null ? '' : s.p).trim(); s = s.n; }
+      var sq = '', so = '', sm = null, spr = null, spc = null;
+      if (s && typeof s === 'object') { sq = s.q; so = s.o == null ? '' : String(s.o); if (s.m !== undefined) sm = t_(s.m, 120); if (s.p !== undefined) spr = String(s.p == null ? '' : s.p).trim(); if (s.c !== undefined) spc = String(s.c == null ? '' : s.c).trim(); s = s.n; }
       s = specNorm_(s);
       if (!s || seenSp[s]) return; seenSp[s] = 1;
       if (sm !== null) { spNote = spNote || {}; if (sm) spNote[s] = sm; } // 規格提醒:客人點這個規格時顯示
       if (spr !== null) { // 規格單獨定價:空白 = 用商品單價
         spPrice = spPrice || {};
         if (spr !== '') { var pv = Math.round(Number(spr)); if (!(pv > 0) || pv > 10000000) throw new Error('規格「' + s + '」的價格不正確(要填大於 0 的數字,和單價一樣就留空)'); if (pv !== price) spPrice[s] = pv; }
+      }
+      if (spc !== null) { // 規格單獨成本:空白 = 用商品成本
+        spCost = spCost || {};
+        if (spc !== '') { var cv = Math.round(Number(spc) * 100) / 100; if (!(cv >= 0) || cv > 10000000) throw new Error('規格「' + s + '」的成本不正確(要填 0 以上的數字,和商品成本一樣就留空)'); spCost[s] = cv; }
       }
       if (so && so !== s) spRen[so] = s; // 後台把原本的規格改名(o = 打開編輯時的舊名稱)
       if (sq === '' || sq == null) { specAll = false; specs.push(s); return; }
@@ -1149,8 +1160,8 @@ function adminSaveProduct(tk, d) {
       }
     } else if (old && String(old.銷售型態) === '現貨' && d.type !== '現貨') {
       // 現貨 → 預購:原本的現貨數量改記成「預購商品的現貨」,下單時一樣先用現貨出貨
-      var oq = specQty_(old), ok = Object.keys(oq).filter(function (k) { return Number(oq[k]) > 0; }), oc = oi && oi.成本 !== '' ? oi.成本 : '', mv = 0;
-      if (ok.length) ok.forEach(function (k) { rdyAdd_(id, k, Number(oq[k]), oc); mv += Number(oq[k]); });
+      var oq = specQty_(old), ok = Object.keys(oq).filter(function (k) { return Number(oq[k]) > 0; }), oc = innCost_(oi, id, ''), mv = 0;
+      if (ok.length) ok.forEach(function (k) { rdyAdd_(id, k, Number(oq[k]), innCost_(oi, id, k)); mv += Number(oq[k]); });
       else if (!specs_(old).length && Number(old.數量) > 0) { rdyAdd_(id, '', Number(old.數量), oc); mv = Number(old.數量); }
       if (mv) rdyMv = '現貨轉預購:原本的現貨 ' + mv + ' 件保留為現貨(先出貨)';
     }
@@ -1169,11 +1180,14 @@ function adminSaveProduct(tk, d) {
     put_('商品_內部', oi ? oi._r : 0, inn);
     if (spNote !== null) { var spn0 = String(settings_()[SPNOTE_ + id] || ''), spn1 = Object.keys(spNote).length ? JSON.stringify(spNote) : ''; if (spn0 !== spn1) { setSet_(SPNOTE_ + id, spn1); renTx = (renTx ? renTx + ';' : '') + '規格提醒:' + (Object.keys(spNote).map(function (k) { return k + '「' + spNote[k] + '」'; }).join('、') || '清除'); } }
     if (spPrice !== null) { var spp0 = String(settings_()[SPPRICE_ + id] || ''), spp1 = Object.keys(spPrice).length ? JSON.stringify(spPrice) : ''; if (spp0 !== spp1) { setSet_(SPPRICE_ + id, spp1); renTx = (renTx ? renTx + ';' : '') + '規格價格:' + (Object.keys(spPrice).map(function (k) { return k + ' $' + spPrice[k]; }).join('、') || '全部用商品單價'); } }
-    // 商品原本沒填成本、這次補上:已經下單但明細沒成本的(還沒付廠商款),一起補上這個成本,報表利潤才不會是 0
-    var fillN = 0;
-    if (inn.成本 !== '' && !(oi && oi.成本 !== '' && oi.成本 != null)) rows_('訂單明細').forEach(function (l) {
+    var stc0 = settings_(); // 改之前的規格成本(規格改名已經處理過)
+    if (spCost !== null) { var spk0 = String(stc0[SPCOST_ + id] || ''), spk1 = Object.keys(spCost).length ? JSON.stringify(spCost) : ''; if (spk0 !== spk1) { setSet_(SPCOST_ + id, spk1); renTx = (renTx ? renTx + ';' : '') + '規格成本:' + (Object.keys(spCost).map(function (k) { return k + ' $' + spCost[k]; }).join('、') || '全部用商品成本'); } }
+    // 商品(或這個規格)原本沒填成本、這次補上:已經下單但明細沒成本的(還沒付廠商款),一起補上這個成本,報表利潤才不會是 0
+    var fillN = 0, stc1 = settings_();
+    rows_('訂單明細').forEach(function (l) {
       if (bp_(l.商品ID) !== id || (l.成本 !== '' && l.成本 != null) || String(l.廠商付款ID || '')) return;
-      var n = cp_(l); n.成本 = inn.成本; n.成本含稅 = inn.成本含稅; if (!String(n.廠商 || '')) n.廠商 = inn.廠商; put_('訂單明細', l._r, n); fillN += Number(l.數量) || 0; });
+      var c1 = innCost_(inn, id, lineSp_(l), stc1); if (c1 === '' || innCost_(oi, id, lineSp_(l), stc0) !== '') return;
+      var n = cp_(l); n.成本 = c1; n.成本含稅 = inn.成本含稅; if (!String(n.廠商 || '')) n.廠商 = inn.廠商; put_('訂單明細', l._r, n); fillN += Number(l.數量) || 0; });
     var lim0 = limOf_(id), lim1 = (d.limit === '' || d.limit == null) ? 0 : Math.floor(Number(d.limit));
     if (!(lim1 >= 0) || lim1 > 999) throw new Error('每人限購件數不正確');
     if (lim1 !== lim0) setSet_(LIM_ + id, lim1 ? String(lim1) : '');
@@ -1195,7 +1209,7 @@ function adminSaveProduct(tk, d) {
     if (nb1 !== nb0) setSet_(NOBACK_ + id, nb1);
     var nc0 = String(settings_()[NOCODE_ + id] || '') === 'Y', nc1 = d.nocode === undefined ? nc0 : !!d.nocode;
     if (nc1 !== nc0) setSet_(NOCODE_ + id, nc1 ? 'Y' : '');
-    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), nb1 !== nb0 ? '取消不回補:' + (nb0 || '無') + '→' + (nb1 || '無') : '', fn1 !== fn0 ? '前N件特價:' + (fn0 || '無') + '→' + (fn1 || '無') : '', lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', fillN ? '已下單沒成本的 ' + fillN + ' 件補上成本 ' + inn.成本 : '', nc1 !== nc0 ? (nc1 ? '設為不能使用折扣碼' : '取消不能使用折扣碼') : '', rdyMv, renTx].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
+    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), nb1 !== nb0 ? '取消不回補:' + (nb0 || '無') + '→' + (nb1 || '無') : '', fn1 !== fn0 ? '前N件特價:' + (fn0 || '無') + '→' + (fn1 || '無') : '', lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', fillN ? '已下單沒成本的 ' + fillN + ' 件補上成本' : '', nc1 !== nc0 ? (nc1 ? '設為不能使用折扣碼' : '取消不能使用折扣碼') : '', rdyMv, renTx].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
     [].concat(d.cb || []).slice(0, 20).forEach(function (x) { if (x && x.proid) cbBindDo_(u, id, x); }); // 同一次儲存一起綁定酷柏商品(可一次綁多個顏色;規格不對會整筆不存,畫面會顯示原因)
     return adminProducts_();
   } finally { L.releaseLock(); }
@@ -1477,7 +1491,7 @@ function mem_(tk) {
   return { phone: p };
 }
 function lineMeta_(admin) {
-  var pm = {}, im = {};
+  var pm = {}, im = {}, stc = admin ? settings_() : null;
   rows_('商品').forEach(function (p) { pm[String(p.商品ID)] = p; });
   if (admin) rows_('商品_內部').forEach(function (r) { im[String(r.商品ID)] = r; });
   return function (r) {
@@ -1486,7 +1500,7 @@ function lineMeta_(admin) {
     if (admin) {
       var has = ['廠商', '成本', '貨源'].some(function (k) { return r[k] !== undefined && r[k] !== ''; });
       if (has) { m.vendor = String(r.廠商 || ''); m.cost = (r.成本 === undefined || r.成本 === '') ? '' : Number(r.成本); m.tax = r.成本含稅 === 'Y'; m.src = String(r.貨源 || ''); }
-      else { m.vendor = String(i.廠商 || ''); m.cost = (i.成本 === undefined || i.成本 === '') ? '' : Number(i.成本); m.tax = i.成本含稅 === 'Y'; m.src = String(i.貨源 || ''); }
+      else { m.vendor = String(i.廠商 || ''); var ic = innCost_(i, bp_(r.商品ID), lineSp_(r), stc); m.cost = ic === '' ? '' : Number(ic); m.tax = i.成本含稅 === 'Y'; m.src = String(i.貨源 || ''); }
       m.pay = String(r.廠商付款ID || ''); m.spec = String(r.規格 || '');
     }
     return m;
@@ -1817,7 +1831,7 @@ function adminLineInfo(tk, keys, d) {
         else {
           n.廠商 = vendor || m.vendor; n.成本 = cost !== null ? cost : m.cost; n.成本含稅 = (d.tax === 'Y' || d.tax === 'N') ? d.tax : (m.tax ? 'Y' : 'N'); n.貨源 = src || m.src; touched = true; infoDone++;
           log_(u.acc, '修改進貨資料', tag, '廠商:' + m.vendor + '→' + n.廠商 + ';成本:' + m.cost + '→' + n.成本 + ';貨源:' + m.src + '→' + n.貨源);
-          if (cost !== null && cost > 0) (pcSync = pcSync || {})[bp_(l.商品ID)] = { c: cost, v: String(n.廠商 || '') };
+          if (cost !== null && cost > 0) (pcSync = pcSync || {})[bp_(l.商品ID) + '~' + lineSp_(l)] = { c: cost, v: String(n.廠商 || '') };
         }
       }
       if (nm && String(l.品名) !== nm) { n.品名 = nm; touched = true; log_(u.acc, '修改品名', String(l.訂單ID), l.品名 + ' → ' + nm); if (l.出貨單ID) (ren[String(l.出貨單ID)] = ren[String(l.出貨單ID)] || []).push([String(l.品名), nm]); }
@@ -1912,11 +1926,11 @@ function stockView_() {
   var wait = {}, inb = {};
   rows_('訂單明細').forEach(function (l) { if (l.到貨狀態 === '待到貨') wait[bp_(l.商品ID)] = (wait[bp_(l.商品ID)] || 0) + Number(l.數量); });
   rows_('庫存進貨').forEach(function (l) { if (l.到貨狀態 === '待到貨') inb[String(l.商品ID)] = (inb[String(l.商品ID)] || 0) + Number(l.數量); });
-  var rdy = rdyAll_();
+  var rdy = rdyAll_(), stc = settings_();
   var products = rows_('商品').map(function (p) {
     var id = String(p.商品ID), i = inn[id] || {};
     return { id: id, name: String(p.名稱), type: String(p.銷售型態), on: p.上架 === 'Y', stock: p.數量 === '' ? '' : Number(p.數量), ready: rdyIs_(p) ? (rdy[id] || null) : null, specs: specs_(p), waitOrders: wait[id] || 0, waitStock: inb[id] || 0,
-      vendor: String(i.廠商 || ''), cost: (i.成本 === undefined || i.成本 === '') ? '' : Number(i.成本), tax: i.成本含稅 === 'Y', src: String(i.貨源 || '') };
+      vendor: String(i.廠商 || ''), cost: (i.成本 === undefined || i.成本 === '') ? '' : Number(i.成本), tax: i.成本含稅 === 'Y', src: String(i.貨源 || ''), specCost: specCost_(id, stc) };
   });
   var ins = rows_('庫存進貨').reverse().map(function (l) {
     return { id: String(l.訂單ID), pid: String(l.商品ID), name: String(l.品名), spec: String(l.規格 || ''), qty: Number(l.數量), arr: String(l.到貨狀態), vendor: String(l.廠商 || ''), cost: l.成本 === '' ? '' : Number(l.成本), at: String(l.日期), by: String(l.建立人 || ''), pay: String(l.廠商付款ID || '') };
@@ -1940,7 +1954,7 @@ function adminAddStockIn(tk, d) {
     var inn = rows_('商品_內部').filter(function (r) { return String(r.商品ID) === String(p.商品ID); })[0] || {};
     var id = seq_('庫存進貨', 'K'), arrived = !!d.arrived;
     var row = { '訂單ID': id, '商品ID': String(p.商品ID), '品名': String(p.名稱), '規格': sp, '數量': qty, '到貨狀態': arrived ? '已到貨' : '待到貨',
-      '廠商': t_(d.vendor, 60) || String(inn.廠商 || ''), '成本': cost === '' ? (inn.成本 === undefined ? '' : inn.成本) : cost, '成本含稅': d.tax === 'Y' ? 'Y' : (d.tax === 'N' ? 'N' : (inn.成本含稅 || 'Y')), '貨源': t_(d.src, 60) || String(inn.貨源 || ''),
+      '廠商': t_(d.vendor, 60) || String(inn.廠商 || ''), '成本': cost === '' ? innCost_(inn, p.商品ID, sp) : cost, '成本含稅': d.tax === 'Y' ? 'Y' : (d.tax === 'N' ? 'N' : (inn.成本含稅 || 'Y')), '貨源': t_(d.src, 60) || String(inn.貨源 || ''),
       '廠商付款ID': '', '到貨操作人': arrived ? u.acc : '', '到貨時間': arrived ? now_() : '', '日期': today_(), '建立人': u.acc, '出貨單ID': '' };
     put_('庫存進貨', 0, row);
     log_(u.acc, '新增庫存進貨', id + ' ' + p.名稱, qty + ' 件' + (sp ? ',規格 ' + sp : '') + (arrived ? ',已到貨' : ''));
@@ -2164,7 +2178,7 @@ function adminOrders(tk) {
   rows_('商品').forEach(function (p) { if (isBag_(p)) bagP[String(p.商品ID)] = 1; });
   rows_('訂單明細').forEach(function (r) {
     var m = lm(r);
-    (items[r.訂單ID] = items[r.訂單ID] || []).push({ pid: String(r.商品ID), name: r.品名, qty: Number(r.數量), unit: Number(r.單價), sub: Number(r.小計), arr: r.到貨狀態, sid: String(r.出貨單ID || ''), arrAt: String(r.到貨時間 || ''), typ: m.typ, eta: m.eta, vendor: m.vendor, cost: m.cost, tax: m.tax, src: m.src, spec: m.spec, brand: m.brand, bag: bagP[bp_(r.商品ID)] ? bagGet_(String(r.訂單ID), String(r.商品ID), bagSt).items : null });
+    (items[r.訂單ID] = items[r.訂單ID] || []).push({ pid: String(r.商品ID), name: r.品名, qty: Number(r.數量), unit: Number(r.單價), sub: Number(r.小計), arr: r.到貨狀態, sid: String(r.出貨單ID || ''), arrAt: String(r.到貨時間 || ''), typ: m.typ, eta: m.eta, vendor: m.vendor, cost: m.cost, tax: m.tax, src: m.src, vp: !!m.pay, spec: m.spec, brand: m.brand, bag: bagP[bp_(r.商品ID)] ? bagGet_(String(r.訂單ID), String(r.商品ID), bagSt).items : null });
     if (r.出貨單ID && sh[String(r.出貨單ID)]) { var a = ofShip[r.訂單ID] = ofShip[r.訂單ID] || {}; a[String(r.出貨單ID)] = sh[String(r.出貨單ID)]; if (String(r.到貨狀態) !== '已到貨') sh[String(r.出貨單ID)].unarr++; }
   });
   return { logiLive: logiOn_(),
@@ -2542,7 +2556,7 @@ var DELHELD_ = null; // 這次刪除訂單時,已到貨或已叫貨未到的預�
 function holdStock_(p, l, who, why) {
   var inn = rows_('商品_內部').filter(function (r) { return String(r.商品ID) === String(p.商品ID); })[0] || {}, id = seq_('庫存進貨', 'K'), q = Number(l.數量), sp = String(l.規格 || '');
   put_('庫存進貨', 0, { '訂單ID': id, '商品ID': String(p.商品ID), '品名': String(p.名稱), '規格': sp, '數量': q, '到貨狀態': '待到貨', '廠商': String(l.廠商 || inn.廠商 || ''),
-    '成本': l.成本 !== undefined && l.成本 !== '' ? l.成本 : (inn.成本 === undefined ? '' : inn.成本), '成本含稅': l.成本含稅 || inn.成本含稅 || 'Y', '貨源': String(l.貨源 || inn.貨源 || ''),
+    '成本': l.成本 !== undefined && l.成本 !== '' ? l.成本 : innCost_(inn, p.商品ID, lineSp_(l)), '成本含稅': l.成本含稅 || inn.成本含稅 || 'Y', '貨源': String(l.貨源 || inn.貨源 || ''),
     '廠商付款ID': String(l.廠商付款ID || ''), '到貨操作人': '', '到貨時間': '', '日期': today_(), '建立人': who, '出貨單ID': '' });
   log_(who, '新增庫存進貨', id + ' ' + p.名稱, q + ' 件' + (sp ? ',規格 ' + sp : '') + ',' + why + (String(l.到貨狀態) === '已到貨' ? '(已到貨的貨,待確認是否上現貨)' : '(已叫貨的貨,到貨後變庫存)'));
   return id + ' ' + p.名稱 + (sp ? '(' + sp + ')' : '') + ' ×' + q;
@@ -4441,7 +4455,7 @@ function arrPlan_(items, opt) {
   var lines = rows_('訂單明細');
   order.forEach(function (k) {
     var a = agg[k], left = a.qty, got = [];
-    if (a.lots && a.price !== '') plan.cost[a.pid] = a.price; // 酷柏:商品成本跟著最新進價
+    if (a.lots && a.price !== '') plan.cost[a.pid + '~' + a.spec] = a.price; // 酷柏:商品(或該規格)成本跟著最新進價
     var cand = lines.filter(function (l) {
       return eq(l, a) && (!opt || !opt.oids || opt.oids.indexOf(String(l.訂單ID)) >= 0) && ['已到貨', '已出貨'].indexOf(String(l.到貨狀態)) < 0 && (taken[l.訂單ID + '|' + l.商品ID] || 0) < Number(l.數量) && ords[String(l.訂單ID)];
     }).sort(function (x, y) {
@@ -4532,7 +4546,7 @@ function arrApply_(plans, why, who) {
       // 酷柏自動入帳多出來(沒有訂單在等)的貨:不自動上現貨,先記成「待到貨」的庫存進貨,等管理員在 LINE 回「上架」(或後台改成已到貨)才上架
       var hold = !!why;
       var row = { '訂單ID': id, '商品ID': s.pid, '品名': String(p.名稱), '規格': s.spec, '數量': s.qty, '到貨狀態': hold ? '待到貨' : '已到貨', '廠商': String(inn.廠商 || ''),
-        '成本': s.price !== '' ? s.price : (inn.成本 === undefined ? '' : inn.成本), '成本含稅': inn.成本含稅 || 'Y', '貨源': String(inn.貨源 || ''),
+        '成本': s.price !== '' ? s.price : innCost_(inn, s.pid, s.spec), '成本含稅': inn.成本含稅 || 'Y', '貨源': String(inn.貨源 || ''),
         '廠商付款ID': '', '到貨操作人': hold ? '' : WHO, '到貨時間': hold ? '' : now_(), '日期': today_(), '建立人': WHO, '出貨單ID': '' };
       put_('庫存進貨', 0, row); if (!hold) stockMove_(row, s.qty); cbLink_('K|' + id, s.cw);
       log_(WHO, '新增庫存進貨', id + ' ' + p.名稱, s.qty + ' 件' + (s.spec ? ',規格 ' + s.spec : '') + (hold ? ',沒有訂單在等,待確認是否上架(' + WHY + ',未加入現貨)' : ',已到貨(' + WHY + ',庫存 +' + s.qty + ')'));
@@ -4627,14 +4641,14 @@ function cbCostIn_(d) {
     if (lk.indexOf('K|') === 0) {
       var k = rows_('庫存進貨').filter(function (r) { return String(r.訂單ID) === lk.slice(2); })[0]; if (!k) return;
       if (k.廠商付款ID) { res.paid++; return; }
-      if (String(k.成本) !== String(avg)) { var kn = cp_(k); kn.成本 = avg; put_('庫存進貨', k._r, kn); log_('酷柏到貨', '同步成本', lk.slice(2) + ' ' + k.品名, '成本:' + k.成本 + '→' + avg + '(酷柏更正成本)'); res.updated++; pc[String(k.商品ID)] = avg; }
+      if (String(k.成本) !== String(avg)) { var kn = cp_(k); kn.成本 = avg; put_('庫存進貨', k._r, kn); log_('酷柏到貨', '同步成本', lk.slice(2) + ' ' + k.品名, '成本:' + k.成本 + '→' + avg + '(酷柏更正成本)'); res.updated++; pc[bp_(k.商品ID) + '~' + lineSp_(k)] = avg; }
       return;
     }
     var i = lk.indexOf('|'), oid = lk.slice(0, i), pid = lk.slice(i + 1);
     var l = rows_('訂單明細').filter(function (x) { return String(x.訂單ID) === oid && String(x.商品ID) === pid; })[0]; if (!l) return;
     if (l.廠商付款ID) { res.paid++; return; }
     var n = cp_(l), tx = cbCost_(n, l, avg, meta);
-    if (tx) { put_('訂單明細', l._r, n); log_('酷柏到貨', '同步成本', oid + ' ' + l.品名, tx.slice(1).replace('酷柏實際進價', '酷柏更正成本')); res.updated++; pc[bp_(pid)] = avg; }
+    if (tx) { put_('訂單明細', l._r, n); log_('酷柏到貨', '同步成本', oid + ' ' + l.品名, tx.slice(1).replace('酷柏實際進價', '酷柏更正成本')); res.updated++; pc[bp_(pid) + '~' + lineSp_(l)] = avg; }
   });
   cbInnCost_(pc);
   // 還沒入帳的:待對應清單與待確認的預覽裡的成本也改掉,之後確認時就是新成本
@@ -4663,15 +4677,27 @@ function cbCost_(n, l, cost, meta) {
 }
 /** 只留下跟商品目前廠商相同(或商品還沒設廠商)的成本,避免別家廠商的進價蓋掉商品成本 */
 function innSameVendor_(m) {
-  var o = {}; Object.keys(m || {}).forEach(function (pid) {
-    var i = rows_('商品_內部').filter(function (r) { return String(r.商品ID) === pid; })[0], iv = i ? String(i.廠商 || '') : '';
-    if (!iv || !m[pid].v || iv === m[pid].v) o[pid] = m[pid].c;
+  var o = {}; Object.keys(m || {}).forEach(function (key) {
+    var pid = bp_(key), i = rows_('商品_內部').filter(function (r) { return String(r.商品ID) === pid; })[0], iv = i ? String(i.廠商 || '') : '';
+    if (!iv || !m[key].v || iv === m[key].v) o[key] = m[key].c;
   }); return o;
 }
-/** 成本同步:商品的成本改成酷柏最新進價(鎖定的商品不動),之後新訂單就會帶這個成本 */
+/** 成本同步:商品的成本改成酷柏最新進價(鎖定的商品不動),之後新訂單就會帶這個成本。
+    cost = {商品ID~規格: 成本}。這個規格有單獨成本、或有單獨價格(例:補充蕊)→ 只改這個規格的成本,不動商品成本;其他規格 → 改商品成本 */
 function cbInnCost_(cost, who, why) {
-  Object.keys(cost || {}).forEach(function (pid) {
-    var c = Number(cost[pid]); if (!(c > 0)) return;
+  var st = settings_(), base = {}, own = {};
+  Object.keys(cost || {}).forEach(function (key) {
+    var pid = bp_(key), sp = String(key).split('~')[1] || '', c = Number(cost[key]); if (!(c > 0)) return;
+    if (sp && (specCost_(pid, st)[sp] !== undefined || specPriceRaw_(pid, st)[sp])) (own[pid] = own[pid] || {})[sp] = c; else base[pid] = c;
+  });
+  Object.keys(own).forEach(function (pid) {
+    var i = rows_('商品_內部').filter(function (r) { return String(r.商品ID) === pid; })[0]; if (i && i.鎖定 === 'Y') return;
+    var o = specCost_(pid, st), tx = [];
+    Object.keys(own[pid]).forEach(function (sp) { if (o[sp] === own[pid][sp]) return; tx.push(sp + ':' + (o[sp] === undefined ? '' : o[sp]) + '→' + own[pid][sp]); o[sp] = own[pid][sp]; });
+    if (tx.length) { setSet_(SPCOST_ + pid, JSON.stringify(o)); log_(who || '酷柏到貨', '同步成本', pid, '規格成本:' + tx.join('、') + '(' + (why || '酷柏最新進價') + ')'); }
+  });
+  Object.keys(base).forEach(function (pid) {
+    var c = base[pid];
     var i = rows_('商品_內部').filter(function (r) { return String(r.商品ID) === pid; })[0];
     if (i && (i.鎖定 === 'Y' || String(i.成本) === String(c))) return;
     var n = i ? cp_(i) : { '商品ID': pid, '廠商': '酷柏', '成本': '', '成本含稅': 'Y', '貨源': '', '鎖定': 'N' }, old = n.成本 === undefined ? '' : n.成本;
