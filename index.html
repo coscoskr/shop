@@ -922,7 +922,7 @@ function checkoutHtml() {
   h += '</div>';
   h += '<form id="cdf" class="cd"><label for="cdi" class="cdt">有折扣碼嗎?在這裡輸入</label><div class="cdr"><input id="cdi" value="' + esc(CODE) + '" maxlength="30" autocomplete="off" autocapitalize="characters" placeholder="輸入折扣碼"><button class="btn a">套用</button></div><div class="cdh">輸入後請按「套用」,折扣才會算進金額</div></form>';
   var q = QT && QT.ok ? QT : null;
-  if (CODE && q) h += q.codeOk ? '<p class="tg">折扣碼已套用</p>' : '<p class="tg">' + (q.codeMin ? '此折扣碼需商品金額滿 NT$ ' + Number(q.codeMin).toLocaleString('en-US') + ' 才能使用' : '折扣碼不正確或已失效') + '</p>';
+  if (CODE && q) h += q.codeOk ? '<p class="tg">折扣碼已套用' + ((q.codeNa || []).length ? '(' + esc('「' + q.codeNa.join('」「') + '」') + '不適用此折扣碼,不會折扣)' : '') + '</p>' : '<p class="tg">' + (q.codeMin ? '此折扣碼需商品金額滿 NT$ ' + Number(q.codeMin).toLocaleString('en-US') + ' 才能使用' : (q.codeNa || []).length ? '此折扣碼不適用' + esc('「' + q.codeNa.join('」「') + '」') : '折扣碼不正確或已失效') + '</p>';
   h += q ? sumBox(q.sub, q.discount ? [[q.dname, q.discount]] : [], q.total, ids) : sumBox(csub, [], csub, ids);
   if (LT) { // LINE 會員也要先填姓名+聯絡電話才能下單(會帶入會員資料,第一次填完會存起來下次自動帶)
     var me0 = (window.MD && MD.me) || {};
