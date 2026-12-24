@@ -276,9 +276,14 @@ function md(s) { return s ? (+s.slice(5, 7)) + '/' + (+s.slice(8, 10)) : ''; }
 function byId(id) { return D.products.filter(function (p) { return p.id === id; })[0]; }
 /* 多件優惠價:有折扣活動時一起打折(結帳時是先算多件價再套活動折扣) */
 function tierP(p, x) { return p.sale && p.sale.pct ? Math.round(x.price * p.sale.pct / 100) : x.price; }
-function unit(p, n) { n = baseQty(p.id) || n; var g = p.tg ? grpQty(p.tg) || n : n, u = p.price; p.tiers.forEach(function (t) { if (g >= t.min) u = t.price; }); if (p.fn && p.fn.left >= n && p.fn.price < u) u = p.fn.price; return u; }
+/* 規格單獨定價:ownP = 這個規格自己的價格(沒有就 0);單獨定價的規格不套用多件優惠、前幾件特價 */
+function ownP(p, v) { return v && p.specPrice && p.specPrice[v] > 0 ? p.specPrice[v] : 0; }
+function hasOwn(p) { return !!p.specPrice && Object.keys(p.specPrice).length > 0; }
+function priceRg(p) { var l = p.specs && p.specs.length ? p.specs.map(function (v) { return ownP(p, v) || p.price; }) : [p.price]; return [Math.min.apply(null, l), Math.max.apply(null, l)]; }
+function tierQty(id) { var n = 0; for (var k in cart) if (bp(k) === id && !ownP(byId(id) || {}, sp(k))) n += cart[k]; return n; }
+function unit(p, n, v) { if (ownP(p, v)) return ownP(p, v); n = tierQty(p.id) || n; var g = p.tg ? grpQty(p.tg) || n : n, u = p.price; p.tiers.forEach(function (t) { if (g >= t.min) u = t.price; }); if (p.fn && p.fn.left >= n && p.fn.price < u) u = p.fn.price; return u; }
 /* 階梯合併:同一組的不同商品(例:不同顏色的面膜)件數加總算階梯價 */
-function grpQty(tg) { var n = 0; for (var k in cart) { var q = byId(bp(k)); if (q && q.tg === tg) n += cart[k]; } return n; }
+function grpQty(tg) { var n = 0; for (var k in cart) { var q = byId(bp(k)); if (q && q.tg === tg && !ownP(q, sp(k))) n += cart[k]; } return n; }
 function bn(p) { return (p.brand ? '<b class="bd">' + esc(p.brand) + '</b> ' : '') + esc(p.name); }
 function bp(k) { return String(k).split('~')[0]; }
 function sp(k) { return String(k).split('~')[1] || ''; }
@@ -572,14 +577,13 @@ function listAll() {
   var l = list().filter(function (p) {
     if (FIL.type && saleTypes(p).indexOf(FIL.type) < 0) return false;
     if (bs.length && bs.indexOf(p.brand) < 0) return false;
-    if (mn !== null && p.price < mn) return false;
-    if (mx !== null && p.price > mx) return false;
+    if ((mn !== null || mx !== null) && !(p.specs && p.specs.length ? p.specs.map(function (v) { return ownP(p, v) || p.price; }) : [p.price]).some(function (x) { return (mn === null || x >= mn) && (mx === null || x <= mx); })) return false;
     if (FIL.avail && p.stock === 0) return false;
     return true;
   });
   if (SORT === 'nw') l = l.slice().sort(function (a, b) { var x = String(a.at || ''), y = String(b.at || ''); return x !== y ? (x < y ? 1 : -1) : (String(a.id) < String(b.id) ? 1 : -1); });
-  else if (SORT === 'pa') l = l.slice().sort(function (a, b) { return a.price - b.price; });
-  else if (SORT === 'pd') l = l.slice().sort(function (a, b) { return b.price - a.price; });
+  else if (SORT === 'pa') l = l.slice().sort(function (a, b) { return priceRg(a)[0] - priceRg(b)[0]; });
+  else if (SORT === 'pd') l = l.slice().sort(function (a, b) { return priceRg(b)[1] - priceRg(a)[1]; });
   else if (SORT === 'nm') l = l.slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'zh-Hant'); });
   return l;
 }
@@ -813,9 +817,9 @@ function spImg(p, u) {
 document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.sgb'); if (b && !b.disabled) spSet(b.dataset.sg, b.dataset.v); });
 function detail(p) {
   SPC = ''; SPZ = ''; VIEWP = p.id; RETP = p.id; VIEWH = true; setTimeout(saveView, 0);
-  var t = p.tiers.map(function (x) { return '買 ' + x.min + ' 件以上,每件 ' + money(tierP(p, x)); }).join('<br>') + (p.tg && p.tiers.length ? '<br><small>可以跟同系列其他款式合併計算件數</small>' : '');
+  var t = p.tiers.map(function (x) { return '買 ' + x.min + ' 件以上,每件 ' + money(tierP(p, x)); }).join('<br>') + (p.tg && p.tiers.length ? '<br><small>可以跟同系列其他款式合併計算件數</small>' : '') + (p.tiers.length && hasOwn(p) ? '<br><small>價格不同的規格(' + esc(Object.keys(p.specPrice).join('、')) + ')不適用多件優惠</small>' : '');
   return '<div class="tb">' + (!LT && D.line && D.line.on ? '<button type="button" class="lgb" data-a="lgd">LINE 登入</button>' : '') + '<button type="button" class="xb" data-a="x" aria-label="關閉">✕</button></div><h2>' + bn(p) + '</h2>' + (p.imgs && p.imgs.length ? '<img class="big" id="bigimg" src="' + esc(p.imgs[0]) + '" alt="點圖片可放大" data-a="zoom" data-i="0" referrerpolicy="no-referrer"><div class="zh">點圖片可放大</div>' + (p.imgs.length > 1 ? '<div class="th">' + p.imgs.map(function (u, k) { return '<img src="' + esc(u) + '" referrerpolicy="no-referrer" alt="商品圖片 ' + (k + 1) + '" data-a="bigimg" data-i="' + k + '" data-u="' + esc(u) + '" class=""' + (k ? '' : 'on') + '">'; }).join('') + '</div>' : '') : '') +
-    '<p>' + priceHtml(p) + ' <span class="tg">' + tag(p) + '</span></p>' + (p.sale ? '<p class="m" style="margin:2px 0;font-size:13px">' + (p.sale.rdy ? '現貨享 ' + (p.sale.pct % 10 ? p.sale.pct : p.sale.pct / 10) + ' 折優惠價(結帳時自動折扣);預購以原價計算' : '優惠價,結帳時自動折扣') + '</p>' : '') + (p.fn && p.fn.left > 0 ? '<p style="margin:2px 0;font-size:13px;color:#b03a3a;font-weight:700">🔥 限量前 ' + p.fn.n + ' 件特價 ' + money(p.fn.price) + ',特價還可以再用折扣碼!(特價售完或一次購買超過剩下的特價件數,會以原價計算)</p>' : '') + (clTxt(p) ? '<p class="tg" style="color:#d64545;font-weight:700">' + clTxt(p) + ',關團後就不能下單了</p>' : '') + (p.limit > 0 ? '<p class="tg" style="color:#d64545;font-weight:700">每人限購 ' + p.limit + ' 件</p>' : '') + (t ? '<p class="tg">' + t + '</p>' : '') +
+    '<p><span id="prh">' + priceHtml(p) + '</span> <span class="tg">' + tag(p) + '</span></p>' + (p.sale ? '<p class="m" style="margin:2px 0;font-size:13px">' + (p.sale.rdy ? '現貨享 ' + (p.sale.pct % 10 ? p.sale.pct : p.sale.pct / 10) + ' 折優惠價(結帳時自動折扣);預購以原價計算' : '優惠價,結帳時自動折扣') + '</p>' : '') + (p.fn && p.fn.left > 0 ? '<p style="margin:2px 0;font-size:13px;color:#b03a3a;font-weight:700">🔥 限量前 ' + p.fn.n + ' 件特價 ' + money(p.fn.price) + ',特價還可以再用折扣碼!(特價售完或一次購買超過剩下的特價件數,會以原價計算)</p>' : '') + (clTxt(p) ? '<p class="tg" style="color:#d64545;font-weight:700">' + clTxt(p) + ',關團後就不能下單了</p>' : '') + (p.limit > 0 ? '<p class="tg" style="color:#d64545;font-weight:700">每人限購 ' + p.limit + ' 件</p>' : '') + (t ? '<p class="tg">' + t + '</p>' : '') +
     (p.stock === 0 ? '<p>這項商品已售完。</p><p><button class="btn l shb" data-a="shr">分享給朋友</button></p>' : (p.specs && p.specs.length ? '<input type="hidden" id="spsel" value=""><div id="spw">' + specPick(p) + '</div><p id="spn" class="m" style="margin:4px 0">請選擇規格查看剩餘數量</p>' : (p.stock !== null ? '<p class="m" style="margin:4px 0">' + (isPre(p) ? '預購・' : '') + '剩餘數量:<b>' + p.stock + '</b> 件</p>' : '') + (rdyN(p, '') ? '<p class="m" style="margin:4px 0">' + rdyNote(rdyN(p, '')) + '</p>' : '')) + (p.wish ? '<label class="wishb"><b>🎁 許願／備註</b><small>' + esc(p.wish) + '</small><textarea id="wishv" maxlength="150" rows="3" placeholder="寫下你的願望…">' + esc(WISH[p.id] || '') + '</textarea></label>' : '') + '<p id="dte" class="tg" role="alert"></p><div class="r"><button class="btn l" data-a="dn">−</button><b id="qn">1</b><button class="btn l" data-a="up">+</button><button class="btn a" data-a="add">加入購物車</button><button type="button" class="btn l shb" data-a="shr">分享給朋友</button></div>') +
     // 商品說明放在規格/購買按鈕下方,整段展開(跟著整個視窗一起捲動,不單獨捲動)
     (String(p.desc || '').trim() ? '<div class="dsx"><div class="dsh">商品說明</div><p class="ds">' + esc(p.desc) + '</p></div>' : '') +
@@ -823,7 +827,14 @@ function detail(p) {
 }
 /* 購物車/下單:商品明細列(品牌、品名、規格、單價、數量、小計) */
 /* 有全館/類別折扣活動的商品:顯示原價劃線＋折扣價(實際折扣在結帳時套用) */
-function priceHtml(p) {
+function priceHtml(p, v) {
+  var ow = ownP(p, v), rg = v ? null : priceRg(p);
+  if (!ow && rg && rg[0] === rg[1] && rg[0] !== p.price) ow = rg[0];
+  if (ow) p = Object.assign({}, p, { price: ow, was: 0, fn: null, sale: p.sale ? Object.assign({}, p.sale, { price: Math.round(ow * p.sale.pct / 100) }) : null }); // 選到單獨定價的規格:顯示那個規格的價格
+  else if (rg && rg[0] !== rg[1]) { // 各規格價格不同、還沒選規格:顯示價格範圍
+    var rt = function (k) { return money(Math.round(rg[0] * k / 100)) + ' ～ ' + Math.round(rg[1] * k / 100).toLocaleString('en-US'); };
+    return (p.sale ? '<s class="opr">' + rt(100) + '</s> <span class="pr spr">' + rt(p.sale.pct) + '</span>' + (p.sale.rdy ? ' <small class="m" style="font-size:.78em;white-space:nowrap">現貨價</small>' : '') : '<span class="pr">' + rt(100) + '</span>') + (p.nocode ? ' <small class="ncd" style="color:#a33;font-size:.8em;white-space:nowrap">不適用折扣碼</small>' : '');
+  }
   var now = p.sale && p.sale.price < p.price ? p.sale.price : p.price, was = Math.max(p.was || 0, p.price);
   var nc = p.nocode ? ' <small class="ncd" style="color:#a33;font-size:.8em;white-space:nowrap">不適用折扣碼</small>' : '';
   // 前 N 件特價:還有特價件數就顯示特價(不顯示剩幾件);賣完顯示原本價格
@@ -833,7 +844,7 @@ function priceHtml(p) {
   return '<s class="opr">' + money(was) + '</s> <span class="pr spr">' + money(now) + '</span>' + (p.sale && p.sale.rdy && now === p.sale.price ? ' <small class="m" style="font-size:.78em;white-space:nowrap">現貨價</small>' : '') + nc;
 }
 function itemRow(p, id, u, n, edit) {
-  var orig = p.price > u ? '<s>' + money(p.price) + '</s>' : '';
+  var bs = ownP(p, sp(id)) || p.price, orig = bs > u ? '<s>' + money(bs) + '</s>' : '';
   return '<div class="ir"><div class="ip">' + (p.img ? '<img src="' + esc(p.img) + '" alt="" referrerpolicy="no-referrer" loading="lazy">' : '<span class="nop">' + ICO.store + '</span>') +
     '<div class="in">' + (p.brand ? '<small class="ib">' + esc(p.brand) + '</small>' : '') + '<div class="inm">' + esc(p.name) + '</div>' + (sp(id) ? '<span class="isp">' + esc(sp(id)) + '</span>' : '') + (edit ? '<button type="button" class="irm" data-a="del" data-id="' + esc(id) + '">移除</button>' : '') + '</div></div>' +
     '<div class="iu"><span class="il">單價</span>' + money(u) + orig + '</div>' +
@@ -881,7 +892,7 @@ function cartHtml(noRefresh) {
   h = '<div id="cartbox">' + h;
   h += '<div class="it"><div class="ih"><span>商品</span><span>單價</span><span>數量</span><span>小計</span></div>';
   ids.forEach(function (id) {
-    var p = byId(bp(id)), n = cart[id]; if (!p) return; var u = unit(p, n); sub += u * n;
+    var p = byId(bp(id)), n = cart[id]; if (!p) return; var u = unit(p, n, sp(id)); sub += u * n;
     h += itemRow(p, id, u, n, true);
     if (p.wish && id === p.id) h += '<label class="wishb wc"><b>🎁 ' + esc(p.name) + ' 許願／備註</b><small>' + esc(p.wish) + '</small><textarea class="wishc" data-id="' + esc(p.id) + '" maxlength="150" rows="3" placeholder="寫下你的願望…">' + esc(WISH[p.id] || '') + '</textarea></label>';
   });
@@ -903,7 +914,7 @@ function checkoutHtml() {
   if (!ids.length) return '<h2>下單</h2><p>購物車是空的。</p><button class="btn l" data-a="x">繼續逛逛</button>';
   var csub = 0;
   h += '<div class="it"><div class="ih"><span>商品</span><span>單價</span><span>數量</span><span>小計</span></div>';
-  ids.forEach(function (id) { var p = byId(bp(id)); if (!p) return; var n = cart[id], u = unit(p, n); csub += u * n; h += itemRow(p, id, u, n, false); });
+  ids.forEach(function (id) { var p = byId(bp(id)); if (!p) return; var n = cart[id], u = unit(p, n, sp(id)); csub += u * n; h += itemRow(p, id, u, n, false); });
   h += '</div>';
   h += '<form id="cdf" class="cd"><label for="cdi" class="cdt">有折扣碼嗎?在這裡輸入</label><div class="cdr"><input id="cdi" value="' + esc(CODE) + '" maxlength="30" autocomplete="off" autocapitalize="characters" placeholder="輸入折扣碼"><button class="btn a">套用</button></div><div class="cdh">輸入後請按「套用」,折扣才會算進金額</div></form>';
   var q = QT && QT.ok ? QT : null;
@@ -1355,6 +1366,7 @@ document.addEventListener('change', function (e) {
 });
 document.addEventListener('change', function (e) {
   if (e.target.id !== 'spsel') return;
+  var ph = $('#prh'); if (ph && cur) ph.innerHTML = priceHtml(cur, e.target.value);
   var n = $('#spn'), v = e.target.value, q = cur && cur.specQty ? cur.specQty[v] : null;
   var lim0 = v ? specRoom(cur, v) : 99; if (v && dq > Math.max(lim0, 1)) { dq = Math.max(lim0, 1); var qn = $('#qn'); if (qn) qn.textContent = dq; }
   var pre = isPre(cur), pq = function (x) { return (pre ? '預購・' : '') + '剩餘數量:<b>' + x + '</b> 件'; };
