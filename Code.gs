@@ -610,7 +610,7 @@ function placeCore_(want, ctx, o, name, phone, email, who, notePre) {
   lk_(function () {
     if (!/代客下單/.test(String(who || ''))) limCheck_(want, ctx, phone); // 每人限購(後台代客下單不受限,由管理員自行判斷)
     var c = calc_(want, ctx, o.useCredit ? 1e9 : 0, o.code);
-    if (String(o.code || '').trim() && !c.codeOk) throw new Error(c.codeMin ? '此折扣碼需商品金額滿 NT$ ' + c.codeMin + ' 才能使用' : '折扣碼不正確或已失效');
+    if (String(o.code || '').trim() && !c.codeOk) throw new Error(c.codeMin ? '此折扣碼需商品金額滿 NT$ ' + c.codeMin + ' 才能使用' : c.codeNa.length ? codeNaMsg_(c.codeNa) : '折扣碼不正確或已失效');
     if (c.codeOk && c.discount > 0 && /^折扣碼 /.test(c.dname)) codeUsed_(c.codeName);
     var st = settings_();
     var d = Utilities.formatDate(new Date(), TZ, 'yyMMdd');
@@ -688,7 +688,7 @@ function adminProxyQuote(tk, o) {
     OVR_ = w.ovr;
     try {
       var c = calc_(w.want, c0.ctx, o.useCredit ? 1e9 : 0, o.code);
-      return { ok: true, sub: c.sub, discount: c.discount, dname: c.dname, credit: c.credit, total: c.total, codeOk: c.codeOk, codeMin: c.codeMin, level: c.level, balance: c.balance,
+      return { ok: true, sub: c.sub, discount: c.discount, dname: c.dname, credit: c.credit, total: c.total, codeOk: c.codeOk, codeMin: c.codeMin, codeNa: c.codeNa, level: c.level, balance: c.balance,
         lines: c.lines.map(function (l) { return { id: spec_(l[3]) ? String(l[0].商品ID) + '~' + l[3] : String(l[0].商品ID), name: String(l[0].名稱), spec: l[3] || '', qty: l[1], unit: l[2] }; }) };
     } finally { OVR_ = null; }
   } catch (e) { return { ok: false, msg: e.message }; }
@@ -1396,6 +1396,18 @@ function findCode_(v) {
   var k = String(v || '').trim().toLowerCase(); if (!k) return null;
   return codes_().filter(function (r) { return String(r.折扣碼).toLowerCase() === k && codeState_(r) === '可用'; })[0] || null;
 }
+/** 這個折扣碼不適用哪些商品:回傳判斷函式(商品設「不能使用任何折扣碼」,或折扣碼排除清單裡有這個商品編號 P### / 它的分類) */
+function codeNo_(st, code) {
+  var cx = cs_(st[CODEX_ + code]);
+  return function (p) { return String(st[NOCODE_ + p.商品ID] || '') === 'Y' || cx.indexOf(String(p.商品ID)) >= 0 || (cx.length > 0 && catHit_(cs_(p.類別), cx)); };
+}
+/** 一張訂單裡可以用這個折扣碼的商品金額,和不適用的品名 */
+function codeBase_(oid, code) {
+  var no = codeNo_(settings_(), code), by = {}, sub = 0, na = []; rows_('商品').forEach(function (p) { by[String(p.商品ID)] = p; });
+  rows_('訂單明細').forEach(function (l) { if (String(l.訂單ID) !== String(oid)) return; var p = by[bp_(l.商品ID)]; if (p && no(p)) { if (na.indexOf(String(p.名稱)) < 0) na.push(String(p.名稱)); } else sub += Number(l.小計) || 0; });
+  return { sub: sub, na: na };
+}
+function codeNaMsg_(na) { return '此折扣碼不適用「' + na.join('」「') + '」'; }
 function codeUsed_(name, delta) {
   var r = codes_().filter(function (x) { return String(x.折扣碼) === String(name); })[0];
   if (r) { var n = cp_(r); n.使用次數 = Math.max(0, (Number(r.使用次數) || 0) + (delta === undefined ? 1 : delta)); put_('折扣碼', r._r, n); }
@@ -1429,10 +1441,13 @@ function adminSaveCode(tk, d) {
     if (old && !cur) throw new Error('找不到折扣碼「' + old + '」');
     var row = { '折扣碼': code, '類型': type, '數值': v, '啟用': d.on === false ? 'N' : 'Y', '備註': t_(d.note, 100), '使用次數': cur ? cur.使用次數 : 0, '建立時間': cur ? cur.建立時間 : now_(), '使用上限': lim, '開始日': st, '截止日': en, '最低消費': mn };
     sh_('折扣碼'); put_('折扣碼', cur ? cur._r : 0, row);
-    var ex = cs_(String(d.excl || '').replace(/[,、，\s]+/g, ',')).join(',');
+    var ex = cs_(String(d.excl || '').replace(/[,、，\s]+/g, ',')).map(function (x) {
+      if (!/^p\d+$/i.test(x)) return x;
+      x = x.toUpperCase(); if (!rows_('商品').some(function (p) { return String(p.商品ID) === x; })) throw new Error('找不到商品編號 ' + x); return x;
+    }).join(','), ex0 = String(settings_()[CODEX_ + (old || code)] || '');
     if (old && old !== code && String(settings_()[CODEX_ + old] || '')) setSet_(CODEX_ + old, '');
     if (ex !== String(settings_()[CODEX_ + code] || '')) setSet_(CODEX_ + code, ex);
-    log_(u.acc, cur ? '修改折扣碼' : '新增折扣碼', code, type + ' ' + v + (lim ? ' 上限' + lim : '') + (st || en ? ' ' + st + '~' + en : '') + (row.啟用 === 'N' ? '(停用)' : ''));
+    log_(u.acc, cur ? '修改折扣碼' : '新增折扣碼', code, type + ' ' + v + (lim ? ' 上限' + lim : '') + (st || en ? ' ' + st + '~' + en : '') + (row.啟用 === 'N' ? '(停用)' : '') + (ex !== ex0 ? ';不適用:' + (ex0 || '無') + '→' + (ex || '無') : ''));
   });
   return codeList_();
 }
@@ -2228,9 +2243,10 @@ function ordAdj_(u, oid, d) {
       if (newCode) {
         var cr = findCode_(newCode); if (!cr) throw new Error('折扣碼「' + newCode + '」不存在、已停用、已用完或不在使用期限內');
         if ((Number(cr.最低消費) || 0) > sub) throw new Error('此折扣碼需商品金額滿 NT$ ' + Number(cr.最低消費) + ' 才能使用(目前 ' + sub + ')');
-        var cv = Number(cr.數值), amt = String(cr.類型) === '百分比' ? Math.round(sub * cv / 100) : Math.min(cv, sub);
+        var cb = codeBase_(oid, cr.折扣碼), csub = Math.min(sub, cb.sub); if (cb.na.length && csub <= 0) throw new Error(codeNaMsg_(cb.na));
+        var cv = Number(cr.數值), amt = String(cr.類型) === '百分比' ? Math.round(csub * cv / 100) : Math.min(cv, csub);
         n.折扣碼 = String(cr.折扣碼); n.優惠名稱 = '折扣碼 ' + cr.折扣碼; n.優惠折抵 = Math.min(amt, sub);
-        codeUsed_(String(cr.折扣碼), 1); msg = '套用折扣碼 ' + cr.折扣碼 + ' 折抵 ' + n.優惠折抵;
+        codeUsed_(String(cr.折扣碼), 1); msg = '套用折扣碼 ' + cr.折扣碼 + ' 折抵 ' + n.優惠折抵 + (cb.na.length ? '(不適用:' + cb.na.join('、') + ')' : '');
       } else { n.折扣碼 = ''; n.優惠名稱 = ''; n.優惠折抵 = 0; msg = '移除折扣碼 ' + oldCode; }
       if (oldCode) codeUsed_(oldCode, -1);
     } else if (d.discount !== undefined && d.discount !== '' && Number(d.discount) !== Number(o.優惠折抵 || 0)) {
@@ -2259,7 +2275,9 @@ function discReprice_(o, oldSub, sub) {
   if (cr && nm.indexOf(' + ') < 0) {
     var mn = Number(cr.最低消費) || 0;
     if (mn > sub) throw new Error('改完後商品金額 NT$ ' + sub + ',未達折扣碼「' + cr.折扣碼 + '」最低消費 NT$ ' + mn + '。請先在上方「折扣碼」清空並套用調整,再改數量');
-    var cv = Number(cr.數值); amt = String(cr.類型) === '百分比' ? Math.round(sub * cv / 100) : Math.min(cv, sub);
+    var cv = Number(cr.數值), pct = String(cr.類型) === '百分比', csub = Math.min(sub, codeBase_(o.訂單ID, cr.折扣碼).sub);
+    if (old > 0 && old === (pct ? Math.round(oldSub * cv / 100) : Math.min(cv, oldSub))) csub = sub; // 當初整筆都有折到(商品後來才設成不適用):照原本的方式算,不收回客人的折扣
+    amt = pct ? Math.round(csub * cv / 100) : Math.min(cv, csub);
   } else {
     var act = rows_('活動').filter(function (a) { return String(a.名稱) === nm; })[0];
     var fixed = /^手動調整/.test(nm) || (act && a_(act) === '折金額') || (!act && !/優惠$/.test(nm) && !code);
@@ -5401,7 +5419,7 @@ function calc_(want, ctx, wantCredit, code) {
   var st = settings_(), lid = ctx && ctx.lid ? ctx.lid : '', lvl = lid ? levelOf_(lid) : '一般會員', t = today_();
   // 折扣碼(後台「折扣碼」頁設定;遊客也可使用):百分比或固定金額,與會員/活動優惠取最划算的一個
   var codeIn = String(code || '').trim(), codeOk = null, codeRow = null;
-  var codeMin = 0;
+  var codeMin = 0, codeNa = []; // codeNa:購物車裡不適用這個折扣碼的商品
   if (codeIn) { codeRow = findCode_(codeIn); codeOk = !!codeRow; if (codeRow && (Number(codeRow.最低消費) || 0) > sub) { codeMin = Number(codeRow.最低消費); codeRow = null; codeOk = false; } }
   // 商品頁已顯示折扣價的活動(劃線價,如聖誕專區 97 折)= 售價本身:訂單直接用折後單價,折扣碼/會員優惠再疊加在折後價上
   var saleAmt = 0, saleName = '', saleIds = {};
@@ -5427,9 +5445,8 @@ function calc_(want, ctx, wantCredit, code) {
   var best = { amt: 0, name: '' };
   function cand(amt, name) { if (amt > best.amt) best = { amt: amt, name: name }; }
   if (codeRow) {
-    var cv = Number(codeRow.數值), cx = cs_(st[CODEX_ + codeRow.折扣碼]), csub = sub2;
-    var cxp = function (p) { return String(st[NOCODE_ + p.商品ID] || '') === 'Y' || (cx.length && catHit_(cs_(p.類別), cx)); };
-    if (cx.length || dl.some(function (l) { return cxp(l[0]); })) { csub = 0; dl.forEach(function (l) { if (!cxp(l[0])) csub += lsub_(l); }); }
+    var cv = Number(codeRow.數值), cxp = codeNo_(st, codeRow.折扣碼), csub = sub2;
+    if (dl.some(function (l) { return cxp(l[0]); })) { csub = 0; dl.forEach(function (l) { if (!cxp(l[0])) csub += lsub_(l); else if (codeNa.indexOf(String(l[0].名稱)) < 0) codeNa.push(String(l[0].名稱)); }); }
     if (csub <= 0) { codeOk = false; } // 購物車裡都是不適用的分類:這次不能用,也不會占掉折扣碼的使用次數
     else
     cand(String(codeRow.類型) === '百分比' ? Math.round(csub * cv / 100) : Math.min(cv, csub), '折扣碼 ' + codeRow.折扣碼);
@@ -5457,7 +5474,7 @@ function calc_(want, ctx, wantCredit, code) {
   var allowed = lid && cr.ok ? Math.max(0, Math.min(bal, cr.cap, after)) : 0;
   var credit = Math.min(Math.floor(Number(wantCredit) || 0), allowed);
   return { lines: lines, sub: sub, discount: disc, dname: dname, fee: fee, credit: credit, total: after - credit + fee,
-    level: lvl, balance: bal, codeName: codeRow ? String(codeRow.折扣碼) : '', allowed: allowed, minSpend: minSpend, codeOk: codeOk, codeMin: codeMin };
+    level: lvl, balance: bal, codeName: codeRow ? String(codeRow.折扣碼) : '', allowed: allowed, minSpend: minSpend, codeOk: codeOk, codeMin: codeMin, codeNa: codeNa };
 }
 function quote(tk, items, wantCredit, code) {
   var ctx = null; try { ctx = tk ? mem_(tk) : null; } catch (e) { ctx = null; }
@@ -5466,7 +5483,7 @@ function quote(tk, items, wantCredit, code) {
   (items || []).slice(0, 60).forEach(function (i) { var n = Math.floor(Number(i.qty)); if (n >= 1 && n <= 99) want[i.id] = (want[i.id] || 0) + n; });
   try {
     var c = calc_(want, ctx, wantCredit ? 1e9 : 0, code);
-    return { ok: true, sub: c.sub, discount: c.discount, dname: c.dname, fee: c.fee, credit: c.credit, total: c.total, codeOk: c.codeOk, codeMin: c.codeMin, level: c.level, balance: c.balance, allowed: c.allowed, minSpend: c.minSpend, login: !!ctx };
+    return { ok: true, sub: c.sub, discount: c.discount, dname: c.dname, fee: c.fee, credit: c.credit, total: c.total, codeOk: c.codeOk, codeMin: c.codeMin, codeNa: c.codeNa, level: c.level, balance: c.balance, allowed: c.allowed, minSpend: c.minSpend, login: !!ctx };
   } catch (e) { return { ok: false, msg: e.message }; }
 }
 

@@ -2486,13 +2486,16 @@ function codeView() {
   $('#v').innerHTML = '<p class="m">載入中…</p>';
   call('adminCodes', T).then(function (r) { CD = r; CDE = ''; drawCodes(); }).catch(function (e) { $('#v').innerHTML = '<p class="er">' + esc(e.message) + '</p>'; });
 }
+/* 排除清單裡的商品編號顯示品名,方便確認 */
+function cdExTx(v) { return String(v || '').split(/[,、，\s]+/).filter(function (x) { return /^p\d+$/i.test(x); }).map(function (x) { x = x.toUpperCase(); var p = (P || []).filter(function (y) { return y.id === x; })[0]; return x + ' ' + (p ? p.name : '(找不到這個商品)'); }).join('、'); }
+document.addEventListener('input', function (e) { if (e.target.name !== 'excl' || !e.target.closest('.cdf')) return; var s = e.target.parentNode.querySelector('.cdx'); if (s) s.textContent = cdExTx(e.target.value); });
 function cdForm(cur, edit) {
   return '<form class="cdf" data-old="' + esc(edit ? cur.code : '') + '"' + (edit ? '' : ' style="max-width:760px;border:1px solid var(--line);padding:12px;border-radius:4px"') + '><h3 style="margin:0 0 8px">' + (edit ? '編輯折扣碼:' + esc(cur.code) : '新增折扣碼') + '</h3><div class="g">' +
     fld('折扣碼名稱(客人要輸入的文字)', 'code', cur.code) +
     '<label>折扣方式<select name="type"><option' + (cur.type === '百分比' ? ' selected' : '') + '>百分比</option><option' + (cur.type === '金額' ? ' selected' : '') + '>金額</option></select></label>' +
     '<label><span class="cdl">' + (cur.type === '金額' ? '折扣金額(元)' : '折扣 %(例:10 = 折抵 10%,打九折)') + '</span><input name="value" type="number" min="1" step="1" value="' + esc(cur.value) + '" inputmode="numeric"></label>' +
     '<label>最低消費門檻(選填,商品金額滿多少才能用;例:5000)<input name="min" type="number" min="1" step="1" inputmode="numeric" value="' + (cur.min || '') + '"></label>' +
-    '<label>不適用的分類(選填,例:精品;多個用逗號分開。這些分類的商品不會被折扣)<input name="excl" value="' + esc(cur.excl || '') + '"></label>' +
+    '<label>不適用的分類或商品編號(選填,例:精品,P469;多個用逗號分開。這些商品不會被折扣,其他折扣碼不受影響)<input name="excl" value="' + esc(cur.excl || '') + '"><span class="m cdx">' + esc(cdExTx(cur.excl)) + '</span></label>' +
     '<label>使用數量上限(選填,空白=不限)<input name="limit" type="number" min="1" step="1" inputmode="numeric" value="' + (cur.limit || '') + '"></label>' +
     '<label>開始日(選填)<input name="start" type="date" value="' + esc(cur.start || '') + '"></label>' +
     '<label>截止日(選填,當天可用到 23:59)<input name="end" type="date" value="' + esc(cur.end || '') + '"></label>' +
