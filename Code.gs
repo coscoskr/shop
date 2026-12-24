@@ -233,6 +233,18 @@ function specNote_(p) {
   var st = LIMS_ || (LIMS_ = settings_()), o = {}; try { o = JSON.parse(String(st[SPNOTE_ + p.商品ID] || '') || '{}') || {}; } catch (e) { o = {}; }
   var names = specs_(p), r = {}; Object.keys(o).forEach(function (k) { if (names.indexOf(k) >= 0 && o[k]) r[k] = String(o[k]); }); return r;
 }
+var SPPRICE_ = '規格價格 ';
+/** 規格單獨定價(例:氣墊粉餅 1200、補充蕊 600):{規格: 價格};沒設定的規格用商品單價。單獨定價的規格不套用多數量優惠、前幾件特價(那兩個是照商品單價設的) */
+function specPriceRaw_(pid, st) { var o = {}, r = {}; try { o = JSON.parse(String((st || LIMS_ || settings_())[SPPRICE_ + pid] || '') || '{}') || {}; } catch (e) { o = {}; } Object.keys(o).forEach(function (k) { var v = Number(o[k]); if (v > 0) r[k] = v; }); return r; }
+function specPrice_(p, st) {
+  var o = specPriceRaw_(String(p.商品ID), st), names = specs_(p), r = {};
+  Object.keys(o).forEach(function (k) { if (names.indexOf(k) >= 0 && o[k] !== Number(p.單價)) r[k] = o[k]; }); return r;
+}
+/** 這個商品實際賣的最低價、最高價(各規格價格不同時) */
+function priceRange_(p, st) {
+  var o = specPrice_(p, st), l = specs_(p).map(function (k) { return o[k] || Number(p.單價) || 0; }); if (!l.length) l = [Number(p.單價) || 0];
+  return [Math.min.apply(null, l), Math.max.apply(null, l)];
+}
 /** 下單時訂單品名後面加的文字=「點選時提醒」同一段(只影響之後的訂單)。去掉會和出貨單品項格式(、×#)、括號衝突的符號 */
 function specTag_(p) {
   var n = specNote_(p), r = {};
@@ -289,6 +301,7 @@ function specRename_(pid, rm) {
   });
   if (cc) out.push('酷柏對照 ' + cc + ' 筆');
   try { var sn = JSON.parse(String(st[SPNOTE_ + pid] || '') || '{}') || {}, sc = 0; olds.forEach(function (o) { if (sn[o] !== undefined) { sn[rm[o]] = sn[o]; delete sn[o]; sc++; } }); if (sc) { setSet_(SPNOTE_ + pid, JSON.stringify(sn)); out.push('規格提醒'); } } catch (e) {}
+  try { var so = JSON.parse(String(st[SPPRICE_ + pid] || '') || '{}') || {}, sd = 0, sv = {}; olds.forEach(function (o) { if (so[o] !== undefined) { sv[rm[o]] = so[o]; delete so[o]; sd++; } }); if (sd) { Object.keys(sv).forEach(function (k) { so[k] = sv[k]; }); setSet_(SPPRICE_ + pid, JSON.stringify(so)); out.push('規格價格'); } } catch (e) {}
   return '規格改名:' + olds.map(function (o) { return '「' + o + '」→「' + rm[o] + '」'; }).join('、') + (out.length ? '(一起改:' + out.join('、') + ')' : '');
 }
 /** 規格名稱整理:最多 60 字,| ~ = 是系統分隔用的字元,換成 / - - */
@@ -433,7 +446,7 @@ function fnOf_(pid, st) { var v = String((st || settings_())[FN_ + pid] || '').s
 /** 已經用掉的特價件數:沒取消的訂單裡,這個商品單價 ≤ 特價的件數 */
 function fnUsed_(pid, fn) {
   var ok = {}; rows_('訂單').forEach(function (o) { if (String(o.狀態) !== '已取消') ok[String(o.訂單ID)] = 1; });
-  var n = 0; rows_('訂單明細').forEach(function (l) { if (bp_(l.商品ID) === pid && ok[String(l.訂單ID)] && Number(l.單價) <= fn.price) n += Number(l.數量) || 0; });
+  var own = specPriceRaw_(pid, settings_()), n = 0; rows_('訂單明細').forEach(function (l) { if (bp_(l.商品ID) === pid && !own[String(l.商品ID).split('~')[1] || ''] && ok[String(l.訂單ID)] && Number(l.單價) <= fn.price) n += Number(l.數量) || 0; });
   return n;
 }
 function fnPub_(pid, st) { var f = fnOf_(pid, st); if (!f) return null; return { n: f.n, price: f.price, left: Math.max(0, f.n - fnUsed_(pid, f)) }; }
@@ -521,7 +534,7 @@ function pub_(p) {
   return {
     id: p.商品ID, name: p.名稱, cats: xmzCats_(p), type: p.銷售型態, price: Number(p.單價), at: String(p.上架時間 || ''),
     stock: p.數量 === '' ? null : Number(p.數量) + (rd ? Object.keys(rd).reduce(function (a, k) { return a + rd[k]; }, 0) : 0), arrival: p.到貨日期, desc: p.說明, // 只賣現貨(預購名額 0):剩餘數量＝現貨件數
-    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: (rd && p.數量 !== '' && Number(p.數量) === 0) ? specs_(p).reduce(function (o, k) { o[k] = Number(rd[k] || 0); return o; }, {}) : rd ? (function (q0) { var q = {}; Object.keys(q0).forEach(function (k) { q[k] = (q0[k] !== null && q0[k] !== undefined) ? Number(q0[k]) + Number(rd[k] || 0) : q0[k]; }); return q; })(specQty_(p)) : specQty_(p), specImg: specImg_(p), specNote: specNote_(p), sale: saleOf_(p), was: Number((LIMS_ || (LIMS_ = settings_()))[WAS_ + p.商品ID] || 0) || 0, nocode: String((LIMS_ || (LIMS_ = settings_()))[NOCODE_ + p.商品ID] || '') === 'Y', fn: fnPub_(String(p.商品ID), LIMS_ || (LIMS_ = settings_())), tg: tgrp_(LIMS_)[String(p.商品ID)] || '', wish: String((LIMS_ || (LIMS_ = settings_()))[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
+    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: (rd && p.數量 !== '' && Number(p.數量) === 0) ? specs_(p).reduce(function (o, k) { o[k] = Number(rd[k] || 0); return o; }, {}) : rd ? (function (q0) { var q = {}; Object.keys(q0).forEach(function (k) { q[k] = (q0[k] !== null && q0[k] !== undefined) ? Number(q0[k]) + Number(rd[k] || 0) : q0[k]; }); return q; })(specQty_(p)) : specQty_(p), specImg: specImg_(p), specNote: specNote_(p), specPrice: specPrice_(p), sale: saleOf_(p), was: Number((LIMS_ || (LIMS_ = settings_()))[WAS_ + p.商品ID] || 0) || 0, nocode: String((LIMS_ || (LIMS_ = settings_()))[NOCODE_ + p.商品ID] || '') === 'Y', fn: fnPub_(String(p.商品ID), LIMS_ || (LIMS_ = settings_())), tg: tgrp_(LIMS_)[String(p.商品ID)] || '', wish: String((LIMS_ || (LIMS_ = settings_()))[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
   };
 }
 function getShop() {
@@ -763,7 +776,7 @@ function adminProductOne(tk, id) {
 function pver_(p, i) {
   i = i || {};
   var t = ['名稱', '類別', '銷售型態', '單價', '數量', '到貨日期', '說明', '階梯價', '圖片', '上架', '規格', '品牌', '關團日期', '規格圖片'].map(function (k) { return String(p[k] == null ? '' : p[k]); })
-    .concat(['廠商', '成本', '成本含稅', '貨源'].map(function (k) { return String(i[k] == null ? '' : i[k]); })).join('\u0001'), h = 5381;
+    .concat(['廠商', '成本', '成本含稅', '貨源'].map(function (k) { return String(i[k] == null ? '' : i[k]); })), sp = specPrice_(p); if (Object.keys(sp).length) t.push(JSON.stringify(sp)); t = t.join('\u0001'); var h = 5381;
   for (var k = 0; k < t.length; k++) h = ((h * 33) ^ t.charCodeAt(k)) >>> 0;
   return h.toString(36) + t.length.toString(36);
 }
@@ -778,7 +791,7 @@ function adminProducts_() {
       stock: p.數量 === '' ? '' : Number(p.數量), arrival: p.到貨日期, desc: p.說明, tiers: String(p.階梯價 || ''),
       img: String(p.圖片 || ''), on: p.上架 === 'Y', close: String(p.關團日期 || ''), closed: closed_(p), xmzWait: p.上架 === 'Y' && xmzHide_(p), brand: String(p.品牌 || ''), vendor: String(i.廠商 || ''),
       cost: (i.成本 === undefined || i.成本 === '') ? '' : Number(i.成本), taxIncl: i.成本含稅 === 'Y',
-      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), specNote: specNote_(p), wish: String(LIMS_[WISH_ + p.商品ID] || ''), was: Number(LIMS_[WAS_ + p.商品ID] || 0) || 0, nocode: String(LIMS_[NOCODE_ + p.商品ID] || '') === 'Y', noback: String(LIMS_[NOBACK_ + p.商品ID] || ''), fnN: (fnOf_(String(p.商品ID), LIMS_) || {}).n || '', fnP: (fnOf_(String(p.商品ID), LIMS_) || {}).price || '', limit: limOf_(p.商品ID, LIMS_)
+      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), specNote: specNote_(p), specPrice: specPrice_(p), wish: String(LIMS_[WISH_ + p.商品ID] || ''), was: Number(LIMS_[WAS_ + p.商品ID] || 0) || 0, nocode: String(LIMS_[NOCODE_ + p.商品ID] || '') === 'Y', noback: String(LIMS_[NOBACK_ + p.商品ID] || ''), fnN: (fnOf_(String(p.商品ID), LIMS_) || {}).n || '', fnP: (fnOf_(String(p.商品ID), LIMS_) || {}).price || '', limit: limOf_(p.商品ID, LIMS_)
     };
   });
 }
@@ -1076,13 +1089,17 @@ function adminSaveProduct(tk, d) {
     var price = Number(d.price);
     if (d.price === '' || !(price >= 0)) throw new Error('單價不正確');
     var stock = '';
-    var specs = [], specAll = true, specSum = 0, seenSp = {}, spRen = {}, spNote = null;
+    var specs = [], specAll = true, specSum = 0, seenSp = {}, spRen = {}, spNote = null, spPrice = null;
     [].concat(d.specs || []).forEach(function (s) {
-      var sq = '', so = '', sm = null;
-      if (s && typeof s === 'object') { sq = s.q; so = s.o == null ? '' : String(s.o); if (s.m !== undefined) sm = t_(s.m, 120); s = s.n; }
+      var sq = '', so = '', sm = null, spr = null;
+      if (s && typeof s === 'object') { sq = s.q; so = s.o == null ? '' : String(s.o); if (s.m !== undefined) sm = t_(s.m, 120); if (s.p !== undefined) spr = String(s.p == null ? '' : s.p).trim(); s = s.n; }
       s = specNorm_(s);
       if (!s || seenSp[s]) return; seenSp[s] = 1;
       if (sm !== null) { spNote = spNote || {}; if (sm) spNote[s] = sm; } // 規格提醒:客人點這個規格時顯示
+      if (spr !== null) { // 規格單獨定價:空白 = 用商品單價
+        spPrice = spPrice || {};
+        if (spr !== '') { var pv = Math.round(Number(spr)); if (!(pv > 0) || pv > 10000000) throw new Error('規格「' + s + '」的價格不正確(要填大於 0 的數字,和單價一樣就留空)'); if (pv !== price) spPrice[s] = pv; }
+      }
       if (so && so !== s) spRen[so] = s; // 後台把原本的規格改名(o = 打開編輯時的舊名稱)
       if (sq === '' || sq == null) { specAll = false; specs.push(s); return; }
       sq = Math.floor(Number(sq)); if (!(sq >= 0)) throw new Error('規格「' + s + '」的數量不正確');
@@ -1151,6 +1168,7 @@ function adminSaveProduct(tk, d) {
     put_('商品', old ? old._r : 0, row);
     put_('商品_內部', oi ? oi._r : 0, inn);
     if (spNote !== null) { var spn0 = String(settings_()[SPNOTE_ + id] || ''), spn1 = Object.keys(spNote).length ? JSON.stringify(spNote) : ''; if (spn0 !== spn1) { setSet_(SPNOTE_ + id, spn1); renTx = (renTx ? renTx + ';' : '') + '規格提醒:' + (Object.keys(spNote).map(function (k) { return k + '「' + spNote[k] + '」'; }).join('、') || '清除'); } }
+    if (spPrice !== null) { var spp0 = String(settings_()[SPPRICE_ + id] || ''), spp1 = Object.keys(spPrice).length ? JSON.stringify(spPrice) : ''; if (spp0 !== spp1) { setSet_(SPPRICE_ + id, spp1); renTx = (renTx ? renTx + ';' : '') + '規格價格:' + (Object.keys(spPrice).map(function (k) { return k + ' $' + spPrice[k]; }).join('、') || '全部用商品單價'); } }
     // 商品原本沒填成本、這次補上:已經下單但明細沒成本的(還沒付廠商款),一起補上這個成本,報表利潤才不會是 0
     var fillN = 0;
     if (inn.成本 !== '' && !(oi && oi.成本 !== '' && oi.成本 != null)) rows_('訂單明細').forEach(function (l) {
@@ -1270,7 +1288,7 @@ function xmzLaunch_(who) {
   log_(who || '系統', '開放聖誕專區', '', its.length + ' 項商品顯示在前台,通知已登記的 ' + subs.length + ' 位客人');
   if (!subs.length) return;
   var url = appUrl_() || 'https://coscoskr.github.io/shop/';
-  var text = '🎄 coscos 聖誕專區上線囉!\n\n您登記的聖誕專區已經開放,數量有限,先逛先選 🎁\n\n' + its.slice(0, 5).map(function (p) { return '🎁 ' + p.名稱 + '  NT$' + Number(p.單價 || 0); }).join('\n') + (its.length > 5 ? '\n…還有 ' + (its.length - 5) + ' 項' : '') + '\n\n👉 ' + url + (url.indexOf('?') >= 0 ? '&' : '?') + 'c=' + encodeURIComponent(XMZ_CAT_);
+  var text = '🎄 coscos 聖誕專區上線囉!\n\n您登記的聖誕專區已經開放,數量有限,先逛先選 🎁\n\n' + its.slice(0, 5).map(function (p) { var r = priceRange_(p); return '🎁 ' + p.名稱 + '  NT$' + r[0] + (r[1] > r[0] ? ' 起' : ''); }).join('\n') + (its.length > 5 ? '\n…還有 ' + (its.length - 5) + ' 項' : '') + '\n\n👉 ' + url + (url.indexOf('?') >= 0 ? '&' : '?') + 'c=' + encodeURIComponent(XMZ_CAT_);
   var tkn = prop_('LINE_MSG_TOKEN'); if (!tkn) return;
   for (var i = 0; i < subs.length; i += 500) {
     try {
@@ -5326,9 +5344,10 @@ function calc_(want, ctx, wantCredit, code) {
   var ids = Object.keys(want);
   if (!ids.length) throw new Error('購物車是空的');
   var by = {}; rows_('商品').forEach(function (p) { by[String(p.商品ID)] = p; });
-  var lines = [], sub = 0, tot = {}, preTot = {}, preOf = {}, tgm = tgrp_();
+  var lines = [], sub = 0, tot = {}, preTot = {}, preOf = {}, tgm = tgrp_(), st1 = settings_(), own = {};
   ids.forEach(function (id) {
-    var b = bp_(id), p0 = by[b]; tot[b] = (tot[b] || 0) + want[id];
+    var b = bp_(id), p0 = by[b]; own[id] = (p0 && spec_(id) && specPrice_(p0, st1)[spec_(id)]) || 0;
+    tot[b] = (tot[b] || 0) + (own[id] ? 0 : want[id]); // 單獨定價的規格不算進多數量優惠、前幾件特價的件數
     preOf[id] = (p0 && rdyIs_(p0)) ? Math.max(0, want[id] - rdyQty_(rdyGet_(b), spec_(id))) : want[id]; // 扣掉可以用現貨出的,剩下才是預購
     preTot[b] = (preTot[b] || 0) + preOf[id];
   });
@@ -5346,7 +5365,8 @@ function calc_(want, ctx, wantCredit, code) {
     if (sp && pn > 0) { var sq = specQty_(p)[sp]; if (sq !== null && sq !== undefined && sq < pn) { var sl2 = sq + rdyQty_(rdm, sp); throw new Error('「' + p.名稱 + '」' + sp + (sl2 ? ' 數量不足,剩 ' + sl2 + ' 件' : ' 已售完')); } }
     var tg = tgm[bp_(id)], tn = tg ? Object.keys(tot).reduce(function (a, k) { return a + (tgm[k] === tg ? tot[k] : 0); }, 0) : tot[bp_(id)]; // 階梯合併:同組商品件數加總
     var u = unit_(Number(p.單價), tiers_(p.階梯價), tn);
-    var fn = fnOf_(bp_(id)); if (fn && fn.price < u && fnUsed_(bp_(id), fn) + tot[bp_(id)] <= fn.n) u = fn.price; // 前 N 件特價:剩下的特價件數夠這筆才用特價
+    if (own[id]) u = own[id];
+    var fn = own[id] ? null : fnOf_(bp_(id)); if (fn && fn.price < u && fnUsed_(bp_(id), fn) + tot[bp_(id)] <= fn.n) u = fn.price; // 前 N 件特價:剩下的特價件數夠這筆才用特價
     if (OVR_ && OVR_[id] !== undefined) u = OVR_[id];
     lines.push([p, n, u, sp]); sub += u * n;
   });
