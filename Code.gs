@@ -1572,6 +1572,7 @@ function memberOrders(tk) {
   rows_('訂單明細').forEach(function (r) {
     var m = lm(r);
     (items[r.訂單ID] = items[r.訂單ID] || []).push({ pid: String(r.商品ID), name: r.品名, qty: r.數量, unit: r.單價, sub: r.小計, arr: r.到貨狀態, sid: String(r.出貨單ID || ''), typ: m.typ, eta: m.eta });
+    if (r.出貨單ID && sh[String(r.出貨單ID)] && String(r.到貨狀態) !== '已到貨' && String(r.到貨狀態) !== '已出貨') sh[String(r.出貨單ID)].unarr = (sh[String(r.出貨單ID)].unarr || 0) + 1; /* 先付款:已結帳但商品還沒到 */
   });
   var orders = rows_('訂單').filter(function (r) { return mine_(ctx, r); }).reverse().map(function (r) {
     var nr = dno(r, raw[r.訂單ID] || []); (raw[r.訂單ID] || []).forEach(function (l, i) { if (nr[l._r]) items[r.訂單ID][i].na = 1; }); // 折扣碼不適用的商品:讓客人知道折扣不是折這個

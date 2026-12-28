@@ -1120,7 +1120,7 @@ function memList() {
     }
   } else if (MTAB === 's') {
     h += MD.ships.length ? MD.ships.map(function (s) {
-      return '<button class="oc" data-a="sd" data-id="' + esc(s.id) + '"><div class="ln" style="border:0;padding:0"><b>' + esc(s.id) + '</b><span class="chip">' + esc(s.st) + '</span></div>' +
+      return '<button class="oc" data-a="sd" data-id="' + esc(s.id) + '"><div class="ln" style="border:0;padding:0"><b>' + esc(s.id) + '</b><span class="chip">' + esc(stD(s)) + '</span></div>' +
         '<small>' + esc(s.pay === '賣貨便' && logiOn() && !s.mh ? '超商取貨付款' : s.pay === '刷卡' ? (PAYK[s.kind] || '信用卡') : s.pay) + ',應付 ' + money(s.total) + '</small><br><small>' + esc(s.it) + '</small></button>';
     }).join('') : '<p class="ds">在「訂單明細」勾選已到貨的商品並按「確定出貨」後,出貨單會顯示在這裡。</p>';
   } else {
@@ -1154,6 +1154,8 @@ function l5Form(o, btn, cls) {
   return '<form id="rf" class="l5f" novalidate data-id="' + esc(o.id) + '"><label>匯款帳號後五碼<input name="l5" required inputmode="numeric" maxlength="5" minlength="5" pattern="\\d{5}" autocomplete="off" placeholder="00000" value="' + esc(o.last5) + '"></label><button class="btn ' + cls + '">' + btn + '</button></form><p id="re" class="tg" role="alert" style="margin:4px 0 0"></p>';
 }
 /* 客人更改付款方式(只限還沒付款的出貨單) */
+/** 出貨單狀態顯示:先付款已結帳、商品還沒到 → 已付款等到貨 */
+function stD(s) { return s.unarr && /待出貨$|^已匯款待查帳$/.test(s.st || '') ? '已付款等到貨' : s.st; }
 function canChangePay(o) { var f = FL0[o.pay] || []; return f[0] === o.st && !o.last5 && !o.inv && !o.lgid && !(o.pay === '賣貨便' && /門市在賣貨便下單時填寫/.test(o.ship || '')); }
 var FL0 = { '刷卡': ['待刷卡'], '匯款': ['待匯款'], '賣貨便': ['待出貨'], '付現金': ['待自取通知'] };
 function payChangeHtml(o) {
@@ -1188,6 +1190,7 @@ function memAct0(o) {
   if (o.st === '可自取') return '<p class="tg">商品已經可以到店自取囉' + (o.pay === '付現金' ? ',取貨時當面付現金即可' : '') + '。</p>';
   if (o.pay === '付現金' && o.st === '待自取通知') return '<p class="ds">請到店自取並當面付現金,商品可以取貨時我們會再通知你。</p>';
   if (o.pay === '賣貨便' && o.st === '待出貨') return '<p class="ds">' + (logiOn() && !o.mh ? '超商取貨付款:商品寄出後會通知您,到門市取貨時再付款即可。' : '我們會安排賣貨便出貨,出貨後這裡會更新物流資訊。') + '</p>';
+  if (/待出貨/.test(o.st) && o.unarr) return '<p class="ds">已收到款項 🖤 商品還在等到貨,到貨後會直接幫您寄出,不用再操作。</p>';
   if (/待出貨/.test(o.st)) return '<p class="ds">已收到款項,我們會盡快安排出貨。</p>';
   if (o.st === '已退回') return '<p class="ds">這張出貨單因為太久沒取貨已退回,如果還需要請聯繫我們重新安排出貨。</p>';
   if (/待送達|待收貨/.test(o.st)) return '<p class="ds">包裹已寄出,物流資訊請看下方。</p>';
@@ -1201,7 +1204,7 @@ function shipPo(s) {
     '<div class="prc">收件資訊:' + esc(s.ship) + '<br>電話:' + esc(s.phone) + (s.note ? '<br>備註:' + esc(s.note) : '') + '</div></div>';
 }
 function shipDetail(s) {
-  var h = '<h2>' + esc(s.id) + '</h2><span class="chip">' + esc(s.st) + '</span>' + steps(s) + memAct(s) + shipPo(s);
+  var h = '<h2>' + esc(s.id) + '</h2><span class="chip">' + esc(stD(s)) + '</span>' + steps(s) + memAct(s) + shipPo(s);
   if (s.co || s.no) h += '<p style="margin-top:10px">物流:<b>' + esc(s.co) + '</b>' + (s.no ? ' 單號 <b>' + esc(s.no) + '</b> <button type="button" class="cp" data-a="cp" data-v="' + esc(s.no) + '">複製</button>' : '') + (s.at ? '<br><small>出貨時間 ' + esc(s.at) + '</small>' : '') + '</p>' + (s.trk ? '<p><a class="btn l" style="display:inline-block;text-decoration:none;line-height:26px" href="' + esc(s.trk) + '" target="_blank" rel="noopener">查詢物流動態</a></p>' : '');
   if (s.inv && s.inv.indexOf('測試') !== 0) h += '<p style="margin-top:10px">電子發票:<b>' + esc(s.inv) + '</b>' + (s.invd ? '<br><small>開立日期 ' + esc(s.invd.slice(0, 10)) + ',金額 ' + money(s.total) + ',' + (s.tax ? '統編 ' + esc(s.tax) + ' ' + esc(s.taxT || '') : s.icar ? '已存到手機條碼 ' + esc(s.icar) : '已存綠界載具(手機號碼)') + '</small>' : '') + '</p>';
   return h + '<p><button class="btn l" data-a="mb">返回</button> <button class="btn l" data-a="x">關閉</button></p>';
