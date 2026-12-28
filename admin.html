@@ -1831,7 +1831,7 @@ function purchView() {
   call('adminPurchaseList', T).then(function (d) { PV = d; VL = d.vlist || VL; PVT = Date.now(); PVDIRTY = false; PSEL = {}; pvDraw(); }).catch(function (e) { $('#v').innerHTML = '<p class="er">' + esc(e.message) + '</p>'; });
 }
 /* 批發清單品項狀態:每個狀態不同顏色 */
-var PVSTC = { '未到貨': ['#fdf0d5', '#8a5a00'], '已到貨': ['#dbeafe', '#1d4ed8'], '待出貨': ['#ede4fb', '#6d3fc0'], '已付款等到貨': ['#e3f3e6', '#1e7b34'], '未付款等到貨': ['#fde2e2', '#a32d2d'], '已出貨': ['#d8f3e0', '#1f7a3d'], '已取消': ['#fde0dc', '#b3261e'] };
+var PVSTC = { '未到貨': ['#fdf0d5', '#8a5a00'], '已到貨': ['#dbeafe', '#1d4ed8'], '待出貨': ['#ede4fb', '#6d3fc0'], '已付款等到貨': ['#dcf1f5', '#0e7490'], '未付款等到貨': ['#fde2e2', '#a32d2d'], '已出貨': ['#d8f3e0', '#1f7a3d'], '已取消': ['#fde0dc', '#b3261e'] };
 function pvStCss(st) { var c = PVSTC[st] || ['#eee', '#555']; return 'background:' + c[0] + ';color:' + c[1]; }
 function pvSt(l) { return l.sid && !l.stock ? (/已出貨|已取貨|已送達|已收貨付款|已自取付款/.test(l.sst || '') ? '已出貨' : (l.arr !== '已到貨' && l.arr !== '已出貨') ? (/^待(刷卡|匯款)$/.test(l.sst || '') ? '未付款等到貨' : '已付款等到貨') : '待出貨') : l.arr === '已出貨' ? '已出貨' : l.arr === '已到貨' ? '已到貨' : '未到貨'; }
 function pvLines() {
@@ -2643,7 +2643,7 @@ document.addEventListener('change', function (e) {
   upImages(files, function () { return PIMG.length; }, function (u) { PIMG.push(u); pimDraw(); }, '上傳完成', 8);
 });
 /* ---------- 訂購單 ---------- */
-var STC = { '已付款等到貨': ['#e3f3e6', '#1e7b34'], '待匯款': ['#fdf0d5', '#8a5a00'], '待刷卡': ['#fff3c4', '#7a6200'], '已匯款待查帳': ['#dbeafe', '#1d4ed8'], '已查帳待出貨': ['#ede4fb', '#6d3fc0'], '已刷卡待出貨': ['#fae8ff', '#86198f'], '待出貨': ['#e0e7ff', '#4338ca'], '可自取': ['#fde4ec', '#b0306a'], '待自取通知': ['#ffe6d5', '#b24a0a'], '已出貨待送達': ['#d5f3f1', '#0f766e'], '已出貨待收貨': ['#cffafe', '#0e7490'], '已出貨': ['#d8f3e0', '#1f7a3d'], '已取貨': ['#ecfccb', '#4d7c0f'], '已收貨付款': ['#e2e8f0', '#334155'], '已自取付款': ['#f5f5f4', '#57534e'], '已退回': ['#fde0dc', '#b3261e'] }; // 每個狀態都不同顏色
+var STC = { '已付款等到貨': ['#dcf1f5', '#0e7490'], '待匯款': ['#fdf0d5', '#8a5a00'], '待刷卡': ['#fff3c4', '#7a6200'], '已匯款待查帳': ['#dbeafe', '#1d4ed8'], '已查帳待出貨': ['#ede4fb', '#6d3fc0'], '已刷卡待出貨': ['#fae8ff', '#86198f'], '待出貨': ['#e0e7ff', '#4338ca'], '可自取': ['#fde4ec', '#b0306a'], '待自取通知': ['#ffe6d5', '#b24a0a'], '已出貨待送達': ['#d5f3f1', '#0f766e'], '已出貨待收貨': ['#cffafe', '#0e7490'], '已出貨': ['#d8f3e0', '#1f7a3d'], '已取貨': ['#ecfccb', '#4d7c0f'], '已收貨付款': ['#e2e8f0', '#334155'], '已自取付款': ['#f5f5f4', '#57534e'], '已退回': ['#fde0dc', '#b3261e'] }; // 每個狀態都不同顏色
 /** 出貨單狀態顯示:先付款客人已結帳、商品還沒到齊 → 已付款等到貨 */
 function shipStD(s) { return s.unarr && /待出貨$|^已匯款待查帳$/.test(s.st || '') ? '已付款等到貨' : s.st; }
 function stChip(st) { var c = STC[st] || ['#eee', '#555']; return '<span class="chip" style="background:' + c[0] + ';color:' + c[1] + ';font-weight:600">' + esc(st) + '</span>'; }
