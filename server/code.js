@@ -2329,7 +2329,7 @@ function adminUpdateOrder(tk, oid, d) {
 function adminEditLine(tk, oid, pid, qty, unitPrice) { return adminEditLineFull(tk, oid, pid, { qty: qty, unit: unitPrice, keep: true }); }
 /** 後台編輯訂單品項:品名、型態、數量、單價、到貨狀態,以及商品層級的到貨日期、廠商、成本、含稅、貨源 */
 function adminEditLineFull(tk, oid, pid, d) {
-  var u = me_(tk), arrNames = null, shipMsg = '';
+  var u = me_(tk), arrNames = null, shipMsg = '', rdyMsg = ''; DELHELD_ = null;
   d = d || {};
   lk_(function () {
     var o = ord_(oid);
@@ -2353,7 +2353,18 @@ function adminEditLineFull(tk, oid, pid, d) {
     var p = rows_('商品').filter(function (x) { return String(x.商品ID) === bp_(pid); })[0];
     var oldSp = String(l.規格 || ''), newSp = (!d.keep && d.spec !== undefined) ? t_(d.spec, 60) : oldSp;
     var rdyL = rdyLine_(p, l), toPre = rdyL && type !== '現貨';
-    if (rdyL && (delta !== 0 || newSp !== oldSp || toPre)) { // 用現貨出的預購商品品項:先退回現貨,再照新的規格/數量取;改成預購就只退回
+    /* 還沒到貨的預購品項改成「現貨」= 改用現貨出:扣掉該規格的現貨,自動變已到貨;原本的預購名額/已叫的貨退回去 */
+    var toRdy = !d.keep && rdyIs_(p) && !rdyL && !shipped && type === '現貨' && String(l.型態) === '預購' && String(l.到貨狀態) === '待到貨', rdyC = null;
+    if (toRdy && rdyQty_(rdyGet_(String(p.商品ID)), newSp) < q) {
+      if (arr !== '已到貨') throw new Error('「' + p.名稱 + (newSp ? ' ' + newSp : '') + '」現貨不足,只剩 ' + rdyQty_(rdyGet_(String(p.商品ID)), newSp) + ' 件,不能改成現貨。要等到貨的話,型態請維持「預購」');
+      toRdy = false; // 手動指定已到貨、但沒有現貨可扣:照原本的方式只改狀態
+    }
+    if (toRdy) {
+      rdyC = rdyTake_(String(p.商品ID), newSp, q); arr = '已到貨';
+      var heldR = []; lineUndo_(u, oid, p, l, heldR, oid + ' 改用現貨'); if (heldR.length) (DELHELD_ = DELHELD_ || []).push.apply(DELHELD_, heldR);
+      stkNote = ';改用現貨 ' + q + ' 件(剩 ' + rdyQty_(rdyGet_(String(p.商品ID)), newSp) + ')';
+      rdyMsg = (newSp || p.名稱) + ' 已扣現貨 ' + q + ' 件,狀態改成「已到貨」';
+    } else if (rdyL && (delta !== 0 || newSp !== oldSp || toPre)) { // 用現貨出的預購商品品項:先退回現貨,再照新的規格/數量取;改成預購就只退回
       rdyAdd_(String(p.商品ID), oldSp, Number(l.數量), l.成本);
       if (!toPre && rdyTake_(String(p.商品ID), newSp, q) === null) throw new Error('「' + p.名稱 + (newSp ? ' ' + newSp : '') + '」現貨不足,只有 ' + rdyQty_(rdyGet_(String(p.商品ID)), newSp) + ' 件(含這筆原本的)。要讓它變成預購,請把型態改成「預購」');
     } else if (p && rdyIs_(p) && arr === '已到貨' && (delta !== 0 || newSp !== oldSp)) { // 預購商品、已到貨的品項:多加的件數從現貨扣,減少的退回現貨(不動預購名額)
@@ -2418,8 +2429,10 @@ function adminEditLineFull(tk, oid, pid, d) {
     }
     if (newInfo) Object.keys(newInfo).forEach(function (k) { n[k] = newInfo[k]; });
     if (arr !== String(l.到貨狀態)) { n.到貨狀態 = arr; n.可出貨 = arr === '已到貨' ? 'Y' : 'N'; if (arr === '已出貨') ordOk_(n, u.acc); if (arr === '已到貨') { arrNames = [name]; ordOk_(n, u.acc); } n.到貨操作人 = u.acc; n.到貨時間 = now_(); }
+    if (toRdy) { n.叫貨狀態 = '已叫貨'; n.叫貨人 = RDY_WHO_; n.叫貨時間 = now_(); n.廠商付款ID = ''; if (rdyC !== '') n.成本 = rdyC; }
+    else if (!d.keep && rdyIs_(p) && !shipped && newSp !== oldSp && arr === '待到貨' && rdyQty_(rdyGet_(String(p.商品ID)), newSp) >= q) rdyMsg = '提醒:「' + (newSp || p.名稱) + '」目前有現貨 ' + rdyQty_(rdyGet_(String(p.商品ID)), newSp) + ' 件,但這個品項還是「預購/待到貨」。要用現貨出,請把「現貨/預購」改成「現貨」再儲存';
     put_('訂單明細', l._r, n);
-    if (arr === '已到貨' && String(l.到貨狀態) !== '已到貨') cbPendSettle_([{ pid: n.商品ID, spec: n.規格, qty: n.數量 }], u.acc);
+    if (!toRdy && arr === '已到貨' && String(l.到貨狀態) !== '已到貨') cbPendSettle_([{ pid: n.商品ID, spec: n.規格, qty: n.數量 }], u.acc);
     var sub = 0;
     rows_('訂單明細').forEach(function (x) { if (String(x.訂單ID) === oid) sub += Number(x.小計); });
     var on = cp_(o), oldSub = Number(o.商品金額) || 0;
@@ -2455,7 +2468,7 @@ function adminEditLineFull(tk, oid, pid, d) {
     log_(u.acc, '修改訂單品項', oid + ' ' + l.品名, '品名:' + l.品名 + '→' + name + ';數量:' + l.數量 + '→' + q + ';單價:' + l.單價 + '→' + up + ';到貨:' + l.到貨狀態 + '→' + arr + extra);
   });
   var res = adminOrders(tk);
-  if (shipMsg) res.msg = shipMsg;
+  var hm = heldMsg_(); if (shipMsg || rdyMsg || hm) res.msg = [shipMsg, rdyMsg].filter(Boolean).join('\n') + hm;
   if (arrNames && d.notify) { var m = {}; m[oid] = arrNames; res.notify = notifyArrival_(m); }
   return res;
 }
