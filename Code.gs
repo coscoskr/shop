@@ -1669,6 +1669,7 @@ function memberChangePay(tk, sid, d) {
     if (String(s.發票號碼 || '') || String(s.綠界物流ID || '')) throw new Error('這張出貨單已經在處理中,不能再改付款方式,請聯繫客服');
     var m = String(s.配送方式 || ''), c = cvsOf_(s);
     if (payLim_(ctx) && (pay === '賣貨便' || pay === '付現金')) throw new Error(PAYLIM_MSG);
+    if (pickOnly_(ctx.lid) && pay !== '匯款') throw new Error(PICKONLY_MSG);
     if (pay === '賣貨便' && String(s.付款方式) !== '賣貨便' && logiOn_() && logiFrom_() && String(s.建立時間 || '') < logiFrom_()) throw new Error('這張出貨單是超商取貨付款開放前建立的,不能改成取貨付款,請改選其他付款方式或聯繫客服');
     if (pay === '賣貨便' && String(s.付款方式) !== '賣貨便' && !mhFriendOk_(ctx, d)) throw new Error(MH_FRIEND_MSG);
     if (pay === '賣貨便' && m !== '店到店') throw new Error((logiOn_(d) ? '超商取貨付款' : '賣貨便') + '只能搭配超商店到店');
@@ -2926,6 +2927,23 @@ function adminSetNoInv(tk, lid, on) {
   });
   return adminMembers(tk);
 }
+/** 只能「匯款+到店自取」的會員(設定 限匯款自取會員:LINE ID 逗號分隔):成立出貨單只能選到店自取、付款只能銀行匯款 */
+var PICKONLY_KEY = '限匯款自取會員';
+var PICKONLY_MSG = '您的帳號出貨只提供到店自取,付款方式限銀行匯款,如有問題請聯繫客服';
+function pickOnlySet_() { var o = {}; String(settings_()[PICKONLY_KEY] || '').split(',').forEach(function (x) { x = x.trim(); if (x) o[x] = 1; }); return o; }
+function pickOnly_(lid) { return !!lid && !!pickOnlySet_()[String(lid)]; }
+/** 後台:設定這位會員只能匯款+自取(on=true)或取消(on=false) */
+function adminSetPickOnly(tk, lid, on) {
+  var u = me_(tk); lid = String(lid || '');
+  lk_(function () {
+    var m = memberRow_(lid); if (!m) throw new Error('找不到會員');
+    var o = pickOnlySet_(), was = !!o[lid]; if (was === !!on) return;
+    if (on) o[lid] = 1; else delete o[lid];
+    setSet_(PICKONLY_KEY, Object.keys(o).join(','));
+    log_(u.acc, '修改會員付款限制', String(m.暱稱 || lid) + (m.姓名 ? '(' + m.姓名 + ')' : ''), on ? '限制:只能到店自取、付款只能匯款' : '取消只能匯款自取');
+  });
+  return adminMembers(tk);
+}
 function invPayWhy_(s) {
   if (noInvSet_()[String(s['LINE ID'] || '')]) return '這位會員設定不開發票';
   var p = String(s.付款方式), kw = String(settings_()['發票收款帳號'] || '富邦').trim() || '富邦';
@@ -3802,6 +3820,7 @@ function memberCreateShip0_(tk, items, d) {
   var pay = d.pay, ship = t_(d.ship, 200), phone = t_(d.phone, 20), method = d.method ? String(d.method) : '';
   if (!PAY[pay]) throw new Error('請選擇付款方式');
   if (payLim_(ctx) && (pay === '賣貨便' || pay === '付現金' || method === '自取')) throw new Error(PAYLIM_MSG);
+  if (pickOnly_(ctx.lid) && (pay !== '匯款' || method !== '自取')) throw new Error(PICKONLY_MSG);
   if (pay === '刷卡' && prop_('ECPAY_PAY_LIVE') !== '1' && !d.paytest) throw new Error('線上付款即將開放,目前請選擇匯款或賣貨便');
   if (pay === '賣貨便' && !mhFriendOk_(ctx, d)) throw new Error(MH_FRIEND_MSG);
   if (pay === '賣貨便' && method === '自取') throw new Error('賣貨便無法自取,請選擇匯款或付現金');
@@ -5471,7 +5490,7 @@ var BAN_MSG = '您的帳號目前無法下單,如有問題請聯繫客服';
 function banned_(ctx) { if (!ctx || !ctx.lid) return false; var m = memberRow_(ctx.lid); return !!m && String(m.付款限制 || '') === 'BAN'; }
 function meInfo_(lid) {
   var m = memberRow_(lid) || {};
-  return { ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', lim: ['Y', 'BAN', 'PRE'].indexOf(String(m.付款限制 || '')) >= 0, name: String(m.暱稱 || ''), pname: String(m.姓名 || ''), phone: String(m.電話 || ''), email: String(m.Email || ''), addr: String(m.收件地址 || ''), carrier: String(m.發票載具 || ''), taxId: String(m.統一編號 || ''), taxTitle: String(m.發票抬頭 || ''), taxAddr: String(m.發票地址 || ''), taxEmail: String(m.發票Email || m.Email || ''), pic: String(m.頭像 || ''), level: levelOf_(lid), friend: m.已加好友 === 'Y', balance: balance_(lid),
+  return { pick: pickOnly_(lid), ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', lim: ['Y', 'BAN', 'PRE'].indexOf(String(m.付款限制 || '')) >= 0, name: String(m.暱稱 || ''), pname: String(m.姓名 || ''), phone: String(m.電話 || ''), email: String(m.Email || ''), addr: String(m.收件地址 || ''), carrier: String(m.發票載具 || ''), taxId: String(m.統一編號 || ''), taxTitle: String(m.發票抬頭 || ''), taxAddr: String(m.發票地址 || ''), taxEmail: String(m.發票Email || m.Email || ''), pic: String(m.頭像 || ''), level: levelOf_(lid), friend: m.已加好友 === 'Y', balance: balance_(lid),
     grants: grants_(lid).map(function (g) { return { amt: Number(g.剩餘), exp: String(g.到期日), src: String(g.來源) }; }) };
 }
 
@@ -5630,7 +5649,7 @@ function adminMembers(tk) {
     levels: levels_().map(function (r) { return String(r.等級); }),
     members: rows_('會員').reverse().map(function (m) {
       var k = String(m['LINE ID']);
-      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), carrier: String(m.發票載具 || ''), noInv: !!noInvSet_()[k], lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', balance: balance_(k), orders: cnt[k] || 0, spent: spent[k] || 0 };
+      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), carrier: String(m.發票載具 || ''), noInv: !!noInvSet_()[k], pickOnly: !!pickOnlySet_()[k], lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', balance: balance_(k), orders: cnt[k] || 0, spent: spent[k] || 0 };
     })
   };
 }
