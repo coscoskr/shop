@@ -2298,7 +2298,21 @@ function discReprice_(o, oldSub, sub) {
   if (old <= 0 && !code) return null;
   if (rows_('訂單明細').some(function (x) { return String(x.訂單ID) === String(o.訂單ID) && x.出貨單ID; })) return null;
   var amt, cr = code ? codes_().filter(function (r) { return String(r.折扣碼).toLowerCase() === code.toLowerCase(); })[0] : null;
-  if (cr && nm.indexOf(' + ') < 0) {
+  if (nm.indexOf(' + ') >= 0 && !/^手動調整/.test(nm)) { /* 疊加優惠(折扣碼 + 可疊加活動):各自照新金額重算 */
+    var ok = true; amt = 0;
+    nm.split(' + ').forEach(function (part) {
+      if (!ok) return;
+      if (cr && part === '折扣碼 ' + cr.折扣碼) {
+        if ((Number(cr.最低消費) || 0) > sub) throw new Error('改完後商品金額 NT$ ' + sub + ',未達折扣碼「' + cr.折扣碼 + '」最低消費 NT$ ' + Number(cr.最低消費) + '。請先在上方「折扣碼」清空並套用調整,再改數量');
+        var v1 = Number(cr.數值); amt += String(cr.類型) === '百分比' ? Math.round(Math.min(sub, codeBase_(o.訂單ID, cr.折扣碼).sub) * v1 / 100) : Math.min(v1, sub); return;
+      }
+      var ac = rows_('活動').filter(function (x) { return String(x.名稱) === part; })[0];
+      if (!ac) { ok = false; return; }
+      if (sub < Number(ac.最低消費 || 0)) return; /* 改完沒達門檻:這個活動的折抵拿掉 */
+      amt += a_(ac) === '折金額' ? Math.min(Number(ac.數值), sub) : Math.round(sub * (100 - Number(ac.數值)) / 100);
+    });
+    if (!ok) amt = oldSub > 0 ? Math.round(old * sub / oldSub) : 0;
+  } else if (cr) {
     var mn = Number(cr.最低消費) || 0;
     if (mn > sub) throw new Error('改完後商品金額 NT$ ' + sub + ',未達折扣碼「' + cr.折扣碼 + '」最低消費 NT$ ' + mn + '。請先在上方「折扣碼」清空並套用調整,再改數量');
     var cv = Number(cr.數值), pct = String(cr.類型) === '百分比', csub = Math.min(sub, codeBase_(o.訂單ID, cr.折扣碼).sub);
@@ -5530,7 +5544,7 @@ function calc_(want, ctx, wantCredit, code) {
   var sub2 = sub - saleAmt;
   lines = dl; sub = sub2; // 訂單明細直接記折後單價(客人看到的就是 97 折後的價格),折扣碼再從這裡折
   if (codeRow && saleAmt && (Number(codeRow.最低消費) || 0) > sub2) { codeMin = Number(codeRow.最低消費); codeRow = null; codeOk = false; }
-  var best = { amt: 0, name: '' };
+  var best = { amt: 0, name: '' }, stk = [];
   function cand(amt, name) { if (amt > best.amt) best = { amt: amt, name: name }; }
   if (codeRow) {
     var cv = Number(codeRow.數值), cxp = codeNo_(st, codeRow.折扣碼), csub = sub2;
@@ -5552,10 +5566,12 @@ function calc_(want, ctx, wantCredit, code) {
     var lv = cs_(a.適用等級); if (lv.length && lv.indexOf(lvl) < 0) return;
     var el = eligSub_(dl, a.範圍, a.範圍值);
     if (el <= 0 || el < Number(a.最低消費 || 0)) return;
-    var v = Number(a.數值);
-    cand(a.類型 === '折數' ? Math.round(el * (100 - v) / 100) : Math.min(v, el), String(a.名稱));
+    var v = Number(a.數值), am = a.類型 === '折數' ? Math.round(el * (100 - v) / 100) : Math.min(v, el);
+    if (actStack_(a)) { if (am > 0) stk.push([am, String(a.名稱)]); return; } /* 可疊加的活動:門檻看原價(折扣碼前),折抵另外加上去 */
+    cand(am, String(a.名稱));
   });
   var disc = best.amt, dname = best.amt ? best.name : '';
+  stk.forEach(function (x) { var add = Math.min(x[0], Math.max(0, sub - disc)); if (add > 0) { disc += add; dname = dname ? dname + ' + ' + x[1] : x[1]; } });
   var after = Math.max(0, sub - disc), free = Number(st.免運門檻) || 0;
   var fee = 0;   // 運費改於出貨時依出貨金額計算(滿免運門檻免運),下單時不收
   var bal = lid ? balance_(lid) : 0, cr = creditRule_(st, after), minSpend = cr.min;
@@ -5794,9 +5810,12 @@ function adminDeleteLevel(tk, name) {
   });
   return adminLevels(tk);
 }
+var ACTSTK_ = '活動疊加 ';
+/** 這個活動可以跟折扣碼、會員優惠一起用(疊加折抵;沒勾 = 跟其他優惠取最划算的一個) */
+function actStack_(a) { return String(settings_()[ACTSTK_ + a.活動ID] || '') === 'Y'; }
 function actOut_(a) {
   return { id: String(a.活動ID), name: String(a.名稱), from: String(a.開始), to: String(a.結束), scope: String(a.範圍), val: String(a.範圍值), lv: String(a.適用等級), type: String(a.類型), num: Number(a.數值),
-    min: a.最低消費 === '' ? '' : Number(a.最低消費), when: String(a.觸發), days: a.有效天數 === '' ? '' : Number(a.有效天數), on: a.啟用 === 'Y' };
+    min: a.最低消費 === '' ? '' : Number(a.最低消費), when: String(a.觸發), days: a.有效天數 === '' ? '' : Number(a.有效天數), on: a.啟用 === 'Y', stack: actStack_(a) };
 }
 function adminActivities(tk) { me_(tk); return rows_('活動').reverse().map(actOut_); }
 function adminSaveActivity(tk, d) {
@@ -5821,7 +5840,9 @@ function adminSaveActivity(tk, d) {
     var o = { '活動ID': id, '名稱': name, '開始': d.from || '', '結束': d.to || '', '範圍': d.scope, '範圍值': d.scope === '全館' ? '' : t_(d.val, 300), '適用等級': t_(d.lv, 100), '類型': d.type, '數值': num,
       '最低消費': d.min === '' || d.min == null ? '' : Number(d.min), '觸發': when, '有效天數': d.days === '' || d.days == null ? '' : Number(d.days), '啟用': d.on ? 'Y' : 'N' };
     put_('活動', ex ? ex._r : 0, o);
-    log_(u.acc, ex ? '修改活動' : '新增活動', id + ' ' + name, ex ? diff_(ex, o) : d.type + ' ' + num);
+    var stk = !!d.stack && (d.type === '折數' || d.type === '折金額'), stk0 = ex ? actStack_(ex) : false;
+    if (stk !== stk0) setSet_(ACTSTK_ + id, stk ? 'Y' : '');
+    log_(u.acc, ex ? '修改活動' : '新增活動', id + ' ' + name, (ex ? diff_(ex, o) : d.type + ' ' + num) + (stk !== stk0 ? ';可疊加:' + (stk ? '是' : '否') : ''));
   });
   return adminActivities(tk);
 }
