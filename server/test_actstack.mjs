@@ -50,4 +50,13 @@ ok(r.ok, 'order ' + (r.error || ''));
 const o = DB['訂單'][DB['訂單'].length - 1];
 ok(Number(o.promo_discount) === 277 && Number(o.total) === 2723 && String(o.discount_code).toUpperCase() === 'LOVECOS', 'order disc ' + o.promo_discount + ' total ' + o.total + ' ' + o.promo_name + ' code ' + o.discount_code);
 ok(Number(DB['折扣碼'].find(c => c.code === 'LOVECOS').used) === 1, 'code used 1');
+// 前 N 名:名額 1 筆,折 270,可疊加;用完換 127
+r = await call('adminSaveActivity', tk, { name: '前1名折270', from: '', to: '', scope: '全館', val: '', lv: '', type: '折金額', num: 270, min: 2027, when: '', days: '', on: true, stack: true, cap: 1 });
+ok(r.ok && r.result.find(a => a.name === '前1名折270').cap === 1, 'cap saved ' + (r.error || ''));
+q = (await call('quote', '', [{ id, qty: 3 }], false, 'LOVECOS')).result;
+ok(q.discount === 420 && /前1名折270/.test(q.dname) && !/跨年/.test(q.dname), '前1名 150+270 got ' + q.discount + ' ' + q.dname);
+r = await call('placeOrder', { name: '李', phone: '0911111111', email: 'a@b.co', items: [{ id, qty: 3 }], code: 'LOVECOS' });
+ok(r.ok && Number(DB['訂單'][DB['訂單'].length - 1].promo_discount) === 420, 'order1 420');
+q = (await call('quote', '', [{ id, qty: 3 }], false, 'LOVECOS')).result;
+ok(q.discount === 277 && /跨年/.test(q.dname), '名額用完 換127 got ' + q.discount + ' ' + q.dname);
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
