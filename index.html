@@ -1768,6 +1768,24 @@ function nyOn(d) {
   return String((d && d.deco) || '') === '跨年';
 }
 function nyTw() { var t = new Date(Date.now() + 8 * 3600e3); return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() }; }
+/* 原創煙火(金色＋銀色放射線、尾端小星星、四周散落的星星):seed 決定每朵的隨機形狀 */
+function nyBurst(seed) {
+  var x = seed * 9301 + 49297, rnd = function () { x = (x * 9301 + 49297) % 233280; return x / 233280; };
+  var G = '#E3BD73', S = '#DCE0EA', out = '', i;
+  var star = function (cx, cy, r, c, cls) {
+    var p = '';
+    for (var k = 0; k < 10; k++) { var a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * .45 : r; p += (k ? 'L' : 'M') + (cx + rr * Math.cos(a)).toFixed(1) + ' ' + (cy + rr * Math.sin(a)).toFixed(1); }
+    return '<path' + (cls ? ' class="' + cls + '"' : '') + ' d="' + p + 'Z" fill="' + c + '"/>';
+  };
+  for (i = 0; i < 44; i++) {
+    var a = (i / 44) * Math.PI * 2 + (rnd() - .5) * .12, L = 50 + rnd() * 38, c = i % 3 === 1 ? S : G;
+    var ex = Math.cos(a) * L, ey = Math.sin(a) * L + L * L * .0016, mx = Math.cos(a) * L * .55, my = Math.sin(a) * L * .55;
+    out += '<path class="r" pathLength="100" d="M' + (Math.cos(a) * 6).toFixed(1) + ' ' + (Math.sin(a) * 6).toFixed(1) + ' Q' + mx.toFixed(1) + ' ' + my.toFixed(1) + ' ' + ex.toFixed(1) + ' ' + ey.toFixed(1) + '" stroke="' + c + '" stroke-width="' + (.8 + rnd() * 1.1).toFixed(2) + '" fill="none" stroke-linecap="round"/>';
+    for (var k = 0; k < 3; k++) { var f = .55 + rnd() * .5, sx = Math.cos(a) * L * f, sy = Math.sin(a) * L * f + L * L * f * f * .0016; out += star(sx, sy, .9 + rnd() * 1.4, c); }
+  }
+  for (i = 0; i < 16; i++) { var b = rnd() * Math.PI * 2, R = 78 + rnd() * 20; out += star(Math.cos(b) * R, Math.sin(b) * R + 6, 2.6 + rnd() * 3.4, rnd() < .65 ? G : S, 't'); }
+  return '<svg viewBox="-100 -100 200 200" width="100%" height="100%" aria-hidden="true">' + out + '</svg>';
+}
 function newYear(d) {
   if (!nyOn(d) || document.getElementById('nycss')) return;
   var hero = document.querySelector('.hero'); if (!hero) return;
@@ -1793,13 +1811,17 @@ function newYear(d) {
     '.nyp b{color:#FFF3D6;font-size:16px}.nyp.hot{border-color:#F0CF86;background:rgba(240,207,134,.16)}.nyp.hot b{color:#F0CF86}' +
     '.nyp i{font-style:normal;font-size:12px;background:#B23A3A;color:#fff;border-radius:999px;padding:1px 8px}' +
     '.nys{display:block;text-align:center;font-size:12px;color:#CDBB98;margin-top:6px;letter-spacing:1px}' +
-    '.nyfw{position:absolute;z-index:1;width:6px;height:6px;border-radius:50%;pointer-events:none;opacity:0;animation:nyfw 3.6s ease-out infinite}' +
-    '.nyfw::before{content:"";position:absolute;left:-55px;top:-55px;width:116px;height:116px;border-radius:50%;background:radial-gradient(circle,transparent 30%,currentColor 31%,transparent 33%,transparent 45%,currentColor 46%,transparent 48%);-webkit-mask:repeating-conic-gradient(#000 0 6deg,transparent 6deg 30deg);mask:repeating-conic-gradient(#000 0 6deg,transparent 6deg 30deg)}' +
-    '@keyframes nyfw{0%{opacity:0;transform:scale(.2)}12%{opacity:1}70%{opacity:.85;transform:scale(1)}100%{opacity:0;transform:scale(1.15)}}' +
+    '.nybst{position:absolute;z-index:1;pointer-events:none;transform:translate(-50%,-50%) scale(.15);opacity:0;animation:nyb 4.8s cubic-bezier(.2,.7,.3,1) infinite;animation-delay:var(--d)}' +
+    '.nybst path.r{stroke-dasharray:100;stroke-dashoffset:100;animation:nyr 4.8s ease-out infinite;animation-delay:var(--d)}' +
+    '.nybst .t{animation:nytw2 1.2s ease-in-out infinite alternate}' +
+    '@keyframes nyb{0%{opacity:0;transform:translate(-50%,-50%) scale(.15)}8%{opacity:1}55%{opacity:1;transform:translate(-50%,-50%) scale(1)}85%{opacity:0;transform:translate(-50%,-44%) scale(1.06)}100%{opacity:0;transform:translate(-50%,-44%) scale(1.06)}}' +
+    '@keyframes nyr{0%{stroke-dashoffset:100}30%{stroke-dashoffset:0}100%{stroke-dashoffset:0}}' +
+    '@keyframes nytw2{from{opacity:.35}to{opacity:1}}' +
     '.nysp{position:absolute;z-index:1;width:3px;height:3px;border-radius:50%;background:#F6E3B4;pointer-events:none;animation:nytw 2.4s ease-in-out infinite}' +
     '@keyframes nytw{0%,100%{opacity:.15}50%{opacity:1}}' +
     '@media (max-width:600px){.nyc .nyb{min-width:44px}.nyc .nyb b{font-size:22px}.nyh{font-size:26px}.nyp{font-size:13px}}' +
-    '@media (prefers-reduced-motion:reduce){.nyfw,.nysp{animation:none;opacity:.6}}';
+    '@media (max-width:600px){.nybst{width:96px!important;height:96px!important;opacity:.85}.nybst.nyx2{display:none}}' +
+    '@media (prefers-reduced-motion:reduce){.nybst,.nybst path.r,.nysp,.nybst .t{animation:none;opacity:.8;stroke-dashoffset:0;transform:translate(-50%,-50%)}}';
   document.head.appendChild(css);
   document.body.classList.add('ny');
   /* 原本的 logo + 店名包成一列,下面放倒數 */
@@ -1807,8 +1829,8 @@ function newYear(d) {
   while (hero.firstChild) row.appendChild(hero.firstChild);
   hero.appendChild(row);
   var deco = '';
-  [[8, 30, '#F0CF86', 0], [86, 22, '#F4A9B8', 1.2], [18, 70, '#9CC7EE', 2.1], [92, 66, '#F0CF86', 2.8], [50, 12, '#FFF3D6', 1.7]].forEach(function (f) {
-    deco += '<span class="nyfw" style="left:' + f[0] + '%;top:' + f[1] + '%;color:' + f[2] + ';animation-delay:' + f[3] + 's"></span>';
+  [[9, 52, 190, 0, 1], [88, 40, 170, 1.6, 2], [27, 18, 110, 3.1, 3], [72, 78, 120, 2.3, 4]].forEach(function (f) {
+    deco += '<span class="nybst' + (f[4] > 2 ? ' nyx2' : '') + '" style="left:' + f[0] + '%;top:' + f[1] + '%;width:' + f[2] + 'px;height:' + f[2] + 'px;--d:' + f[3] + 's">' + nyBurst(f[4]) + '</span>';
   });
   for (var i = 0; i < 26; i++) deco += '<span class="nysp" style="left:' + ((i * 37) % 100) + '%;top:' + ((i * 53) % 100) + '%;animation-delay:' + ((i % 7) * .35) + 's"></span>';
   hero.insertAdjacentHTML('afterbegin', deco);
