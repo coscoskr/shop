@@ -40,4 +40,9 @@ r = await call('memberCreateShip', mtk, [{ oid: O1, pid: X }], base); ok(r.ok, '
 const s1 = DB['出貨單'][DB['出貨單'].length - 1]; ok(Number(s1.shipping) === 0, '出貨單運費 0');
 r = await call('adminMembers', tk); ok(!r.result.members.find(m => m.lid === lid).oneFree, '用掉後自動取消');
 r = await call('memberShipQuote', mtk, [{ oid: O2, pid: X }], base); ok(r.result.fee > 0, '下一張恢復收運費');
+r = await call('adminSetXFee', tk, lid, 38, '上次退回補寄運費'); ok(r.ok && r.result.members.find(m => m.lid === lid).xfee === 38, '設定加收');
+r = await call('memberShipQuote', mtk, [{ oid: O2, pid: X }], { ...base, method: '自取' }); ok(r.result.fee === 38 && r.result.xfee === 38, '自取也加收 ' + r.result.fee);
+r = await call('memberCreateShip', mtk, [{ oid: O2, pid: X }], { ...base, method: '自取' }); ok(r.ok, 'create2 ' + (r.error || ''));
+const s2 = DB['出貨單'][DB['出貨單'].length - 1]; ok(Number(s2.shipping) === 38, '出貨單運費 38: ' + s2.shipping);
+r = await call('adminMembers', tk); ok(!r.result.members.find(m => m.lid === lid).xfee, '加收用掉後取消');
 console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);

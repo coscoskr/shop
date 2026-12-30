@@ -3499,6 +3499,23 @@ function adminSetOneFree(tk, lid, on, note) {
   });
   return adminMembers(tk);
 }
+/** 單次加收運費:後台設定某位客人「下一張出貨單加收 N 元」(例如上次包裹退回、補寄的運費)。設定 單次加收運費 = {LINE ID: {amt, note}};不管有沒有免運都會加;成立出貨單用掉後自動移除 */
+var XFEE_KEY = '單次加收運費';
+function xFees_() { try { var o = JSON.parse(String(settings_()[XFEE_KEY] || '{}')); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
+function xFeeUse_(lid, sid, who) { var o = xFees_(); if (!o[lid]) return; var x = o[lid]; delete o[lid]; setSet_(XFEE_KEY, JSON.stringify(o)); log_(who || '系統', '單次加收運費已使用', sid, '$' + Number(x.amt) + ' ' + String(x.note || '')); }
+/** 後台:設定/取消這位會員下一張出貨單加收運費(amt<=0 = 取消) */
+function adminSetXFee(tk, lid, amt, note) {
+  var u = me_(tk); lid = String(lid || ''); amt = Math.floor(Number(amt) || 0);
+  if (amt < 0 || amt > 10000) throw new Error('金額需為 0-10000');
+  lk_(function () {
+    var m = memberRow_(lid); if (!m) throw new Error('找不到會員');
+    var o = xFees_();
+    if (amt > 0) o[lid] = { amt: amt, note: t_(note, 60) || '補寄運費' }; else { if (!o[lid]) return; delete o[lid]; }
+    setSet_(XFEE_KEY, JSON.stringify(o));
+    log_(u.acc, '修改會員', String(m.暱稱 || lid) + (m.姓名 ? '(' + m.姓名 + ')' : ''), amt > 0 ? '下一張出貨單加收運費 $' + amt + '(' + o[lid].note + ')' : '取消下一張出貨單加收運費');
+  });
+  return adminMembers(tk);
+}
 function shipCalc_(lines, opt) {
   opt = opt || {};
   var by = {}, st = settings_();
@@ -3534,13 +3551,15 @@ function shipCalc_(lines, opt) {
   });
   var oneF = !!(opt.ctx && opt.ctx.lid && oneFree_()[String(opt.ctx.lid)]) && base > 0; // 後台設定這位客人下一張出貨單免運(併單)
   var fee = (free > 0 && sub - disc >= free) || pHit || oneF ? 0 : base;
+  var xf = opt.ctx && opt.ctx.lid ? xFees_()[String(opt.ctx.lid)] : null, xfee = xf ? Math.max(0, Math.floor(Number(xf.amt) || 0)) : 0;
+  fee += xfee; // 單次加收(上次補寄運費等),免運也照加
   // 出貨時由客人選擇要用多少購物金(只折商品金額,不折運費)
   var lid = opt.ctx && opt.ctx.lid ? opt.ctx.lid : '', goods = Math.max(0, sub - disc - cred), bal = lid ? balance_(lid) : 0;
   var cr = creditRule_(st, goods), minSpend = cr.min;
   var sp = lid ? balSplit_(lid) : { ref: 0, norm: 0 }, normCap = cr.ok ? Math.min(sp.norm, cr.cap) : 0; // 一般購物金照級距;退款購物金不受限
   var allowed = lid ? Math.max(0, Math.min(bal, goods, sp.ref + normCap)) : 0;
   var want = Math.max(0, Math.floor(Number(opt.credit) || 0)), pick = Math.min(want, allowed);
-  return { oneFree: oneF && !((free > 0 && sub - disc >= free) || pHit), free: (free > 0 && sub - disc >= free) || pHit || oneF, sub: sub, disc: disc, cred: cred, pick: pick, over: want > allowed, allowed: allowed, balance: bal, minSpend: minSpend, fee: fee, total: Math.max(0, goods - pick) + fee, alloc: alloc, promo: oneF && !pHit && !(free > 0 && sub - disc >= free) ? '併單免運' : pHit && base > 0 && !(free > 0 && sub - disc >= free) ? pf.name : '', pmiss: pMiss && !pHit && fee > 0 ? pf.name : '', normCap: normCap, refBal: sp.ref };
+  return { xfee: xfee, xnote: xfee ? String(xf.note || '補寄運費') : '', oneFree: oneF && !((free > 0 && sub - disc >= free) || pHit), free: (free > 0 && sub - disc >= free) || pHit || oneF, sub: sub, disc: disc, cred: cred, pick: pick, over: want > allowed, allowed: allowed, balance: bal, minSpend: minSpend, fee: fee, total: Math.max(0, goods - pick) + fee, alloc: alloc, promo: oneF && !pHit && !(free > 0 && sub - disc >= free) ? '併單免運' : pHit && base > 0 && !(free > 0 && sub - disc >= free) ? pf.name : '', pmiss: pMiss && !pHit && fee > 0 ? pf.name : '', normCap: normCap, refBal: sp.ref };
 }
 /** 購物金可折抵上限:有設「購物金折抵級距」(例:500=50,1000=150)就照級距,否則用「購物金使用門檻」+「購物金折抵上限」 */
 function creditTiers_(st) {
@@ -3569,7 +3588,7 @@ function memberShipQuote(tk, items, d) {
   var ctx = mem_(tk); d = d || {};
   try {
     var qls = pickLines_(ctx, items), c = shipCalc_(qls, { method: d.method, pay: d.pay, ctx: ctx, credit: d.credit });
-    return { ok: true, homeOnly: uggShoes_(qls) >= UGG_HOME_N, sub: c.sub, disc: c.disc, cred: c.cred + c.pick, fee: c.fee, total: c.total, pick: c.pick, allowed: c.allowed, balance: c.balance, minSpend: c.minSpend, login: !!ctx.lid, promo: c.promo, pmiss: c.pmiss, free: !!c.free };
+    return { ok: true, xfee: c.xfee, xnote: c.xnote, homeOnly: uggShoes_(qls) >= UGG_HOME_N, sub: c.sub, disc: c.disc, cred: c.cred + c.pick, fee: c.fee, total: c.total, pick: c.pick, allowed: c.allowed, balance: c.balance, minSpend: c.minSpend, login: !!ctx.lid, promo: c.promo, pmiss: c.pmiss, free: !!c.free };
   }
   catch (e) { return { ok: false, msg: e.message }; }
 }
@@ -3894,6 +3913,7 @@ function memberCreateShip0_(tk, items, d) {
     log_('客人 ' + o0.姓名, '建立出貨單', sid, pay + (method ? ',' + method : '') + (c.pick ? ',購物金 -' + c.pick : '') + ',應付 ' + c.total + ':' + lines.map(function (l) { return l.品名 + '×' + l.數量; }).join('、'));
     Object.keys(oids).forEach(function (oid) { syncOrderStatus_(oid, '客人'); });
     if (c.oneFree) oneFreeUse_(ctx.lid, sid, '客人 ' + o0.姓名);
+    if (c.xfee) xFeeUse_(ctx.lid, sid, '客人 ' + o0.姓名);
     shipCreatedNotice_(ctx.lid, sid, pay === '賣貨便' && !logiOn_(d));
   });
   var r = memberOrders(tk); r.sid = sid; return r;
@@ -4050,7 +4070,7 @@ function adminShipQuote(tk, items, d) {
   me_(tk); d = d || {};
   try {
     var ctx = shipCtx_(d), c = shipCalc_(pickLines_(ctx, items), { method: d.method, pay: d.pay, ctx: ctx, credit: d.credit });
-    return { ok: true, sub: c.sub, disc: c.disc, cred: c.cred + c.pick, fee: c.fee, total: c.total, pick: c.pick, allowed: c.allowed, balance: c.balance, minSpend: c.minSpend, login: !!ctx.lid, promo: c.promo, pmiss: c.pmiss, free: !!c.free };
+    return { ok: true, xfee: c.xfee, xnote: c.xnote, sub: c.sub, disc: c.disc, cred: c.cred + c.pick, fee: c.fee, total: c.total, pick: c.pick, allowed: c.allowed, balance: c.balance, minSpend: c.minSpend, login: !!ctx.lid, promo: c.promo, pmiss: c.pmiss, free: !!c.free };
   } catch (e) { return { ok: false, msg: e.message }; }
 }
 function adminCreateShipFor(tk, items, d) {
@@ -4079,6 +4099,7 @@ function adminCreateShipFor(tk, items, d) {
     lines.forEach(function (l) { var n = cp_(l); n.出貨單ID = sid; put_('訂單明細', l._r, n); });
     log_(u.acc, '代客出貨', sid, name + ':' + pay + (method ? ',' + method : '') + (c.pick ? ',購物金 -' + c.pick : '') + ',應付 ' + c.total + ':' + itemsTxt);
     if (c.oneFree && ctx.lid) oneFreeUse_(ctx.lid, sid, u.acc);
+    if (c.xfee && ctx.lid) xFeeUse_(ctx.lid, sid, u.acc);
     Object.keys(oids).forEach(function (oid) { syncOrderStatus_(oid, u.acc); });
   });
   if (d.notify && lidOut) {
@@ -5668,13 +5689,13 @@ function adminMembers(tk) {
   var cnt = {}, spent = {};
   rows_('訂單').forEach(function (o) { var k = String(o['LINE ID'] || ''); if (k) { cnt[k] = (cnt[k] || 0) + 1; spent[k] = (spent[k] || 0) + Number(o.總額); } });
   // 會員很多:這些設定與購物金餘額先一次算好,不要每位會員各算一次(之前逐一計算,會員多時後台發購物金/改會員會超過伺服器運算上限)
-  var NI = noInvSet_(), PO = pickOnlySet_(), OF = oneFree_(), BAL = {}, td = today_();
+  var NI = noInvSet_(), PO = pickOnlySet_(), OF = oneFree_(), XF = xFees_(), BAL = {}, td = today_();
   rows_('購物金').forEach(function (g) { if (Number(g.剩餘) > 0 && String(g.到期日) >= td) { var k = String(g['LINE ID']); BAL[k] = (BAL[k] || 0) + Number(g.剩餘); } });
   return {
     levels: levels_().map(function (r) { return String(r.等級); }),
     members: rows_('會員').reverse().map(function (m) {
       var k = String(m['LINE ID']);
-      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), carrier: String(m.發票載具 || ''), noInv: !!NI[k], pickOnly: !!PO[k], oneFree: String(OF[k] || ''), lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', balance: BAL[k] || 0, orders: cnt[k] || 0, spent: spent[k] || 0 };
+      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), carrier: String(m.發票載具 || ''), noInv: !!NI[k], pickOnly: !!PO[k], oneFree: String(OF[k] || ''), xfee: XF[k] ? Number(XF[k].amt) : 0, xnote: XF[k] ? String(XF[k].note || '') : '', lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', balance: BAL[k] || 0, orders: cnt[k] || 0, spent: spent[k] || 0 };
     })
   };
 }

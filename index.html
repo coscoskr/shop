@@ -1307,7 +1307,7 @@ function sfQuote(ch) {
     google.script.run.withSuccessHandler(function (q) {
       if (!$('#sq')) return;
       if (q.ok) { SQTOT = Number(q.total) || 0; cashChk(); homeChk(!!q.homeOnly); sfeeUpd(!!q.free); }
-      $('#sq').innerHTML = q.ok ? '商品合計 ' + money(q.sub) + (q.disc ? '<br>優惠折抵 -' + money(q.disc) : '') + (q.cred ? '<br>購物金折抵 -' + money(q.cred) : '') + '<br>運費 ' + (q.fee ? money(q.fee) : '免運' + (q.promo ? '(' + esc(q.promo) + ')' : '')) + '<br><b>應付 ' + money(q.total) + '</b>' + (q.pmiss ? '<br><span style="color:var(--acc)">⚠️ 你勾選的訂單符合' + esc(q.pmiss) + '，要把該筆訂單的商品全部一起出貨才免運喔</span>' : '') : esc(q.msg);
+      $('#sq').innerHTML = q.ok ? '商品合計 ' + money(q.sub) + (q.disc ? '<br>優惠折抵 -' + money(q.disc) : '') + (q.cred ? '<br>購物金折抵 -' + money(q.cred) : '') + '<br>運費 ' + (q.fee ? money(q.fee) + (q.xfee ? '<small class="ds">(含' + esc(q.xnote || '補寄運費') + ' ' + money(q.xfee) + ')</small>' : '') : '免運' + (q.promo ? '(' + esc(q.promo) + ')' : '')) + '<br><b>應付 ' + money(q.total) + '</b>' + (q.pmiss ? '<br><span style="color:var(--acc)">⚠️ 你勾選的訂單符合' + esc(q.pmiss) + '，要把該筆訂單的商品全部一起出貨才免運喔</span>' : '') : esc(q.msg);
       if (q.ok && $('#crh')) $('#crh').textContent = q.allowed > 0 ? '這張出貨單最多可用 ' + money(q.allowed) + '(超過會自動以上限計算)' : (q.balance > 0 ? '商品金額滿 ' + money(q.minSpend) + ' 才能使用購物金' : '');
     }).memberShipQuote(mt, items, st);
   }, 250);
