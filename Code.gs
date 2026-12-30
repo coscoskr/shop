@@ -552,7 +552,7 @@ function getShop() {
   return r;
 }
 /** 管理員預覽前台:登入的管理員看得到「已上架但還沒對客人開放」的商品(例如聖誕專區開放前);客人一樣看不到,也不能下單 */
-function getShopPreview(tk) { me_(tk); XMZPV_ = true; try { var r = shopData_(); r.products = rows_('商品').filter(onSale0_).map(pub_); r.preview = true; return r; } finally { XMZPV_ = false; } }
+function getShopPreview(tk) { me_(tk); XMZPV_ = true; try { var r = shopData_(); r.products = rows_('商品').filter(onSale0_).map(pub_); r.preview = true; var pd = String(settings_().預覽節慶裝飾 || ''); if (pd) r.deco = pd; /* 後台「預覽前台」先看裝飾,客人看不到 */ return r; } finally { XMZPV_ = false; } }
 function shopData_() {
   var st = settings_(); RDYC_ = null; LIMS_ = st; SALEA_ = null;
   return { cashMax: cashMax_(), codMax: codMax_(), bord: brands_(), payLive: prop_('ECPAY_PAY_LIVE') === '1', logiLive: logiOn_(), instLive: prop_('ECPAY_INST_LIVE') === '1', bnplLive: prop_('ECPAY_BNPL_LIVE') === '1',
@@ -5883,7 +5883,7 @@ function adminDeleteActivity(tk, id) {
   });
   return adminActivities(tk);
 }
-var SET_KEYS = ['自動開發票', '自動開發票起始日', '發票收款帳號', '發票排除分類', '店名', '店到店運費', '賣貨便運費', '宅配運費', '免運門檻', '匯款資訊', '公告', '購物金折抵級距', '購物金使用門檻', '購物金折抵上限', '購物金預設有效天數', '購物金注意事項', '到貨通知內容', '下單成功通知內容', '出貨通知內容', '出貨單成立通知內容', '賣貨便成立通知內容', '分享回饋通知內容', '可自取通知內容', '發票開立通知內容', '到店通知內容', '寄件人姓名', '寄件人手機', '退回通知內容', '送達通知內容', '未收到匯款通知內容', '物流追蹤連結', '加好友連結', '公司名稱', '公司地址', '統一編號', 'IG連結', 'LINE社群連結', '節慶裝飾', '購買須知', '配送方式說明', '退換貨須知', '活動免運名稱', '活動免運門檻', '活動免運開始', '活動免運結束', '跑馬燈', '跑馬燈結束', '早鳥加碼'];
+var SET_KEYS = ['自動開發票', '自動開發票起始日', '發票收款帳號', '發票排除分類', '店名', '店到店運費', '賣貨便運費', '宅配運費', '免運門檻', '匯款資訊', '公告', '購物金折抵級距', '購物金使用門檻', '購物金折抵上限', '購物金預設有效天數', '購物金注意事項', '到貨通知內容', '下單成功通知內容', '出貨通知內容', '出貨單成立通知內容', '賣貨便成立通知內容', '分享回饋通知內容', '可自取通知內容', '發票開立通知內容', '到店通知內容', '寄件人姓名', '寄件人手機', '退回通知內容', '送達通知內容', '未收到匯款通知內容', '物流追蹤連結', '加好友連結', '公司名稱', '公司地址', '統一編號', 'IG連結', 'LINE社群連結', '節慶裝飾', '預覽節慶裝飾', '購買須知', '配送方式說明', '退換貨須知', '活動免運名稱', '活動免運門檻', '活動免運開始', '活動免運結束', '跑馬燈', '跑馬燈結束', '早鳥加碼'];
 function defSet_(k) { var r = DEFAULT_SETTINGS.filter(function (x) { return x[0] === k; })[0]; return r ? r[1] : ''; }
 function adminSettings(tk) {
   me_(tk); var s = settings_(), o = {};
@@ -5898,6 +5898,7 @@ function adminSaveSettings(tk, v) {
     if (String(v.購物金折抵級距 || '').trim() && !String(v.購物金折抵級距).trim().split(/[,，\s]+/).every(function (x) { return /^\d+=\d+$/.test(x); })) throw new Error('購物金折抵級距格式:滿多少=折多少,用逗號分隔,例如 500=50,1000=150;留空代表改用門檻+上限');
     ['加好友連結', 'IG連結', 'LINE社群連結'].forEach(function (k) { if (String(v[k] || '').trim() && !/^https:\/\//.test(String(v[k]).trim())) throw new Error(k + '需以 https:// 開頭'); });
     if (v.節慶裝飾 !== undefined && ['', '聖誕節', '跨年'].indexOf(String(v.節慶裝飾)) < 0) throw new Error('節慶裝飾只能選 關閉、聖誕節 或 跨年');
+    if (v.預覽節慶裝飾 !== undefined && ['', '聖誕節', '跨年'].indexOf(String(v.預覽節慶裝飾)) < 0) throw new Error('預覽節慶裝飾只能選 同前台、聖誕節 或 跨年');
     if (v.自動開發票 !== undefined && ['', '開啟', '關閉'].indexOf(String(v.自動開發票)) < 0) throw new Error('自動開發票只能選 開啟 或 關閉');
     if (String(v.自動開發票起始日 || '').trim() && !/^\d{4}-\d{2}-\d{2}$/.test(String(v.自動開發票起始日).trim())) throw new Error('自動開發票起始日格式不正確');
     if (String(v.早鳥加碼 || '').trim() && !String(v.早鳥加碼).trim().split(/[,，\s]+/).every(function (x) { return Number(x) > 0; })) throw new Error('早鳥加碼格式:依名次填購物金,逗號分隔,例如 120,120,120,60,60');
