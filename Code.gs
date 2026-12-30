@@ -1530,13 +1530,16 @@ function mem_(tk) {
   if (!p) throw new Error('驗證已過期,請重新驗證');
   return { phone: p };
 }
+/** 單筆品項自訂預計到貨日(例如客人改尺寸要重新叫貨):設定 品項到貨日 = {"訂單ID|商品ID": "YYYY-MM-DD"},只影響這一筆,不改商品的到貨日期 */
+var LETA_KEY = '品項到貨日';
+function lineEtas_() { try { var o = JSON.parse(String(settings_()[LETA_KEY] || '{}')); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
 function lineMeta_(admin) {
-  var pm = {}, im = {}, stc = admin ? settings_() : null;
+  var pm = {}, im = {}, stc = admin ? settings_() : null, le = lineEtas_();
   rows_('商品').forEach(function (p) { pm[String(p.商品ID)] = p; });
   if (admin) rows_('商品_內部').forEach(function (r) { im[String(r.商品ID)] = r; });
   return function (r) {
     var p = pm[bp_(r.商品ID)] || {}, i = im[bp_(r.商品ID)] || {};
-    var m = { typ: String(r.型態 || p.銷售型態 || ''), eta: String(p.到貨日期 || ''), brand: String(p.品牌 || '') };
+    var m = { typ: String(r.型態 || p.銷售型態 || ''), eta: String(le[String(r.訂單ID) + '|' + String(r.商品ID)] || p.到貨日期 || ''), brand: String(p.品牌 || '') };
     if (admin) {
       var has = ['廠商', '成本', '貨源'].some(function (k) { return r[k] !== undefined && r[k] !== ''; });
       if (has) { m.vendor = String(r.廠商 || ''); m.cost = (r.成本 === undefined || r.成本 === '') ? '' : Number(r.成本); m.tax = r.成本含稅 === 'Y'; m.src = String(r.貨源 || ''); }
