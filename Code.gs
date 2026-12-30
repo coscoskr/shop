@@ -1673,6 +1673,7 @@ function memberChangePay(tk, sid, d) {
     var m = String(s.配送方式 || ''), c = cvsOf_(s);
     if (payLim_(ctx) && (pay === '賣貨便' || pay === '付現金')) throw new Error(PAYLIM_MSG);
     if (pickOnly_(ctx.lid) && pay !== '匯款') throw new Error(PICKONLY_MSG);
+    if (remitOnly_(ctx.lid) && pay !== '匯款') throw new Error(REMITONLY_MSG);
     if (pay === '賣貨便' && String(s.付款方式) !== '賣貨便' && logiOn_() && logiFrom_() && String(s.建立時間 || '') < logiFrom_()) throw new Error('這張出貨單是超商取貨付款開放前建立的,不能改成取貨付款,請改選其他付款方式或聯繫客服');
     if (pay === '賣貨便' && String(s.付款方式) !== '賣貨便' && !mhFriendOk_(ctx, d)) throw new Error(MH_FRIEND_MSG);
     if (pay === '賣貨便' && m !== '店到店') throw new Error((logiOn_(d) ? '超商取貨付款' : '賣貨便') + '只能搭配超商店到店');
@@ -2936,6 +2937,22 @@ var PICKONLY_MSG = '您的帳號出貨只提供到店自取,付款方式限銀�
 function pickOnlySet_() { var o = {}; String(settings_()[PICKONLY_KEY] || '').split(',').forEach(function (x) { x = x.trim(); if (x) o[x] = 1; }); return o; }
 function pickOnly_(lid) { return !!lid && !!pickOnlySet_()[String(lid)]; }
 /** 後台:設定這位會員只能匯款+自取(on=true)或取消(on=false) */
+/** 只能匯款的會員(設定 限匯款會員:LINE ID 逗號分隔):配送方式不限(賣貨便除外),付款只能銀行匯款 */
+var REMITONLY_KEY = '限匯款會員';
+var REMITONLY_MSG = '您的帳號付款方式限銀行匯款,如有問題請聯繫客服';
+function remitOnlySet_() { var o = {}; String(settings_()[REMITONLY_KEY] || '').split(',').forEach(function (x) { x = x.trim(); if (x) o[x] = 1; }); return o; }
+function remitOnly_(lid) { return !!lid && !!remitOnlySet_()[String(lid)]; }
+function adminSetRemitOnly(tk, lid, on) {
+  var u = me_(tk); lid = String(lid || '');
+  lk_(function () {
+    var m = memberRow_(lid); if (!m) throw new Error('找不到會員');
+    var o = remitOnlySet_(); if (!!o[lid] === !!on) return;
+    if (on) o[lid] = 1; else delete o[lid];
+    setSet_(REMITONLY_KEY, Object.keys(o).join(','));
+    log_(u.acc, '修改會員付款限制', String(m.暱稱 || lid) + (m.姓名 ? '(' + m.姓名 + ')' : ''), on ? '限制:付款只能匯款' : '取消只能匯款');
+  });
+  return adminMembers(tk);
+}
 function adminSetPickOnly(tk, lid, on) {
   var u = me_(tk); lid = String(lid || '');
   lk_(function () {
@@ -3860,6 +3877,7 @@ function memberCreateShip0_(tk, items, d) {
   if (!PAY[pay]) throw new Error('請選擇付款方式');
   if (payLim_(ctx) && (pay === '賣貨便' || pay === '付現金' || method === '自取')) throw new Error(PAYLIM_MSG);
   if (pickOnly_(ctx.lid) && (pay !== '匯款' || method !== '自取')) throw new Error(PICKONLY_MSG);
+  if (remitOnly_(ctx.lid) && pay !== '匯款') throw new Error(REMITONLY_MSG);
   if (pay === '刷卡' && prop_('ECPAY_PAY_LIVE') !== '1' && !d.paytest) throw new Error('線上付款即將開放,目前請選擇匯款或賣貨便');
   if (pay === '賣貨便' && !mhFriendOk_(ctx, d)) throw new Error(MH_FRIEND_MSG);
   if (pay === '賣貨便' && method === '自取') throw new Error('賣貨便無法自取,請選擇匯款或付現金');
@@ -5533,7 +5551,7 @@ var BAN_MSG = '您的帳號目前無法下單,如有問題請聯繫客服';
 function banned_(ctx) { if (!ctx || !ctx.lid) return false; var m = memberRow_(ctx.lid); return !!m && String(m.付款限制 || '') === 'BAN'; }
 function meInfo_(lid) {
   var m = memberRow_(lid) || {};
-  return { pick: pickOnly_(lid), ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', lim: ['Y', 'BAN', 'PRE'].indexOf(String(m.付款限制 || '')) >= 0, name: String(m.暱稱 || ''), pname: String(m.姓名 || ''), phone: String(m.電話 || ''), email: String(m.Email || ''), addr: String(m.收件地址 || ''), carrier: String(m.發票載具 || ''), taxId: String(m.統一編號 || ''), taxTitle: String(m.發票抬頭 || ''), taxAddr: String(m.發票地址 || ''), taxEmail: String(m.發票Email || m.Email || ''), pic: String(m.頭像 || ''), level: levelOf_(lid), friend: m.已加好友 === 'Y', balance: balance_(lid),
+  return { remit: remitOnly_(lid), pick: pickOnly_(lid), ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', lim: ['Y', 'BAN', 'PRE'].indexOf(String(m.付款限制 || '')) >= 0, name: String(m.暱稱 || ''), pname: String(m.姓名 || ''), phone: String(m.電話 || ''), email: String(m.Email || ''), addr: String(m.收件地址 || ''), carrier: String(m.發票載具 || ''), taxId: String(m.統一編號 || ''), taxTitle: String(m.發票抬頭 || ''), taxAddr: String(m.發票地址 || ''), taxEmail: String(m.發票Email || m.Email || ''), pic: String(m.頭像 || ''), level: levelOf_(lid), friend: m.已加好友 === 'Y', balance: balance_(lid),
     grants: grants_(lid).map(function (g) { return { amt: Number(g.剩餘), exp: String(g.到期日), src: String(g.來源) }; }) };
 }
 
@@ -5689,13 +5707,13 @@ function adminMembers(tk) {
   var cnt = {}, spent = {};
   rows_('訂單').forEach(function (o) { var k = String(o['LINE ID'] || ''); if (k) { cnt[k] = (cnt[k] || 0) + 1; spent[k] = (spent[k] || 0) + Number(o.總額); } });
   // 會員很多:這些設定與購物金餘額先一次算好,不要每位會員各算一次(之前逐一計算,會員多時後台發購物金/改會員會超過伺服器運算上限)
-  var NI = noInvSet_(), PO = pickOnlySet_(), OF = oneFree_(), XF = xFees_(), BAL = {}, td = today_();
+  var NI = noInvSet_(), PO = pickOnlySet_(), RO = remitOnlySet_(), OF = oneFree_(), XF = xFees_(), BAL = {}, td = today_();
   rows_('購物金').forEach(function (g) { if (Number(g.剩餘) > 0 && String(g.到期日) >= td) { var k = String(g['LINE ID']); BAL[k] = (BAL[k] || 0) + Number(g.剩餘); } });
   return {
     levels: levels_().map(function (r) { return String(r.等級); }),
     members: rows_('會員').reverse().map(function (m) {
       var k = String(m['LINE ID']);
-      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), carrier: String(m.發票載具 || ''), noInv: !!NI[k], pickOnly: !!PO[k], oneFree: String(OF[k] || ''), xfee: XF[k] ? Number(XF[k].amt) : 0, xnote: XF[k] ? String(XF[k].note || '') : '', lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', balance: BAL[k] || 0, orders: cnt[k] || 0, spent: spent[k] || 0 };
+      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), carrier: String(m.發票載具 || ''), noInv: !!NI[k], pickOnly: !!PO[k], remitOnly: !!RO[k], oneFree: String(OF[k] || ''), xfee: XF[k] ? Number(XF[k].amt) : 0, xnote: XF[k] ? String(XF[k].note || '') : '', lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', balance: BAL[k] || 0, orders: cnt[k] || 0, spent: spent[k] || 0 };
     })
   };
 }
