@@ -334,6 +334,7 @@ shopCall(google.script.run.withSuccessHandler(function (d) {
   try { ticker(d.ticker); } catch (e) {}
   if (d.notice) promo(String(d.notice));
   try { xmas(d); } catch (e) {}
+  try { newYear(d); } catch (e) {}
   if (LT) { try { xmzAuto(); } catch (e) {} }
   if (BOOT.err) { $('#notice').hidden = false; $('#notice').textContent = BOOT.err; }
   if (LT && !BOOT.token) {
@@ -1753,6 +1754,96 @@ function snow() {
   addEventListener('resize', size); size();
   document.addEventListener('visibilitychange', function () { run = !document.hidden; if (run) { last = 0; requestAnimationFrame(tick); } });
   requestAnimationFrame(tick);
+}
+</script>
+<script>
+/* ---------- 節慶裝飾:跨年(後台「設定」→ 節慶裝飾選「跨年」;網址加 ?ny=1 只在自己的瀏覽器預覽,?ny=0 關閉預覽) ----------
+   12/31 以前:深藍金色抬頭＋「距離 新年 還有 X 天 X 時 X 分 X 秒」倒數＋元旦優惠預告
+   1/1 當天:HAPPY NEW YEAR＋今天的優惠(有名額的顯示剩幾位);1/2 起只留新年祝福 */
+function nyOn(d) {
+  var q = (location.search.match(/[?&]ny=([01])/) || [])[1];
+  try { if (q) sessionStorage.setItem('ny', q); q = q || sessionStorage.getItem('ny'); } catch (e) {}
+  if (q === '1') return true;
+  if (q === '0') return false;
+  return String((d && d.deco) || '') === '跨年';
+}
+function nyTw() { var t = new Date(Date.now() + 8 * 3600e3); return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() }; }
+function nyPromo(acts, today) {
+  acts = (acts || []).slice().sort(function (a, b) { return b.num - a.num; });
+  if (!acts.length) return '';
+  var amt = function (a) { return a.type === '折數' ? (a.num % 10 ? a.num : a.num / 10) + ' 折' : '現折 <b>$' + a.num + '</b>'; };
+  var parts = acts.map(function (a, i) {
+    var who = a.cap ? '前 ' + a.cap + ' 位' : (i && acts[0].cap ? '之後' : '');
+    var left = today && a.cap && a.left != null ? (a.left > 0 ? '<i>剩 ' + a.left + ' 位</i>' : '<i>已搶完</i>') : '';
+    return '<span class="nyp' + (a.cap ? ' hot' : '') + '">' + (who ? who + ' ' : '') + '滿 $' + a.min.toLocaleString() + ' ' + amt(a) + left + '</span>';
+  });
+  var stk = acts.some(function (a) { return a.stack; }) ? '<span class="nys">可跟群友 95 折一起用</span>' : '';
+  return '<div class="nyo">' + (today ? '🎉 今天限定' : '🎁 1/1 元旦限定') + '</div><div class="nyps">' + parts.join('') + '</div>' + stk;
+}
+function newYear(d) {
+  if (!nyOn(d) || document.getElementById('nycss')) return;
+  var hero = document.querySelector('.hero'); if (!hero) return;
+  var css = document.createElement('style'); css.id = 'nycss';
+  css.textContent =
+    'body.ny{--acc:#B8893E}' +
+    'body.ny .hero{position:relative;overflow:hidden;flex-direction:column;gap:10px;padding:26px 16px 24px;background:radial-gradient(ellipse at 50% 0%,#2A4170 0,#18294A 55%,#0E1A33 100%)}' +
+    'body.ny .hero>.nyrow,body.ny .hero>.nybox{position:relative;z-index:2}' +
+    'body.ny .hero .nyrow{display:flex;align-items:center;gap:14px}' +
+    'body.ny .hero .wm{color:#F6EAD2}body.ny .hero small{color:#E8C98A}' +
+    'body.ny nav#nav{background:#1C2F52;border-bottom-color:#2C426B}' +
+    'body.ny nav#nav button.on{border-bottom-color:#E8C98A;color:#FFF3D6}' +
+    '.nybox{display:flex;flex-direction:column;align-items:center}.nyc{display:flex;align-items:flex-end;justify-content:center;gap:6px;color:#F6EAD2;font-family:"Noto Sans TC",sans-serif}' +
+    '.nyl{font-size:13px;letter-spacing:4px;color:#E8C98A;margin-bottom:6px}' +
+    '.nyc .nyb{display:flex;flex-direction:column;align-items:center;min-width:52px;padding:6px 4px 5px;border:1px solid rgba(232,201,138,.55);border-radius:10px;background:rgba(255,255,255,.06)}' +
+    '.nyc .nyb b{font:700 26px/1 "Cormorant Garamond",Georgia,serif;color:#FFF3D6;font-variant-numeric:tabular-nums}' +
+    '.nyc .nyb s{text-decoration:none;font-size:11px;letter-spacing:2px;color:#E8C98A;margin-top:3px}' +
+    '.nyc .nyx{font:700 20px/1 serif;color:#E8C98A;padding-bottom:16px}' +
+    '.nyh{font:700 34px/1.1 "Cormorant Garamond",Georgia,serif;letter-spacing:4px;background:linear-gradient(180deg,#FFF3D6,#E3BD73 60%,#B8893E);-webkit-background-clip:text;background-clip:text;color:transparent}' +
+    '.nyo{font-size:13px;letter-spacing:3px;color:#E8C98A;margin-top:2px;text-align:center}' +
+    '.nyps{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:6px}' +
+    '.nyp{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:#F6EAD2;border:1px solid rgba(232,201,138,.6);border-radius:999px;padding:5px 14px;background:rgba(255,255,255,.05)}' +
+    '.nyp b{color:#FFF3D6;font-size:16px}.nyp.hot{border-color:#F0CF86;background:rgba(240,207,134,.16)}.nyp.hot b{color:#F0CF86}' +
+    '.nyp i{font-style:normal;font-size:12px;background:#B23A3A;color:#fff;border-radius:999px;padding:1px 8px}' +
+    '.nys{display:block;text-align:center;font-size:12px;color:#CDBB98;margin-top:6px;letter-spacing:1px}' +
+    '.nyfw{position:absolute;z-index:1;width:6px;height:6px;border-radius:50%;pointer-events:none;opacity:0;animation:nyfw 3.6s ease-out infinite}' +
+    '.nyfw::before{content:"";position:absolute;left:-55px;top:-55px;width:116px;height:116px;border-radius:50%;background:radial-gradient(circle,transparent 30%,currentColor 31%,transparent 33%,transparent 45%,currentColor 46%,transparent 48%);-webkit-mask:repeating-conic-gradient(#000 0 6deg,transparent 6deg 30deg);mask:repeating-conic-gradient(#000 0 6deg,transparent 6deg 30deg)}' +
+    '@keyframes nyfw{0%{opacity:0;transform:scale(.2)}12%{opacity:1}70%{opacity:.85;transform:scale(1)}100%{opacity:0;transform:scale(1.15)}}' +
+    '.nysp{position:absolute;z-index:1;width:3px;height:3px;border-radius:50%;background:#F6E3B4;pointer-events:none;animation:nytw 2.4s ease-in-out infinite}' +
+    '@keyframes nytw{0%,100%{opacity:.15}50%{opacity:1}}' +
+    '@media (max-width:600px){.nyc .nyb{min-width:44px}.nyc .nyb b{font-size:22px}.nyh{font-size:26px}.nyp{font-size:13px}}' +
+    '@media (prefers-reduced-motion:reduce){.nyfw,.nysp{animation:none;opacity:.6}}';
+  document.head.appendChild(css);
+  document.body.classList.add('ny');
+  /* 原本的 logo + 店名包成一列,下面放倒數 */
+  var row = document.createElement('div'); row.className = 'nyrow';
+  while (hero.firstChild) row.appendChild(hero.firstChild);
+  hero.appendChild(row);
+  var deco = '';
+  [[8, 30, '#F0CF86', 0], [86, 22, '#F4A9B8', 1.2], [18, 70, '#9CC7EE', 2.1], [92, 66, '#F0CF86', 2.8], [50, 12, '#FFF3D6', 1.7]].forEach(function (f) {
+    deco += '<span class="nyfw" style="left:' + f[0] + '%;top:' + f[1] + '%;color:' + f[2] + ';animation-delay:' + f[3] + 's"></span>';
+  });
+  for (var i = 0; i < 26; i++) deco += '<span class="nysp" style="left:' + ((i * 37) % 100) + '%;top:' + ((i * 53) % 100) + '%;animation-delay:' + ((i % 7) * .35) + 's"></span>';
+  hero.insertAdjacentHTML('afterbegin', deco);
+  var box = document.createElement('div'); box.className = 'nybox'; hero.appendChild(box);
+  var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  var mode = '';
+  function tick() {
+    var t = nyTw(), ny = t.m === 1 && t.d <= 1, after = t.m === 1 && t.d > 1;
+    if (ny || after) {
+      var m2 = ny ? 'day' : 'after';
+      if (mode !== m2) { mode = m2; box.innerHTML = '<div class="nyh">HAPPY NEW YEAR ' + t.y + '</div>' + (ny ? nyPromo(d.nyActs, true) : ''); }
+      return;
+    }
+    var target = Date.UTC(t.y + 1, 0, 1) - 8 * 3600e3, ms = Math.max(0, target - Date.now()), s = Math.floor(ms / 1000);
+    if (mode !== 'cd') {
+      mode = 'cd';
+      box.innerHTML = '<div class="nyl">✨ 距離 ' + (t.y + 1) + ' 還有 ✨</div><div class="nyc">' +
+        ['天', '時', '分', '秒'].map(function (u, k) { return (k ? '<span class="nyx">:</span>' : '') + '<span class="nyb"><b data-k="' + k + '">00</b><s>' + u + '</s></span>'; }).join('') + '</div>' + nyPromo(d.nyActs, false);
+    }
+    var v = [Math.floor(s / 86400), Math.floor(s % 86400 / 3600), Math.floor(s % 3600 / 60), s % 60];
+    [].forEach.call(box.querySelectorAll('.nyb b'), function (el) { el.textContent = pad(v[+el.getAttribute('data-k')]); });
+  }
+  tick(); setInterval(tick, 1000);
 }
 </script>
 </body>

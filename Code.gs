@@ -552,11 +552,17 @@ function getShop() {
   return r;
 }
 /** 管理員預覽前台:登入的管理員看得到「已上架但還沒對客人開放」的商品(例如聖誕專區開放前);客人一樣看不到,也不能下單 */
+/** 跨年裝飾用:元旦(1/1)開始的下單折扣活動,前台倒數下面顯示優惠和剩餘名額 */
+function nyActs_() {
+  var y = Number(today_().slice(0, 4)), days = [(y + 1) + '-01-01', y + '-01-01'];
+  return rows_('活動').filter(function (a) { return a.啟用 === 'Y' && (a.類型 === '折金額' || a.類型 === '折數') && days.indexOf(String(a.開始 || '').slice(0, 10)) >= 0; })
+    .map(function (a) { var cap = actCap_(a); return { name: String(a.名稱), type: String(a.類型), num: Number(a.數值), min: Number(a.最低消費 || 0), cap: cap, left: cap ? Math.max(0, cap - actUsed_(a)) : null, stack: actStack_(a), day: String(a.開始).slice(0, 10) }; });
+}
 function getShopPreview(tk) { me_(tk); XMZPV_ = true; try { var r = shopData_(); r.products = rows_('商品').filter(onSale0_).map(pub_); r.preview = true; return r; } finally { XMZPV_ = false; } }
 function shopData_() {
   var st = settings_(); RDYC_ = null; LIMS_ = st; SALEA_ = null;
   return { cashMax: cashMax_(), codMax: codMax_(), bord: brands_(), payLive: prop_('ECPAY_PAY_LIVE') === '1', logiLive: logiOn_(), instLive: prop_('ECPAY_INST_LIVE') === '1', bnplLive: prop_('ECPAY_BNPL_LIVE') === '1',
-    store: st.店名 || '', notice: st.公告 || '', deco: String(st.節慶裝飾 || ''), creditNote: st.購物金注意事項 === undefined ? defSet_('購物金注意事項') : String(st.購物金注意事項 || ''), free: Number(st.免運門檻) || 0, pfree: pfPub_(st), ticker: tickerPub_(st), fee: Number(st.宅配運費) || 0, feeCvs: Number(st.店到店運費) || 0,
+    store: st.店名 || '', notice: st.公告 || '', deco: String(st.節慶裝飾 || ''), nyActs: String(st.節慶裝飾 || '') === '跨年' ? nyActs_() : [], creditNote: st.購物金注意事項 === undefined ? defSet_('購物金注意事項') : String(st.購物金注意事項 || ''), free: Number(st.免運門檻) || 0, pfree: pfPub_(st), ticker: tickerPub_(st), fee: Number(st.宅配運費) || 0, feeCvs: Number(st.店到店運費) || 0,
     line: { on: lineOn_(), liff: prop_('LIFF_ID'), friend: String(st.加好友連結 || ''), community: String(st.LINE社群連結 || '') },
     pages: [['購買須知', '購買須知'], ['配送方式', '配送方式說明'], ['退換貨須知', '退換貨須知']].map(function (x) { var v = st[x[1]] === undefined ? defSet_(x[1]) : String(st[x[1]] || ''); return v.trim() ? { t: x[0], b: v } : null; }).filter(Boolean),
     biz: { name: String(st.公司名稱 || ''), addr: String(st.公司地址 || ''), tax: /^\d+$/.test(String(st.統一編號 || '')) ? ('00000000' + st.統一編號).slice(-8) : String(st.統一編號 || ''), ig: String(st.IG連結 || '') },
@@ -5897,7 +5903,7 @@ function adminSaveSettings(tk, v) {
     if (String(v.購物金折抵上限).trim() !== '' && !(Number(v.購物金折抵上限) >= 0)) throw new Error('購物金折抵上限請填數字,或留空代表不限制');
     if (String(v.購物金折抵級距 || '').trim() && !String(v.購物金折抵級距).trim().split(/[,，\s]+/).every(function (x) { return /^\d+=\d+$/.test(x); })) throw new Error('購物金折抵級距格式:滿多少=折多少,用逗號分隔,例如 500=50,1000=150;留空代表改用門檻+上限');
     ['加好友連結', 'IG連結', 'LINE社群連結'].forEach(function (k) { if (String(v[k] || '').trim() && !/^https:\/\//.test(String(v[k]).trim())) throw new Error(k + '需以 https:// 開頭'); });
-    if (v.節慶裝飾 !== undefined && ['', '聖誕節'].indexOf(String(v.節慶裝飾)) < 0) throw new Error('節慶裝飾只能選 關閉 或 聖誕節');
+    if (v.節慶裝飾 !== undefined && ['', '聖誕節', '跨年'].indexOf(String(v.節慶裝飾)) < 0) throw new Error('節慶裝飾只能選 關閉、聖誕節 或 跨年');
     if (v.自動開發票 !== undefined && ['', '開啟', '關閉'].indexOf(String(v.自動開發票)) < 0) throw new Error('自動開發票只能選 開啟 或 關閉');
     if (String(v.自動開發票起始日 || '').trim() && !/^\d{4}-\d{2}-\d{2}$/.test(String(v.自動開發票起始日).trim())) throw new Error('自動開發票起始日格式不正確');
     if (String(v.早鳥加碼 || '').trim() && !String(v.早鳥加碼).trim().split(/[,，\s]+/).every(function (x) { return Number(x) > 0; })) throw new Error('早鳥加碼格式:依名次填購物金,逗號分隔,例如 120,120,120,60,60');
