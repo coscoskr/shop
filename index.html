@@ -1758,8 +1758,8 @@ function snow() {
 </script>
 <script>
 /* ---------- 節慶裝飾:跨年(後台「設定」→ 節慶裝飾選「跨年」;網址加 ?ny=1 只在自己的瀏覽器預覽,?ny=0 關閉預覽) ----------
-   12/31 以前:深藍金色抬頭＋「距離 新年 還有 X 天 X 時 X 分 X 秒」倒數＋元旦優惠預告
-   1/1 當天:HAPPY NEW YEAR＋今天的優惠(有名額的顯示剩幾位);1/2 起只留新年祝福 */
+   12/31 以前:深藍金色抬頭＋「距離 新年 還有 X 天 X 時 X 分 X 秒」純倒數
+   1/1 起:HAPPY NEW YEAR 新年祝福(不顯示優惠) */
 function nyOn(d) {
   var q = (location.search.match(/[?&]ny=([01])/) || [])[1];
   try { if (q) sessionStorage.setItem('ny', q); q = q || sessionStorage.getItem('ny'); } catch (e) {}
@@ -1768,18 +1768,6 @@ function nyOn(d) {
   return String((d && d.deco) || '') === '跨年';
 }
 function nyTw() { var t = new Date(Date.now() + 8 * 3600e3); return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() }; }
-function nyPromo(acts, today) {
-  acts = (acts || []).slice().sort(function (a, b) { return b.num - a.num; });
-  if (!acts.length) return '';
-  var amt = function (a) { return a.type === '折數' ? (a.num % 10 ? a.num : a.num / 10) + ' 折' : '現折 <b>$' + a.num + '</b>'; };
-  var parts = acts.map(function (a, i) {
-    var who = a.cap ? '前 ' + a.cap + ' 位' : (i && acts[0].cap ? '之後' : '');
-    var left = today && a.cap && a.left != null ? (a.left > 0 ? '<i>剩 ' + a.left + ' 位</i>' : '<i>已搶完</i>') : '';
-    return '<span class="nyp' + (a.cap ? ' hot' : '') + '">' + (who ? who + ' ' : '') + '滿 $' + a.min.toLocaleString() + ' ' + amt(a) + left + '</span>';
-  });
-  var stk = acts.some(function (a) { return a.stack; }) ? '<span class="nys">可跟群友 95 折一起用</span>' : '';
-  return '<div class="nyo">' + (today ? '🎉 今天限定' : '🎁 1/1 元旦限定') + '</div><div class="nyps">' + parts.join('') + '</div>' + stk;
-}
 function newYear(d) {
   if (!nyOn(d) || document.getElementById('nycss')) return;
   var hero = document.querySelector('.hero'); if (!hero) return;
@@ -1831,14 +1819,14 @@ function newYear(d) {
     var t = nyTw(), ny = t.m === 1 && t.d <= 1, after = t.m === 1 && t.d > 1;
     if (ny || after) {
       var m2 = ny ? 'day' : 'after';
-      if (mode !== m2) { mode = m2; box.innerHTML = '<div class="nyh">HAPPY NEW YEAR ' + t.y + '</div>' + (ny ? nyPromo(d.nyActs, true) : ''); }
+      if (mode !== m2) { mode = m2; box.innerHTML = '<div class="nyh">HAPPY NEW YEAR ' + t.y + '</div>'; }
       return;
     }
     var target = Date.UTC(t.y + 1, 0, 1) - 8 * 3600e3, ms = Math.max(0, target - Date.now()), s = Math.floor(ms / 1000);
     if (mode !== 'cd') {
       mode = 'cd';
       box.innerHTML = '<div class="nyl">✨ 距離 ' + (t.y + 1) + ' 還有 ✨</div><div class="nyc">' +
-        ['天', '時', '分', '秒'].map(function (u, k) { return (k ? '<span class="nyx">:</span>' : '') + '<span class="nyb"><b data-k="' + k + '">00</b><s>' + u + '</s></span>'; }).join('') + '</div>' + nyPromo(d.nyActs, false);
+        ['天', '時', '分', '秒'].map(function (u, k) { return (k ? '<span class="nyx">:</span>' : '') + '<span class="nyb"><b data-k="' + k + '">00</b><s>' + u + '</s></span>'; }).join('') + '</div>';
     }
     var v = [Math.floor(s / 86400), Math.floor(s % 86400 / 3600), Math.floor(s % 3600 / 60), s % 60];
     [].forEach.call(box.querySelectorAll('.nyb b'), function (el) { el.textContent = pad(v[+el.getAttribute('data-k')]); });
