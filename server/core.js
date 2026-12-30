@@ -269,7 +269,19 @@ export async function execute({ fn, args, db, env }) {
 
 /** 交易完成後的非同步工作:LINE 推播、寄信(沒有設定金鑰就略過) */
 export async function runAfter(after, env) {
-  for (const a of after) {
+  // 一次到貨可能要推播幾十位客人+管理員:改成 8 個一組同時送,避免逐一送太久、背景工作被平台中途結束而漏送後面的訊息
+  // 同一位收件人的訊息照順序送(長訊息分好幾則時不會亂序),不同收件人同時送
+  const groups = new Map();
+  after.forEach((a, i) => {
+    let k = 'j' + i;
+    try { if (a.type === 'fetch' && a.f && a.f.opt && typeof a.f.opt.payload === 'string') { const to = JSON.parse(a.f.opt.payload).to; if (to) k = 'to:' + to; } } catch (e) { /* ignore */ }
+    if (!groups.has(k)) groups.set(k, []); groups.get(k).push(a);
+  });
+  const gs = Array.from(groups.values());
+  for (let i = 0; i < gs.length; i += 8) await Promise.all(gs.slice(i, i + 8).map(async (g) => { for (const a of g) await runAfterOne_(a, env); }));
+}
+async function runAfterOne_(a, env) {
+  {
     try {
       if (a.type === 'fetch') {
         const o = a.f.opt || {};
