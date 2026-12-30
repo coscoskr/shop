@@ -5668,11 +5668,14 @@ function adminMembers(tk) {
   me_(tk);
   var cnt = {}, spent = {};
   rows_('訂單').forEach(function (o) { var k = String(o['LINE ID'] || ''); if (k) { cnt[k] = (cnt[k] || 0) + 1; spent[k] = (spent[k] || 0) + Number(o.總額); } });
+  // 會員很多:這些設定與購物金餘額先一次算好,不要每位會員各算一次(之前逐一計算,會員多時後台發購物金/改會員會超過伺服器運算上限)
+  var NI = noInvSet_(), PO = pickOnlySet_(), OF = oneFree_(), BAL = {}, td = today_();
+  rows_('購物金').forEach(function (g) { if (Number(g.剩餘) > 0 && String(g.到期日) >= td) { var k = String(g['LINE ID']); BAL[k] = (BAL[k] || 0) + Number(g.剩餘); } });
   return {
     levels: levels_().map(function (r) { return String(r.等級); }),
     members: rows_('會員').reverse().map(function (m) {
       var k = String(m['LINE ID']);
-      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), carrier: String(m.發票載具 || ''), noInv: !!noInvSet_()[k], pickOnly: !!pickOnlySet_()[k], oneFree: String(oneFree_()[k] || ''), lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', balance: balance_(k), orders: cnt[k] || 0, spent: spent[k] || 0 };
+      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), carrier: String(m.發票載具 || ''), noInv: !!NI[k], pickOnly: !!PO[k], oneFree: String(OF[k] || ''), lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', balance: BAL[k] || 0, orders: cnt[k] || 0, spent: spent[k] || 0 };
     })
   };
 }
