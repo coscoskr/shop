@@ -277,6 +277,11 @@ export async function runAfter(after, env) {
         if (o.contentType) init.headers['Content-Type'] = o.contentType;
         if (o.payload !== undefined) init.body = typeof o.payload === 'string' ? o.payload : new URLSearchParams(o.payload).toString();
         const r = await fetch(a.f.url, init);
+        // LINE 推播失敗要留紀錄(之前失敗會被默默吃掉,事後查不到客人/管理員有沒有收到)
+        if (!r.ok && /api\.line\.me\/v2\/bot\/message\/push/.test(a.f.url)) {
+          let to = ''; try { to = String(JSON.parse(init.body).to || '').slice(0, 12); } catch (e3) { /* ignore */ }
+          console.error('line push fail', r.status, to, (await r.clone().text()).slice(0, 200));
+        }
         // LINE 卡片訊息被拒(400)時,改送同內容的純文字,確保客人一定收得到
         if (!r.ok && r.status === 400 && /api\.line\.me\/v2\/bot\/message\/push/.test(a.f.url) && init.body) {
           try {
@@ -294,7 +299,7 @@ export async function runAfter(after, env) {
           body: JSON.stringify({ from: env.MAIL_FROM || 'onboarding@resend.dev', to: [a.m.to], subject: a.m.subject, text: a.m.body }),
         });
       }
-    } catch (e) { /* 通知失敗不影響主流程 */ }
+    } catch (e) { console.error('after job fail', a && a.type, String(e && e.message || e).slice(0, 200)); /* 通知失敗不影響主流程 */ }
   }
 }
 
