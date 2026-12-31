@@ -25,7 +25,7 @@ var H = {
   '人事': ['人員ID', '姓名', '薪資', '勞保', '健保', '勞退', '其他', '備註', '啟用', '月份'],
   '廠商付款': ['付款ID', '付款日期', '廠商', '金額', '匯款備註', '品項數', '應付成本', '品項', '建立人', '建立時間', '圖片'],
   '出貨單': ['出貨單ID', '訂單ID', '狀態', '物流', '物流單號', '品項', '建立時間', '出貨時間', 'LINE ID', '姓名', '電話', '付款方式', '收件資訊', '備註', '商品金額', '優惠折抵', '購物金折抵', '運費', '總額', '付款連結', '匯款後五碼', '會員等級', '折抵明細', '配送方式', '購物金明細', '匯款日期', '收款帳號', '列印時間', '出貨單圖片', '發票號碼', '發票日期', '付款類型', '綠界物流ID', '匯款明細', '取貨時間', '發票載具', '統一編號', '發票抬頭', '發票地址', '發票Email'],
-  '會員': ['LINE ID', '暱稱', '頭像', '等級', '加入時間', '最近登入', '已加好友', '備註', '姓名', '電話', 'Email', '收件地址', '封鎖時間', '付款限制', '發票載具', '統一編號', '發票抬頭', '發票地址', '發票Email'],
+  '會員': ['LINE ID', '暱稱', '頭像', '等級', '加入時間', '最近登入', '已加好友', '備註', '姓名', '電話', 'Email', '收件地址', '封鎖時間', '付款限制', '發票載具', '統一編號', '發票抬頭', '發票地址', '發票Email', '生日'],
   '購物金': ['序號', 'LINE ID', '發放時間', '金額', '剩餘', '到期日', '來源', '備註', '操作人', '訂單ID', '活動ID'],
   '等級': ['等級', '折扣率', '適用類別'],
   '活動': ['活動ID', '名稱', '開始', '結束', '範圍', '範圍值', '適用等級', '類型', '數值', '最低消費', '觸發', '有效天數', '啟用'],
@@ -1598,6 +1598,11 @@ function memberSaveProfile(tk, d) {
   lk_(function () {
     var m = memberRow_(ctx.lid); if (!m) throw new Error('找不到會員資料');
     var n = cp_(m); n.姓名 = nm; n.電話 = ph; n.Email = em; n.收件地址 = ad;
+    if (d.birthday !== undefined && String(d.birthday || '').trim()) { // 生日只能填一次(要改請聯繫客服,由後台修改),避免為了生日禮金一直改
+      var bd = bday_(d.birthday);
+      if (String(m.生日 || '')) { if (bd !== String(m.生日)) throw new Error('生日填寫後無法自行修改,如需更正請聯繫客服'); }
+      else { n.生日 = bd; log_('客人 ' + String(m.暱稱 || ''), '填寫生日', String(m.暱稱 || ctx.lid), bd); }
+    }
     if (d.carrier !== undefined) { n.發票載具 = carrier_(d.carrier); if (n.發票載具 !== String(m.發票載具 || '')) log_('客人 ' + String(m.暱稱 || ''), '修改發票載具', String(m.暱稱 || ctx.lid), (String(m.發票載具 || '') || '綠界載具') + '→' + (n.發票載具 || '綠界載具')); }
     put_('會員', m._r, n);
   });
@@ -1608,6 +1613,62 @@ function taxRemember_(lid, tax) {
   if (!lid) return; var m = memberRow_(lid); if (!m) return;
   if (String(m.統一編號 || '') === tax.id && String(m.發票抬頭 || '') === tax.title && String(m.發票地址 || '') === tax.addr && String(m.發票Email || '') === tax.email) return;
   var n = cp_(m); n.統一編號 = tax.id; n.發票抬頭 = tax.title; n.發票地址 = tax.addr; n.發票Email = tax.email; put_('會員', m._r, n);
+}
+/** 生日:YYYY-MM-DD,年份 1900 到今年,日期要合法 */
+function bday_(v) {
+  var x = String(v || '').trim().replace(/[\/.]/g, '-'), m = x.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (!m) throw new Error('請填寫正確的生日(年-月-日)');
+  var y = Number(m[1]), mo = Number(m[2]), dd = Number(m[3]), t = new Date(y, mo - 1, dd);
+  if (y < 1900 || y > Number(today_().slice(0, 4)) || t.getMonth() !== mo - 1 || t.getDate() !== dd) throw new Error('請填寫正確的生日(年-月-日)');
+  return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + dd).slice(-2);
+}
+/** 後台:修改會員生日(空白 = 清除) */
+function adminSetBirthday(tk, lid, v) {
+  var u = me_(tk); lid = String(lid || '');
+  lk_(function () {
+    var m = memberRow_(lid); if (!m) throw new Error('找不到會員');
+    var bd = String(v || '').trim() ? bday_(v) : '', old = String(m.生日 || '');
+    if (bd === old) return;
+    var n = cp_(m); n.生日 = bd; put_('會員', m._r, n);
+    log_(u.acc, '修改會員', String(m.暱稱 || lid) + (m.姓名 ? '(' + m.姓名 + ')' : ''), '生日:' + (old || '無') + '→' + (bd || '無'));
+  });
+  return adminMembers(tk);
+}
+/** 生日禮金:每年生日當月 1 號(之後才填生日的,當月內補發)送購物金。
+ *  金額依「去年累積出貨金額」(已出貨/已取貨/已自取付款的出貨單總額,以出貨時間計):滿「生日禮金分級」(預設 10000)送高額,否則送低額(設定「生日禮金金額」= 低,高,預設 100,300)。
+ *  使用期限到生日隔月 10 號;出貨商品金額滿「生日禮金門檻」(預設 800)才可折抵。從「生日禮金起始年」(預設 2027)開始發。每人每年一次(活動ID BDAY-年份)。 */
+function bdayCfg_(st) {
+  var a = String(st.生日禮金金額 || '100,300').split(/[,，\s]+/).map(Number);
+  return { y0: Number(st.生日禮金起始年 || 2027), lo: a[0] || 100, hi: a[1] || a[0] || 300, tier: st.生日禮金分級 === undefined || String(st.生日禮金分級).trim() === '' ? 10000 : Number(st.生日禮金分級) || 0, min: bdayMin_(st), off: String(st.生日禮金 || '') === 'N',
+    msg: st.生日禮金通知內容 === undefined ? '🎂 生日快樂!{姓名}\n送您生日禮金 NT${金額} 購物金🎁\n出貨時商品金額滿 NT${門檻} 就能折抵,使用期限到 {到期日}\n祝您生日快樂❤️' : String(st.生日禮金通知內容 || '') };
+}
+function bdayShipped_(lid, y) {
+  var t = 0;
+  rows_('出貨單').forEach(function (s) {
+    if (String(s['LINE ID'] || '') !== lid || ['已出貨', '已取貨', '已自取付款'].indexOf(String(s.狀態)) < 0) return;
+    var at = String(s.出貨時間 || s.取貨時間 || s.建立時間 || '');
+    if (at.slice(0, 4) === String(y)) t += Number(s.總額) || 0;
+  });
+  return t;
+}
+function bdayTick() {
+  return lk_(function () {
+    var st = settings_(), cfg = bdayCfg_(st); if (cfg.off) return { n: 0, off: true };
+    var td = today_(), y = Number(td.slice(0, 4)), mo = td.slice(5, 7); if (y < cfg.y0) return { n: 0, wait: cfg.y0 };
+    var act = 'BDAY-' + y, done = {};
+    rows_('購物金').forEach(function (g) { if (String(g.活動ID) === act) done[String(g['LINE ID'])] = 1; });
+    var nm = Number(mo), ny = nm === 12 ? y + 1 : y, nmo = nm === 12 ? 1 : nm + 1, exp = ny + '-' + ('0' + nmo).slice(-2) + '-10', n = 0, list = [];
+    rows_('會員').forEach(function (m) {
+      var lid = String(m['LINE ID'] || ''), bd = String(m.生日 || '');
+      if (!lid || !bd || bd.slice(5, 7) !== mo || done[lid] || String(m.付款限制 || '') === 'BAN') return;
+      var sh = bdayShipped_(lid, y - 1), amt = cfg.tier > 0 && sh >= cfg.tier ? cfg.hi : cfg.lo;
+      put_('購物金', 0, { '序號': seq_('購物金', 'G'), 'LINE ID': lid, '發放時間': now_(), '金額': amt, '剩餘': amt, '到期日': exp, '來源': BDAY_SRC, '備註': y + ' 生日禮金(' + (y - 1) + ' 出貨 ' + sh + ',滿 ' + cfg.min + ' 可折抵)', '操作人': '系統', '訂單ID': '', '活動ID': act });
+      log_('系統', '生日禮金', String(m.暱稱 || lid) + (m.姓名 ? '(' + m.姓名 + ')' : ''), y + ' 生日禮金 $' + amt + '(' + (y - 1) + ' 累積出貨 ' + sh + '),到期 ' + exp);
+      if (cfg.msg) pushLine_(lid, cfg.msg.replace(/\{姓名\}/g, String(m.姓名 || m.暱稱 || '')).replace(/\{金額\}/g, amt).replace(/\{門檻\}/g, cfg.min).replace(/\{到期日\}/g, exp));
+      n++; list.push(String(m.暱稱 || lid) + ' $' + amt);
+    });
+    return { n: n, list: list };
+  });
 }
 /** 後台改出貨單的統編(還沒開發票才能改;統編空白 = 取消,改開一般發票) */
 function adminSetShipTax(tk, sid, d) {
@@ -3144,7 +3205,7 @@ function adminAdjustShip(tk, sid, d) {
     if (sub - disc - X < 0) throw new Error('折扣加購物金超過商品金額(商品 ' + sub + ')');
     var old = { c: Number(s.購物金折抵) || 0, dsc: Number(s.優惠折抵) || 0, t: Number(s.總額) || 0 };
     refund_(s.購物金明細);
-    var det = extra > 0 ? spend_(lid, extra) : {};
+    var det = extra > 0 ? spend_(lid, extra, null, Infinity) : {}; // 後台調整:生日禮金也可用
     var n = cp_(s); n.購物金折抵 = X; n.購物金明細 = JSON.stringify(det); n.優惠折抵 = disc; n.總額 = Math.max(0, sub - disc - X) + fee;
     put_('出貨單', s._r, n);
     log_(u.acc, '調整出貨單金額', sid, '購物金 ' + old.c + '→' + X + ',優惠/改價 ' + old.dsc + '→' + disc + ',應付 ' + old.t + '→' + n.總額);
@@ -3586,9 +3647,10 @@ function shipCalc_(lines, opt) {
   var lid = opt.ctx && opt.ctx.lid ? opt.ctx.lid : '', goods = Math.max(0, sub - disc - cred), bal = lid ? balance_(lid) : 0;
   var cr = creditRule_(st, goods), minSpend = cr.min;
   var sp = lid ? balSplit_(lid) : { ref: 0, norm: 0 }, normCap = cr.ok ? Math.min(sp.norm, cr.cap) : 0; // 一般購物金照級距;退款購物金不受限
-  var allowed = lid ? Math.max(0, Math.min(bal, goods, sp.ref + normCap)) : 0;
+  var bdayCap = lid && sp.bday > 0 && goods >= bdayMin_(st) ? sp.bday : 0; // 生日禮金:商品金額滿門檻才可用,可全額折抵
+  var allowed = lid ? Math.max(0, Math.min(bal, goods, sp.ref + normCap + bdayCap)) : 0;
   var want = Math.max(0, Math.floor(Number(opt.credit) || 0)), pick = Math.min(want, allowed);
-  return { xfee: xfee, xnote: xfee ? String(xf.note || '補寄運費') : '', oneFree: oneF && !((free > 0 && sub - disc >= free) || pHit), free: (free > 0 && sub - disc >= free) || pHit || oneF, sub: sub, disc: disc, cred: cred, pick: pick, over: want > allowed, allowed: allowed, balance: bal, minSpend: minSpend, fee: fee, total: Math.max(0, goods - pick) + fee, alloc: alloc, promo: oneF && !pHit && !(free > 0 && sub - disc >= free) ? '併單免運' : pHit && base > 0 && !(free > 0 && sub - disc >= free) ? pf.name : '', pmiss: pMiss && !pHit && fee > 0 ? pf.name : '', normCap: normCap, refBal: sp.ref };
+  return { xfee: xfee, xnote: xfee ? String(xf.note || '補寄運費') : '', oneFree: oneF && !((free > 0 && sub - disc >= free) || pHit), free: (free > 0 && sub - disc >= free) || pHit || oneF, sub: sub, disc: disc, cred: cred, pick: pick, over: want > allowed, allowed: allowed, balance: bal, minSpend: minSpend, fee: fee, total: Math.max(0, goods - pick) + fee, alloc: alloc, promo: oneF && !pHit && !(free > 0 && sub - disc >= free) ? '併單免運' : pHit && base > 0 && !(free > 0 && sub - disc >= free) ? pf.name : '', pmiss: pMiss && !pHit && fee > 0 ? pf.name : '', normCap: normCap, bdayCap: bdayCap, refBal: sp.ref };
 }
 /** 購物金可折抵上限:有設「購物金折抵級距」(例:500=50,1000=150)就照級距,否則用「購物金使用門檻」+「購物金折抵上限」 */
 function creditTiers_(st) {
@@ -3932,7 +3994,7 @@ function memberCreateShip0_(tk, items, d) {
     if (pay === '付現金' && Number(c.total) > cashMax_()) throw new Error(cashMsg_(c.total));
     if (pay === '賣貨便' && Number(c.total) > codMax_()) throw new Error(codMsg_(c.total));
     if (c.over) throw new Error('購物金超過可使用額度(最多 ' + c.allowed + ')');
-    var cdetail = c.pick > 0 ? spend_(ctx.lid, c.pick, c.normCap) : {};
+    var cdetail = c.pick > 0 ? spend_(ctx.lid, c.pick, c.normCap, c.bdayCap) : {};
     sid = seq_('出貨單', 'S');
     var oids = {}; lines.forEach(function (l) { oids[String(l.訂單ID)] = 1; });
     put_('出貨單', 0, { '出貨單ID': sid, '訂單ID': Object.keys(oids).join(','), '狀態': st0_(pay, c.total), '物流': defCo_(pay, method, ship), '物流單號': '', '品項': lines.map(function (l) { return l.品名 + '×' + l.數量; }).join('、'), '建立時間': now_(), '出貨時間': '',
@@ -4118,7 +4180,7 @@ function adminCreateShipFor(tk, items, d) {
     if (method === '店到店') { var hm_ = homeMsg_(lines); if (hm_) throw new Error(hm_); }
     if (pay === '賣貨便' && Number(c.total) > codMax_()) throw new Error(codMsg_(c.total));
     if (c.over) throw new Error('購物金超過可使用額度(最多 ' + c.allowed + ')');
-    var cdetail = c.pick > 0 ? spend_(ctx.lid, c.pick, c.normCap) : {};
+    var cdetail = c.pick > 0 ? spend_(ctx.lid, c.pick, c.normCap, c.bdayCap) : {};
     sid = seq_('出貨單', 'S');
     var oids = {}; lines.forEach(function (l) { oids[String(l.訂單ID)] = 1; });
     itemsTxt = lines.map(function (l) { return l.品名 + '×' + l.數量; }).join('、'); total = c.total; name = String(o0.姓名); lidOut = ctx.lid || ''; oidsOut = Object.keys(oids).join(',');
@@ -5521,21 +5583,26 @@ function credNR_(json, total, src) {
   var ref = Object.keys(d).reduce(function (a, k) { return a + (src[k] === REFUND_SRC ? Number(d[k]) || 0 : 0); }, 0);
   return Math.max(0, t - ref);
 }
-function balSplit_(lid) { var r = 0, n = 0; grants_(lid).forEach(function (g) { if (String(g.來源) === REFUND_SRC) r += Number(g.剩餘); else n += Number(g.剩餘); }); return { ref: r, norm: n }; }
+/** 生日禮金(來源「生日禮金」):出貨單商品金額滿門檻(設定「生日禮金門檻」,預設 800)才可折抵,可一次全額折抵,不受一般購物金級距限制;下單結帳時不能用(只能出貨時用) */
+var BDAY_SRC = '生日禮金';
+function bdayMin_(st) { var v = (st || settings_()).生日禮金門檻; return v === undefined || String(v).trim() === '' ? 800 : Number(v) || 0; }
+function balSplit_(lid) { var r = 0, n = 0, b = 0; grants_(lid).forEach(function (g) { var src = String(g.來源); if (src === REFUND_SRC) r += Number(g.剩餘); else if (src === BDAY_SRC) b += Number(g.剩餘); else n += Number(g.剩餘); }); return { ref: r, norm: n, bday: b }; }
 function addGrant_(lid, amt, days, src, note, acc, oid, actId) {
   var exp = Number(days) === 0 ? '9999-12-31' : Utilities.formatDate(new Date(Date.now() + days * 86400000), TZ, 'yyyy-MM-dd'); // 0 天 = 無期限
   put_('購物金', 0, { '序號': seq_('購物金', 'G'), 'LINE ID': lid, '發放時間': now_(), '金額': amt, '剩餘': amt, '到期日': exp, '來源': src, '備註': note || '', '操作人': acc, '訂單ID': oid || '', '活動ID': actId || '' });
 }
-function spend_(lid, amt, normMax) {
+function spend_(lid, amt, normMax, bdayMax) {
   var left = amt, detail = {}, gs = grants_(lid);
+  var isB = function (g) { return String(g.來源) === BDAY_SRC; }, bl = Math.max(0, Number(bdayMax) || 0); // 生日禮金:bdayMax 沒給 = 不能用(下單結帳);Infinity = 不限(後台調整)
   var take = function (g, lim) {
     var use = Math.min(left, Number(g.剩餘), lim), n = cp_(g); if (use <= 0) return 0; n.剩餘 = Number(g.剩餘) - use; put_('購物金', g._r, n);
     detail[String(g.序號)] = (detail[String(g.序號)] || 0) + use; left -= use; return use;
   };
-  if (normMax === undefined || normMax === null) gs.forEach(function (g) { if (left > 0) take(g, Infinity); });
+  if (normMax === undefined || normMax === null) gs.forEach(function (g) { if (left > 0 && (!isB(g) || bl > 0)) { var u = take(g, isB(g) ? bl : Infinity); if (isB(g)) bl -= u; } });
   else { // 出貨單:一般購物金最多用到級距上限(先用,較早到期),其餘用退款購物金
     var nl = Math.max(0, Number(normMax) || 0);
-    gs.forEach(function (g) { if (left > 0 && nl > 0 && String(g.來源) !== REFUND_SRC) nl -= take(g, nl); });
+    gs.forEach(function (g) { if (left > 0 && bl > 0 && isB(g)) bl -= take(g, bl); }); // 生日禮金先用(到期較快)
+    gs.forEach(function (g) { if (left > 0 && nl > 0 && String(g.來源) !== REFUND_SRC && !isB(g)) nl -= take(g, nl); });
     gs.forEach(function (g) { if (left > 0 && String(g.來源) === REFUND_SRC) take(g, Infinity); });
   }
   if (left > 0) throw new Error('購物金餘額不足');
@@ -5563,7 +5630,7 @@ var BAN_MSG = '您的帳號目前無法下單,如有問題請聯繫客服';
 function banned_(ctx) { if (!ctx || !ctx.lid) return false; var m = memberRow_(ctx.lid); return !!m && String(m.付款限制 || '') === 'BAN'; }
 function meInfo_(lid) {
   var m = memberRow_(lid) || {};
-  return { remit: remitOnly_(lid), pick: pickOnly_(lid), ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', lim: ['Y', 'BAN', 'PRE'].indexOf(String(m.付款限制 || '')) >= 0, name: String(m.暱稱 || ''), pname: String(m.姓名 || ''), phone: String(m.電話 || ''), email: String(m.Email || ''), addr: String(m.收件地址 || ''), carrier: String(m.發票載具 || ''), taxId: String(m.統一編號 || ''), taxTitle: String(m.發票抬頭 || ''), taxAddr: String(m.發票地址 || ''), taxEmail: String(m.發票Email || m.Email || ''), pic: String(m.頭像 || ''), level: levelOf_(lid), friend: m.已加好友 === 'Y', balance: balance_(lid),
+  return { birthday: String(m.生日 || ''), bdayMin: bdayMin_(), remit: remitOnly_(lid), pick: pickOnly_(lid), ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', lim: ['Y', 'BAN', 'PRE'].indexOf(String(m.付款限制 || '')) >= 0, name: String(m.暱稱 || ''), pname: String(m.姓名 || ''), phone: String(m.電話 || ''), email: String(m.Email || ''), addr: String(m.收件地址 || ''), carrier: String(m.發票載具 || ''), taxId: String(m.統一編號 || ''), taxTitle: String(m.發票抬頭 || ''), taxAddr: String(m.發票地址 || ''), taxEmail: String(m.發票Email || m.Email || ''), pic: String(m.頭像 || ''), level: levelOf_(lid), friend: m.已加好友 === 'Y', balance: balance_(lid),
     grants: grants_(lid).map(function (g) { return { amt: Number(g.剩餘), exp: String(g.到期日), src: String(g.來源) }; }) };
 }
 
@@ -5669,8 +5736,8 @@ function calc_(want, ctx, wantCredit, code) {
   stk.slice(0, 1).forEach(function (x) { var add = Math.min(x[0], Math.max(0, sub - disc)); if (add > 0) { disc += add; dname = dname ? dname + ' + ' + x[1] : x[1]; } });
   var after = Math.max(0, sub - disc), free = Number(st.免運門檻) || 0;
   var fee = 0;   // 運費改於出貨時依出貨金額計算(滿免運門檻免運),下單時不收
-  var bal = lid ? balance_(lid) : 0, cr = creditRule_(st, after), minSpend = cr.min;
-  var allowed = lid && cr.ok ? Math.max(0, Math.min(bal, cr.cap, after)) : 0;
+  var bal = lid ? balance_(lid) : 0, cr = creditRule_(st, after), minSpend = cr.min, bb = lid ? balSplit_(lid).bday : 0; // 生日禮金只能出貨時用
+  var allowed = lid && cr.ok ? Math.max(0, Math.min(bal - bb, cr.cap, after)) : 0;
   var credit = Math.min(Math.floor(Number(wantCredit) || 0), allowed);
   return { lines: lines, sub: sub, discount: disc, dname: dname, fee: fee, credit: credit, total: after - credit + fee,
     level: lvl, balance: bal, codeName: codeRow ? String(codeRow.折扣碼) : '', allowed: allowed, minSpend: minSpend, codeOk: codeOk, codeMin: codeMin, codeNa: codeNa };
@@ -5725,7 +5792,7 @@ function adminMembers(tk) {
     levels: levels_().map(function (r) { return String(r.等級); }),
     members: rows_('會員').reverse().map(function (m) {
       var k = String(m['LINE ID']);
-      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), carrier: String(m.發票載具 || ''), noInv: !!NI[k], pickOnly: !!PO[k], remitOnly: !!RO[k], oneFree: String(OF[k] || ''), xfee: XF[k] ? Number(XF[k].amt) : 0, xnote: XF[k] ? String(XF[k].note || '') : '', lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', balance: BAL[k] || 0, orders: cnt[k] || 0, spent: spent[k] || 0 };
+      return { lid: k, name: String(m.暱稱), real: String(m.姓名 || ''), phone: String(m.電話 || ''), pic: String(m.頭像), level: String(m.等級), joined: String(m.加入時間), last: String(m.最近登入), friend: m.已加好友 === 'Y', blocked: m.已加好友 === 'Y' ? '' : String(m.封鎖時間 || ''), note: String(m.備註 || ''), carrier: String(m.發票載具 || ''), noInv: !!NI[k], pickOnly: !!PO[k], remitOnly: !!RO[k], birthday: String(m.生日 || ''), oneFree: String(OF[k] || ''), xfee: XF[k] ? Number(XF[k].amt) : 0, xnote: XF[k] ? String(XF[k].note || '') : '', lim: String(m.付款限制 || '') === 'Y', ban: String(m.付款限制 || '') === 'BAN', pre: String(m.付款限制 || '') === 'PRE', balance: BAL[k] || 0, orders: cnt[k] || 0, spent: spent[k] || 0 };
     })
   };
 }
@@ -6214,7 +6281,7 @@ function adminHistBind(tk, pairs) {
 
 
 /* ===== 以下由 build.py 加入 ===== */
-export const API = {resetAdmin, adminCatOrder, getShop, getShopPreview, placeOrder, adminProxyQuote, adminPlaceOrder, adminLogin, adminProductOne, adminVendors, adminBrandOrder, adminBrands, adminAddBrand, adminRenameBrand, adminDeleteBrand, adminCats, adminAddCat, adminRenameCat, adminRenameBig, adminDeleteBig, adminDeleteCat, adminAddVendor, adminDeleteVendor, adminCarriers, adminSaveCarrier, adminDeleteCarrier, trackLink, adminInit, adminSaveProduct, adminDeleteProduct, memberXmasSub, adminXmasNotify, xmzTick, adminXmasSchedule, adminBatchProducts, adminBatchProductDates, adminCodes, adminSaveCode, adminSetCodeOn, adminDeleteCode, adminSaveAdmin, adminLogs, memberLogin, memberOrders, memberSaveProfile, adminSetShipTax, adminSetCarrier, memberChangePay, memberReportPay, adminBatchArrival, adminLineHistory, adminBatchOrder, adminPurchaseList, adminCancelledLines, adminLineInfo, adminArrivalRenotify, adminRecordPayment, adminUpdatePayment, adminDeletePayment, adminStockView, adminAddStockIn, adminDeleteStockIn, adminBatchDeleteLines, adminReport, adminOrders, adminOrderAdjust, adminBatchOrderCode, adminUpdateOrder, adminEditLine, adminEditLineFull, adminSaveBag, adminDeleteLine, adminDeleteOrder, adminBatchDeleteOrders, adminCreateShip, adminUpdateShip, adminShipResend, adminShipPrinted, adminRemitMissing, adminBatchShipStatus, adminDeleteShip, adminSetNoInv, adminSetRemitOnly, adminSetPickOnly, adminAdjustShip, adminMergeShips, adminExpenses, adminSaveExpense, adminDeleteExpense, adminMonthlyDetail, adminMonthly, adminSaveMoRates, adminSaveFixed, adminSaveStaff, adminDeleteMonthlyItem, adminBatchDeleteShips, adminShipHistory, adminBatch, memberCheckout, adminSetOneFree, adminSetXFee, memberShipQuote, adminLogiClear, adminShipBox, adminLogiMarkSent, memberCreateShip, earlyTick, adminEarlyList, adminShipQuote, adminCreateShipFor, lineStart, lineLiff, adminResendArrival, adminArrivalCode, adminConfirmCode, adminConfirmUnbind, adminArrivalUnbind, adminCbBinds, adminCbBind, adminCbUnbind, quote, adminMembers, adminMemberGrants, memberChat, memberChatSend, adminChats, adminChatGet, adminChatFind, adminChatSend, adminPushText, adminSetLevel, adminGrant, adminVoidGrant, adminLevels, adminSaveLevel, adminDeleteLevel, adminActivities, adminSaveActivity, adminDeleteActivity, adminSettings, adminSaveSettings, adminHistImport, adminHistBindList, adminHistNote, adminHistRenotify, adminHistBind};
-export const INTERNAL = {catHit_, st0_, page_, doGet, setup, resetAdmin, ss_, raw_, sh_, t_, txt_, rows_, put_, log_, major_, diff_, settings_, catOrd_, cats_, adminCatOrder, cs_, tiers_, unit_, img_, imgList_, bp_, spec_, specParse_, specs_, specNote_, specPriceRaw_, specPrice_, specCost_, innCost_, lineSp_, priceRange_, specTag_, plainName_, prodNames_, nameSync_, specRename_, specNorm_, specQty_, availOf_, rdyIs_, rdyGet_, rdySave_, stockLeft_, rdyQty_, rdyAdd_, rdyTake_, rdyCut_, cbRdyReset_, cbRdyTell_, rdyRelist_, rdyAll_, kTakePending_, rdyLine_, lineBack_, lineSplit_, adjStock_, fnOf_, fnUsed_, fnPub_, noBack_, tgrp_, limOf_, limCheck_, imgs_, etaOk_, closeAt_, closeTx_, closed_, onSale0_, onSale_, isXz_, xmzOff_, xmzHide_, actXmzWait_, actOn_, saleActs_, saleOf_, xmzCats_, pub_, getShop, getShopPreview, shopData_, placeOrder, placeOrder0_, placeCore_, proxyCtx_, proxyWant_, adminProxyQuote, adminPlaceOrder, contactSeen_, preBan_, hex_, hash_, admins_, saveAdmin_, adminLogin, me_, adminProductOne, pver_, adminProducts_, vendors_, adminVendors, brandSheet_, brandOrd_, brands_, brandOrdSet_, adminBrandOrder, brandKey_, brandPick_, brandResolve_, brandList_, brandName_, adminBrands, adminAddBrand, adminRenameBrand, adminDeleteBrand, catList_, catName_, adminCats, adminAddCat, renameCats_, adminRenameCat, adminRenameBig, adminDeleteBig, adminDeleteCat, adminAddVendor, adminDeleteVendor, carriers_, trackUrl_, shortTrack_, saveCarriers_, adminCarriers, adminSaveCarrier, adminDeleteCarrier, trackLink, adminInit, adminSaveProduct, adminDeleteProduct, xmzSubs_, xmzLive_, xmzItems_, memberXmasSub, adminXmasNotify, xmzTick, adminXmasSchedule, xmzLaunch_, adminBatchProducts, adminBatchProductDates, codeSheet_, codes_, dstr_, codeState_, findCode_, codeNo_, codeBase_, discNo_, discSplit_, codeNaMsg_, codeUsed_, codeList_, adminCodes, adminSaveCode, adminSetCodeOn, adminDeleteCode, adminSaveAdmin, adminLogs, nz_, mk_, mem_, lineEtas_, lineMeta_, mine_, memberLogin, shipObj_, memberOrders, memberSaveProfile, taxRemember_, adminSetShipTax, taxId_, shipTax_, carrier_, adminSetCarrier, memberChangePay, memberReportPay, authDrive, adminUploadImage, adminBatchArrival, stockMove_, adminLineHistory, adminBatchOrder, allPurch_, buyerName_, purchaseList_, adminPurchaseList, adminCancelledLines, pickPurchase_, adminLineInfo, adminArrivalRenotify, adminRecordPayment, adminUpdatePayment, adminDeletePayment, stockView_, adminStockView, adminAddStockIn, cbSameK_, cbHoldGive_, kFifo_, deleteStockIn_, adminDeleteStockIn, adminBatchDeleteLines, adminReport, rparts_, defCo_, cvsCo_, lk_, uggShoes_, homeOnly_, homeMsg_, cashMax_, codMax_, codMsg_, cashMsg_, ri_, si_, paidOk_, ordOk_, now_, cp_, ord_, seq_, adminOrders, adminOrderAdjust, adminBatchOrderCode, ordAdj_, discReprice_, a_, adminUpdateOrder, adminEditLine, adminEditLineFull, isBag_, bagGet_, bagStock_, bagUndo_, adminSaveBag, deleteOrder_, lineUndo_, deleteLine_, adminDeleteLine, holdStock_, heldMsg_, adminDeleteOrder, adminBatchDeleteOrders, adminCreateShip, syncOrderStatus_, adminUpdateShip, adminShipResend, adminShipPrinted, adminRemitMissing, shipNotice_, adminBatchShipStatus, deleteShip_, adminDeleteShip, noInvSet_, adminSetNoInv, pickOnlySet_, pickOnly_, remitOnlySet_, remitOnly_, adminSetRemitOnly, adminSetPickOnly, invPayWhy_, invReady_, invCatWhy_, invTotal_, invPm_, invPrep_, invInfo_, invSave_, invAutoList_, invAutoNotify_, shipAlloc_, adminAdjustShip, adminMergeShips, isBoss_, boss_, expObj_, adminExpenses, adminSaveExpense, adminDeleteExpense, staffTotal_, adminMonthlyDetail, adminMonthly, moRates_, moKind_, moFreight_, adminSaveMoRates, moInit_, adminSaveFixed, adminSaveStaff, adminDeleteMonthlyItem, adminBatchDeleteShips, adminShipHistory, adminBatch, memberCheckout, oneFree_, oneFreeUse_, adminSetOneFree, xFees_, xFeeUse_, adminSetXFee, shipCalc_, creditTiers_, creditRule_, pickLines_, memberShipQuote, payPrep_, payDone_, kindOk_, payLabel_, mhFriendOk_, specImg_, specImgSave_, logiFrom_, logiOn_, shipMh_, cvsOf_, logiPrep_, logiBatchPrep_, logiBatchSave_, adminLogiClear, logiSave_, logiPrintPrep_, logiStatus_, boxKids_, adminShipBox, adminLogiMarkSent, logiMarkPicked_, logiMarkShipped_, realName_, memberCreateShip, memberCreateShip0_, shipCreatedNotice_, shipCtx_, shipRecv_, adminRecv_, promoFree_, tickerPub_, pfPub_, promoOrderOk_, promoShipOk_, earlyCfg_, earlyList_, earlyMsg_, earlyRegister_, earlyRank_, earlyTick, adminEarlyList, feeFor_, adminShipQuote, adminCreateShipFor, ensureSettings_, prop_, lineOn_, lineId_, appUrl_, sha_, tot_, lineStart, lineCallback_, lineLiff, newSession_, upsertMember_, memberRow_, levels_, levelOf_, pushLine_, flexT_, flexBtn_, flexHead_, flexHero_, flexRow_, money_, orderFlex_, arrFlex_, poBtn_, siteUrl_, poHead_, poCell_, poGrid_, poTable_, poSum_, shareText_, shareNotice_, shipFlex_, invFlex_, notifyShipped_, mailTo_, authAll, adminResendArrival, notifyArrival_, setSet_, arrWho_, arrIsAdmin_, cbTargets_, cbTell_, arrPend_, arrSave_, adminArrivalCode, adminConfirmCode, adminConfirmUnbind, arrConfirmers_, adminArrivalUnbind, arrText_, cbPendOne_, cbHeld_, cbHoldText_, cbHoldDone_, cbHoldUp_, arrCands_, arrPlan_, arrSpN_, arrSz_, arrEq_, arrLine_, arrApply_, cbLots_, cbTake_, cbLink_, cbWidDone_, cbUnlinkK_, cbAvg_, cbCostIn_, cbCost_, innSameVendor_, cbInnCost_, cbNorm_, cbKeys_, cbPk_, cbTarget_, cbMapGet_, cbMapPut_, cbOn_, cbPend_, cbPendSave_, cbPendAdd_, cbPendSettle_, cbPendDrop_, cbDone_, cbG_, cbSku_, cbSize_, cbColorOf_, cbClrEn_, cbClrZh_, cbSameClr_, cbSpecBy_, cbNos_, cbNoSpec_, cbGuess_, cbOneProd_, cbNewSpec_, cbPendAuto_, cbDefGet_, cbTellLong_, cbDefFlush_, cbArrIn_, cbRevIn_, cbPendList_, cbBig_, cbWait_, cbCand_, cbPendPlan_, cbPick_, cbBinds_, cbOffFail_, cbOffIds_, cbOffDue_, cbOffApply_, adminCbBinds, adminCbBind, cbBindDo_, cbClear_, adminCbUnbind, cbBindOf_, today_, grants_, balance_, credSrc_, credNR_, balSplit_, addGrant_, spend_, refund_, payLim_, preMem_, preLid_, shipUnarr_, shipGoSt_, banned_, meInfo_, eligSub_, lsub_, calc_, quote, awardCredits_, adminMembers, adminMemberGrants, chatKey_, chatName_, chatMsg_, chatUnread_, memberChat, memberChatSend, adminChats, adminChatGet, chatConvName_, adminChatFind, adminChatSend, adminPushText, adminSetLevel, adminGrant, adminVoidGrant, adminLevels, adminSaveLevel, adminDeleteLevel, actStack_, actCap_, actUsed_, actOut_, adminActivities, adminSaveActivity, adminDeleteActivity, defSet_, adminSettings, adminSaveSettings, hNum_, hDate_, hNorm_, hEta_, hCls_, hPmap_, hFind_, hMaxSeq_, hNext_, hVendor_, adminHistImport, hProducts_, hOrders_, hVendors_, hStock_, adminHistBindList, adminHistNote, adminHistRenotify, adminHistBind};
+export const API = {resetAdmin, adminCatOrder, getShop, getShopPreview, placeOrder, adminProxyQuote, adminPlaceOrder, adminLogin, adminProductOne, adminVendors, adminBrandOrder, adminBrands, adminAddBrand, adminRenameBrand, adminDeleteBrand, adminCats, adminAddCat, adminRenameCat, adminRenameBig, adminDeleteBig, adminDeleteCat, adminAddVendor, adminDeleteVendor, adminCarriers, adminSaveCarrier, adminDeleteCarrier, trackLink, adminInit, adminSaveProduct, adminDeleteProduct, memberXmasSub, adminXmasNotify, xmzTick, adminXmasSchedule, adminBatchProducts, adminBatchProductDates, adminCodes, adminSaveCode, adminSetCodeOn, adminDeleteCode, adminSaveAdmin, adminLogs, memberLogin, memberOrders, memberSaveProfile, adminSetBirthday, bdayTick, adminSetShipTax, adminSetCarrier, memberChangePay, memberReportPay, adminBatchArrival, adminLineHistory, adminBatchOrder, adminPurchaseList, adminCancelledLines, adminLineInfo, adminArrivalRenotify, adminRecordPayment, adminUpdatePayment, adminDeletePayment, adminStockView, adminAddStockIn, adminDeleteStockIn, adminBatchDeleteLines, adminReport, adminOrders, adminOrderAdjust, adminBatchOrderCode, adminUpdateOrder, adminEditLine, adminEditLineFull, adminSaveBag, adminDeleteLine, adminDeleteOrder, adminBatchDeleteOrders, adminCreateShip, adminUpdateShip, adminShipResend, adminShipPrinted, adminRemitMissing, adminBatchShipStatus, adminDeleteShip, adminSetNoInv, adminSetRemitOnly, adminSetPickOnly, adminAdjustShip, adminMergeShips, adminExpenses, adminSaveExpense, adminDeleteExpense, adminMonthlyDetail, adminMonthly, adminSaveMoRates, adminSaveFixed, adminSaveStaff, adminDeleteMonthlyItem, adminBatchDeleteShips, adminShipHistory, adminBatch, memberCheckout, adminSetOneFree, adminSetXFee, memberShipQuote, adminLogiClear, adminShipBox, adminLogiMarkSent, memberCreateShip, earlyTick, adminEarlyList, adminShipQuote, adminCreateShipFor, lineStart, lineLiff, adminResendArrival, adminArrivalCode, adminConfirmCode, adminConfirmUnbind, adminArrivalUnbind, adminCbBinds, adminCbBind, adminCbUnbind, quote, adminMembers, adminMemberGrants, memberChat, memberChatSend, adminChats, adminChatGet, adminChatFind, adminChatSend, adminPushText, adminSetLevel, adminGrant, adminVoidGrant, adminLevels, adminSaveLevel, adminDeleteLevel, adminActivities, adminSaveActivity, adminDeleteActivity, adminSettings, adminSaveSettings, adminHistImport, adminHistBindList, adminHistNote, adminHistRenotify, adminHistBind};
+export const INTERNAL = {catHit_, st0_, page_, doGet, setup, resetAdmin, ss_, raw_, sh_, t_, txt_, rows_, put_, log_, major_, diff_, settings_, catOrd_, cats_, adminCatOrder, cs_, tiers_, unit_, img_, imgList_, bp_, spec_, specParse_, specs_, specNote_, specPriceRaw_, specPrice_, specCost_, innCost_, lineSp_, priceRange_, specTag_, plainName_, prodNames_, nameSync_, specRename_, specNorm_, specQty_, availOf_, rdyIs_, rdyGet_, rdySave_, stockLeft_, rdyQty_, rdyAdd_, rdyTake_, rdyCut_, cbRdyReset_, cbRdyTell_, rdyRelist_, rdyAll_, kTakePending_, rdyLine_, lineBack_, lineSplit_, adjStock_, fnOf_, fnUsed_, fnPub_, noBack_, tgrp_, limOf_, limCheck_, imgs_, etaOk_, closeAt_, closeTx_, closed_, onSale0_, onSale_, isXz_, xmzOff_, xmzHide_, actXmzWait_, actOn_, saleActs_, saleOf_, xmzCats_, pub_, getShop, getShopPreview, shopData_, placeOrder, placeOrder0_, placeCore_, proxyCtx_, proxyWant_, adminProxyQuote, adminPlaceOrder, contactSeen_, preBan_, hex_, hash_, admins_, saveAdmin_, adminLogin, me_, adminProductOne, pver_, adminProducts_, vendors_, adminVendors, brandSheet_, brandOrd_, brands_, brandOrdSet_, adminBrandOrder, brandKey_, brandPick_, brandResolve_, brandList_, brandName_, adminBrands, adminAddBrand, adminRenameBrand, adminDeleteBrand, catList_, catName_, adminCats, adminAddCat, renameCats_, adminRenameCat, adminRenameBig, adminDeleteBig, adminDeleteCat, adminAddVendor, adminDeleteVendor, carriers_, trackUrl_, shortTrack_, saveCarriers_, adminCarriers, adminSaveCarrier, adminDeleteCarrier, trackLink, adminInit, adminSaveProduct, adminDeleteProduct, xmzSubs_, xmzLive_, xmzItems_, memberXmasSub, adminXmasNotify, xmzTick, adminXmasSchedule, xmzLaunch_, adminBatchProducts, adminBatchProductDates, codeSheet_, codes_, dstr_, codeState_, findCode_, codeNo_, codeBase_, discNo_, discSplit_, codeNaMsg_, codeUsed_, codeList_, adminCodes, adminSaveCode, adminSetCodeOn, adminDeleteCode, adminSaveAdmin, adminLogs, nz_, mk_, mem_, lineEtas_, lineMeta_, mine_, memberLogin, shipObj_, memberOrders, memberSaveProfile, taxRemember_, bday_, adminSetBirthday, bdayCfg_, bdayShipped_, bdayTick, adminSetShipTax, taxId_, shipTax_, carrier_, adminSetCarrier, memberChangePay, memberReportPay, authDrive, adminUploadImage, adminBatchArrival, stockMove_, adminLineHistory, adminBatchOrder, allPurch_, buyerName_, purchaseList_, adminPurchaseList, adminCancelledLines, pickPurchase_, adminLineInfo, adminArrivalRenotify, adminRecordPayment, adminUpdatePayment, adminDeletePayment, stockView_, adminStockView, adminAddStockIn, cbSameK_, cbHoldGive_, kFifo_, deleteStockIn_, adminDeleteStockIn, adminBatchDeleteLines, adminReport, rparts_, defCo_, cvsCo_, lk_, uggShoes_, homeOnly_, homeMsg_, cashMax_, codMax_, codMsg_, cashMsg_, ri_, si_, paidOk_, ordOk_, now_, cp_, ord_, seq_, adminOrders, adminOrderAdjust, adminBatchOrderCode, ordAdj_, discReprice_, a_, adminUpdateOrder, adminEditLine, adminEditLineFull, isBag_, bagGet_, bagStock_, bagUndo_, adminSaveBag, deleteOrder_, lineUndo_, deleteLine_, adminDeleteLine, holdStock_, heldMsg_, adminDeleteOrder, adminBatchDeleteOrders, adminCreateShip, syncOrderStatus_, adminUpdateShip, adminShipResend, adminShipPrinted, adminRemitMissing, shipNotice_, adminBatchShipStatus, deleteShip_, adminDeleteShip, noInvSet_, adminSetNoInv, pickOnlySet_, pickOnly_, remitOnlySet_, remitOnly_, adminSetRemitOnly, adminSetPickOnly, invPayWhy_, invReady_, invCatWhy_, invTotal_, invPm_, invPrep_, invInfo_, invSave_, invAutoList_, invAutoNotify_, shipAlloc_, adminAdjustShip, adminMergeShips, isBoss_, boss_, expObj_, adminExpenses, adminSaveExpense, adminDeleteExpense, staffTotal_, adminMonthlyDetail, adminMonthly, moRates_, moKind_, moFreight_, adminSaveMoRates, moInit_, adminSaveFixed, adminSaveStaff, adminDeleteMonthlyItem, adminBatchDeleteShips, adminShipHistory, adminBatch, memberCheckout, oneFree_, oneFreeUse_, adminSetOneFree, xFees_, xFeeUse_, adminSetXFee, shipCalc_, creditTiers_, creditRule_, pickLines_, memberShipQuote, payPrep_, payDone_, kindOk_, payLabel_, mhFriendOk_, specImg_, specImgSave_, logiFrom_, logiOn_, shipMh_, cvsOf_, logiPrep_, logiBatchPrep_, logiBatchSave_, adminLogiClear, logiSave_, logiPrintPrep_, logiStatus_, boxKids_, adminShipBox, adminLogiMarkSent, logiMarkPicked_, logiMarkShipped_, realName_, memberCreateShip, memberCreateShip0_, shipCreatedNotice_, shipCtx_, shipRecv_, adminRecv_, promoFree_, tickerPub_, pfPub_, promoOrderOk_, promoShipOk_, earlyCfg_, earlyList_, earlyMsg_, earlyRegister_, earlyRank_, earlyTick, adminEarlyList, feeFor_, adminShipQuote, adminCreateShipFor, ensureSettings_, prop_, lineOn_, lineId_, appUrl_, sha_, tot_, lineStart, lineCallback_, lineLiff, newSession_, upsertMember_, memberRow_, levels_, levelOf_, pushLine_, flexT_, flexBtn_, flexHead_, flexHero_, flexRow_, money_, orderFlex_, arrFlex_, poBtn_, siteUrl_, poHead_, poCell_, poGrid_, poTable_, poSum_, shareText_, shareNotice_, shipFlex_, invFlex_, notifyShipped_, mailTo_, authAll, adminResendArrival, notifyArrival_, setSet_, arrWho_, arrIsAdmin_, cbTargets_, cbTell_, arrPend_, arrSave_, adminArrivalCode, adminConfirmCode, adminConfirmUnbind, arrConfirmers_, adminArrivalUnbind, arrText_, cbPendOne_, cbHeld_, cbHoldText_, cbHoldDone_, cbHoldUp_, arrCands_, arrPlan_, arrSpN_, arrSz_, arrEq_, arrLine_, arrApply_, cbLots_, cbTake_, cbLink_, cbWidDone_, cbUnlinkK_, cbAvg_, cbCostIn_, cbCost_, innSameVendor_, cbInnCost_, cbNorm_, cbKeys_, cbPk_, cbTarget_, cbMapGet_, cbMapPut_, cbOn_, cbPend_, cbPendSave_, cbPendAdd_, cbPendSettle_, cbPendDrop_, cbDone_, cbG_, cbSku_, cbSize_, cbColorOf_, cbClrEn_, cbClrZh_, cbSameClr_, cbSpecBy_, cbNos_, cbNoSpec_, cbGuess_, cbOneProd_, cbNewSpec_, cbPendAuto_, cbDefGet_, cbTellLong_, cbDefFlush_, cbArrIn_, cbRevIn_, cbPendList_, cbBig_, cbWait_, cbCand_, cbPendPlan_, cbPick_, cbBinds_, cbOffFail_, cbOffIds_, cbOffDue_, cbOffApply_, adminCbBinds, adminCbBind, cbBindDo_, cbClear_, adminCbUnbind, cbBindOf_, today_, grants_, balance_, credSrc_, credNR_, bdayMin_, balSplit_, addGrant_, spend_, refund_, payLim_, preMem_, preLid_, shipUnarr_, shipGoSt_, banned_, meInfo_, eligSub_, lsub_, calc_, quote, awardCredits_, adminMembers, adminMemberGrants, chatKey_, chatName_, chatMsg_, chatUnread_, memberChat, memberChatSend, adminChats, adminChatGet, chatConvName_, adminChatFind, adminChatSend, adminPushText, adminSetLevel, adminGrant, adminVoidGrant, adminLevels, adminSaveLevel, adminDeleteLevel, actStack_, actCap_, actUsed_, actOut_, adminActivities, adminSaveActivity, adminDeleteActivity, defSet_, adminSettings, adminSaveSettings, hNum_, hDate_, hNorm_, hEta_, hCls_, hPmap_, hFind_, hMaxSeq_, hNext_, hVendor_, adminHistImport, hProducts_, hOrders_, hVendors_, hStock_, adminHistBindList, adminHistNote, adminHistRenotify, adminHistBind};
 export { H };
 export function __reset() { SS_ = null; SHC_ = {}; RC_ = {}; CBDF_ = null; RDYC_ = null; LIMS_ = null; SALEA_ = null; XMZPV_ = false; }
