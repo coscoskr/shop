@@ -5924,7 +5924,8 @@ function adminSaveActivity(tk, d) {
     if (d.scope !== '全館' && !t_(d.val, 300)) throw new Error('請填寫類別名稱或商品編號(多個用逗號分隔)');
     d.from = String(d.from || '').trim().replace('T', ' '); d.to = String(d.to || '').trim().replace('T', ' ');
     [d.from, d.to].forEach(function (x) { if (x && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(x)) throw new Error('活動日期格式:2026-12-23 或 2026-12-23 12:00'); });
-    if (d.from && d.to && d.from > d.to) throw new Error('開始日期不能晚於結束日期');
+    if (d.from && d.to && d.from > (d.to.length > 10 ? d.to : d.to + ' 23:59')) throw new Error('開始日期不能晚於結束日期'); /* 結束只填日期 = 含當天整天,開始可以是當天某個時間 */
+    if (d.from && d.to && d.to.length > 10 && d.from >= d.to) throw new Error('開始時間要早於結束時間');
     var ex = d.id ? rows_('活動').filter(function (a) { return String(a.活動ID) === d.id; })[0] : null;
     var id = d.id;
     if (!ex) { var mx = 0; rows_('活動').forEach(function (a) { mx = Math.max(mx, parseInt(String(a.活動ID).slice(1), 10) || 0); }); id = 'A' + ('000' + (mx + 1)).slice(-3); }
