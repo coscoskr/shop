@@ -39,6 +39,8 @@ r = await call('memberSaveProfile', mtk, { name: '壽星', phone: ph, birthday: 
 r = await call('bdayTick'); ok(r.ok && r.result.wait, '起始年前不發 ' + JSON.stringify(r.result));
 const yr = Number(new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 4));
 DB['設定'].push({ key: '生日禮金起始年', value: String(yr) });
+r = await call('bdayTick'); ok(r.ok && r.result.n === 0, '去年沒出貨不發 ' + JSON.stringify(r.result));
+DB['出貨單'].push({ ship_id: 'SX1', line_id: lid, status: '已出貨', shipped_at: (yr - 1) + '-06-01 10:00:00', total: 500 });
 r = await call('bdayTick'); ok(r.ok && r.result.n === 1, '發一次 ' + JSON.stringify(r.result));
 r = await call('bdayTick'); ok(r.ok && r.result.n === 0, '不重複發');
 const g = DB['購物金'].find(x => x.activity_id === 'BDAY-' + yr); ok(g && Number(g.amount) === 100 && /-10$/.test(g.expires), '金額100 到期隔月10號 ' + (g && g.expires));

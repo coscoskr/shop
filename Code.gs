@@ -1660,7 +1660,8 @@ function bdayTick() {
     rows_('會員').forEach(function (m) {
       var lid = String(m['LINE ID'] || ''), bd = String(m.生日 || '');
       if (!lid || !bd || bd.slice(5, 7) !== mo || done[lid] || String(m.付款限制 || '') === 'BAN') return;
-      var sh = bdayShipped_(lid, y - 1), amt = cfg.tier > 0 && sh >= cfg.tier ? cfg.hi : cfg.lo;
+      var sh = bdayShipped_(lid, y - 1); if (!(sh > 0)) return; // 前一年沒有出貨不發
+      var amt = cfg.tier > 0 && sh >= cfg.tier ? cfg.hi : cfg.lo;
       put_('購物金', 0, { '序號': seq_('購物金', 'G'), 'LINE ID': lid, '發放時間': now_(), '金額': amt, '剩餘': amt, '到期日': exp, '來源': BDAY_SRC, '備註': y + ' 生日禮金(' + (y - 1) + ' 出貨 ' + sh + ',滿 ' + cfg.min + ' 可折抵)', '操作人': '系統', '訂單ID': '', '活動ID': act });
       log_('系統', '生日禮金', String(m.暱稱 || lid) + (m.姓名 ? '(' + m.姓名 + ')' : ''), y + ' 生日禮金 $' + amt + '(' + (y - 1) + ' 累積出貨 ' + sh + '),到期 ' + exp);
       if (cfg.msg) pushLine_(lid, cfg.msg.replace(/\{姓名\}/g, String(m.姓名 || m.暱稱 || '')).replace(/\{金額\}/g, amt).replace(/\{門檻\}/g, cfg.min).replace(/\{到期日\}/g, exp));
