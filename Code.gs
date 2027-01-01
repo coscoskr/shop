@@ -541,7 +541,7 @@ function pub_(p) {
   return {
     id: p.商品ID, name: p.名稱, cats: xmzCats_(p), type: p.銷售型態, price: Number(p.單價), at: String(p.上架時間 || ''),
     stock: p.數量 === '' ? null : Number(p.數量) + (rd ? Object.keys(rd).reduce(function (a, k) { return a + rd[k]; }, 0) : 0), arrival: p.到貨日期, desc: p.說明, // 只賣現貨(預購名額 0):剩餘數量＝現貨件數
-    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: (rd && p.數量 !== '' && Number(p.數量) === 0) ? specs_(p).reduce(function (o, k) { o[k] = Number(rd[k] || 0); return o; }, {}) : rd ? (function (q0) { var q = {}; Object.keys(q0).forEach(function (k) { q[k] = (q0[k] !== null && q0[k] !== undefined) ? Number(q0[k]) + Number(rd[k] || 0) : q0[k]; }); return q; })(specQty_(p)) : specQty_(p), specImg: specImg_(p), specNote: specNote_(p), specPrice: specPrice_(p), sale: saleOf_(p), was: Number((LIMS_ || (LIMS_ = settings_()))[WAS_ + p.商品ID] || 0) || 0, nocode: String((LIMS_ || (LIMS_ = settings_()))[NOCODE_ + p.商品ID] || '') === 'Y', home: homeOnly_(String(p.商品ID), LIMS_), fn: fnPub_(String(p.商品ID), LIMS_ || (LIMS_ = settings_())), tg: tgrp_(LIMS_)[String(p.商品ID)] || '', wish: String((LIMS_ || (LIMS_ = settings_()))[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
+    tiers: tiers_(p.階梯價), img: imgs_(p.圖片)[0] || '', imgs: imgs_(p.圖片), specs: specs_(p), specQty: (rd && p.數量 !== '' && Number(p.數量) === 0) ? specs_(p).reduce(function (o, k) { o[k] = Number(rd[k] || 0); return o; }, {}) : rd ? (function (q0) { var q = {}; Object.keys(q0).forEach(function (k) { q[k] = (q0[k] !== null && q0[k] !== undefined) ? Number(q0[k]) + Number(rd[k] || 0) : q0[k]; }); return q; })(specQty_(p)) : specQty_(p), specImg: specImg_(p), specNote: specNote_(p), specPrice: specPrice_(p), sale: saleOf_(p), was: Number((LIMS_ || (LIMS_ = settings_()))[WAS_ + p.商品ID] || 0) || 0, nocode: String((LIMS_ || (LIMS_ = settings_()))[NOCODE_ + p.商品ID] || '') === 'Y', home: homeOnly_(String(p.商品ID), LIMS_), homeN: (homeRule_(String(p.商品ID), LIMS_) || {}).n > 1 ? homeRule_(String(p.商品ID), LIMS_).n : 0, homeWhy: (homeRule_(String(p.商品ID), LIMS_) || {}).why || '', fn: fnPub_(String(p.商品ID), LIMS_ || (LIMS_ = settings_())), tg: tgrp_(LIMS_)[String(p.商品ID)] || '', wish: String((LIMS_ || (LIMS_ = settings_()))[WISH_ + p.商品ID] || ''), limit: limOf_(p.商品ID, LIMS_ || (LIMS_ = settings_())), brand: String(p.品牌 || ''), ready: rd || null, rdyOnly: !!rd && p.數量 !== '' && Number(p.數量) === 0, close: String(p.關團日期 || '')
   };
 }
 function getShop() {
@@ -798,7 +798,7 @@ function adminProducts_() {
       stock: p.數量 === '' ? '' : Number(p.數量), arrival: p.到貨日期, desc: p.說明, tiers: String(p.階梯價 || ''),
       img: String(p.圖片 || ''), on: p.上架 === 'Y', close: String(p.關團日期 || ''), closed: closed_(p), xmzWait: p.上架 === 'Y' && xmzHide_(p), brand: String(p.品牌 || ''), vendor: String(i.廠商 || ''),
       cost: (i.成本 === undefined || i.成本 === '') ? '' : Number(i.成本), taxIncl: i.成本含稅 === 'Y',
-      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), specNote: specNote_(p), specPrice: specPrice_(p), specCost: specCost_(String(p.商品ID), LIMS_), wish: String(LIMS_[WISH_ + p.商品ID] || ''), was: Number(LIMS_[WAS_ + p.商品ID] || 0) || 0, nocode: String(LIMS_[NOCODE_ + p.商品ID] || '') === 'Y', homeOnly: homeOnly_(String(p.商品ID), LIMS_), noback: String(LIMS_[NOBACK_ + p.商品ID] || ''), fnN: (fnOf_(String(p.商品ID), LIMS_) || {}).n || '', fnP: (fnOf_(String(p.商品ID), LIMS_) || {}).price || '', limit: limOf_(p.商品ID, LIMS_)
+      source: String(i.貨源 || ''), locked: i.鎖定 === 'Y', specs: specs_(p), specQty: specQty_(p), specImg: specImg_(p), specNote: specNote_(p), specPrice: specPrice_(p), specCost: specCost_(String(p.商品ID), LIMS_), wish: String(LIMS_[WISH_ + p.商品ID] || ''), was: Number(LIMS_[WAS_ + p.商品ID] || 0) || 0, nocode: String(LIMS_[NOCODE_ + p.商品ID] || '') === 'Y', homeOnly: homeOnly_(String(p.商品ID), LIMS_), homeN: (homeRule_(String(p.商品ID), LIMS_) || {}).n > 1 ? homeRule_(String(p.商品ID), LIMS_).n : 0, homeWhy: (homeRule_(String(p.商品ID), LIMS_) || {}).why || '', noback: String(LIMS_[NOBACK_ + p.商品ID] || ''), fnN: (fnOf_(String(p.商品ID), LIMS_) || {}).n || '', fnP: (fnOf_(String(p.商品ID), LIMS_) || {}).price || '', limit: limOf_(p.商品ID, LIMS_)
     };
   });
 }
@@ -1211,9 +1211,13 @@ function adminSaveProduct(tk, d) {
     if (nb1 !== nb0) setSet_(NOBACK_ + id, nb1);
     var nc0 = String(settings_()[NOCODE_ + id] || '') === 'Y', nc1 = d.nocode === undefined ? nc0 : !!d.nocode;
     if (nc1 !== nc0) setSet_(NOCODE_ + id, nc1 ? 'Y' : '');
-    var ho0 = homeOnly_(id), ho1 = d.homeOnly === undefined ? ho0 : !!d.homeOnly;
-    if (ho1 !== ho0) setSet_(HOMEONLY_ + id, ho1 ? 'Y' : '');
-    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), nb1 !== nb0 ? '取消不回補:' + (nb0 || '無') + '→' + (nb1 || '無') : '', fn1 !== fn0 ? '前N件特價:' + (fn0 || '無') + '→' + (fn1 || '無') : '', lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', fillN ? '已下單沒成本的 ' + fillN + ' 件補上成本' : '', ho1 !== ho0 ? (ho1 ? '設為僅限宅配' : '取消僅限宅配') : '', nc1 !== nc0 ? (nc1 ? '設為不能使用折扣碼' : '取消不能使用折扣碼') : '', rdyMv, renTx].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
+    var hr0 = homeRule_(id), hraw0 = hr0 ? homeRaw_(hr0.n, hr0.why) : '', hraw1 = hraw0;
+    if (d.homeOnly !== undefined || d.homeN !== undefined || d.homeWhy !== undefined) { // 後台:勾「僅限宅配」= 一律宅配;填「幾件以上」= 一次出貨 N 件以上才限宅配;原因會顯示給客人
+      var hn = d.homeOnly ? 1 : (d.homeN !== undefined ? (Math.floor(Number(d.homeN)) >= 2 ? Math.floor(Number(d.homeN)) : 0) : (hr0 && hr0.n > 1 && d.homeOnly === undefined ? hr0.n : 0));
+      hraw1 = homeRaw_(hn, d.homeWhy !== undefined ? d.homeWhy : (hr0 ? hr0.why : ''));
+      if (hraw1 !== hraw0) setSet_(HOMEONLY_ + id, hraw1);
+    }
+    log_(u.acc, old ? '修改商品' : '新增商品', id + ' ' + name, old ? [diff_(old, row), diff_(oi, inn), nb1 !== nb0 ? '取消不回補:' + (nb0 || '無') + '→' + (nb1 || '無') : '', fn1 !== fn0 ? '前N件特價:' + (fn0 || '無') + '→' + (fn1 || '無') : '', lim1 !== lim0 ? '每人限購:' + (lim0 || '不限') + '→' + (lim1 || '不限') : '', wi1 !== wi0 ? '許願欄:' + (wi0 || '無') + '→' + (wi1 || '無') : '', wa1 !== wa0 ? '原價(劃線):' + (wa0 || '無') + '→' + (wa1 || '無') : '', fillN ? '已下單沒成本的 ' + fillN + ' 件補上成本' : '', hraw1 !== hraw0 ? '僅限宅配:' + (hraw0 || '無') + '→' + (hraw1 || '無') : '', nc1 !== nc0 ? (nc1 ? '設為不能使用折扣碼' : '取消不能使用折扣碼') : '', rdyMv, renTx].filter(function (x) { return x && x !== '新增'; }).join(';') : '新增' + (lim1 ? ';每人限購 ' + lim1 + ' 件' : ''));
     [].concat(d.cb || []).slice(0, 20).forEach(function (x) { if (x && x.proid) cbBindDo_(u, id, x); }); // 同一次儲存一起綁定酷柏商品(可一次綁多個顏色;規格不對會整筆不存,畫面會顯示原因)
     return adminProducts_();
   } finally { L.releaseLock(); }
@@ -2254,13 +2258,28 @@ function uggShoes_(lines) {
   }, 0);
 }
 var HOMEONLY_ = '僅限宅配 '; // 商品層級:設定為 Y 的商品出貨只能宅配(自取不受限),例如玻璃瓶、大容量液體
-function homeOnly_(id, st) { return String((st || settings_())[HOMEONLY_ + id] || '') === 'Y'; }
+// 設定值:Y = 一律宅配;數字 N(≥2)= 一次出貨 N 件以上才限宅配;後面可接「|原因」顯示給客人看(例:5|因體積過大,超過超商包裹尺寸限制)
+function homeRule_(id, st) {
+  var v = String((st || settings_())[HOMEONLY_ + id] || '').trim(); if (!v) return null;
+  var i = v.indexOf('|'), h = (i < 0 ? v : v.slice(0, i)).trim(), why = i < 0 ? '' : v.slice(i + 1).trim();
+  var n = h === 'Y' ? 1 : Math.floor(Number(h)); if (!(n >= 1)) return null;
+  return { n: n, why: why };
+}
+function homeRaw_(n, why) { n = Math.floor(Number(n)) || 0; if (n < 1) return ''; why = String(why || '').replace(/[|\r\n]+/g, ' ').trim().slice(0, 60); return (n === 1 ? 'Y' : String(n)) + (why ? '|' + why : ''); }
+function homeOnly_(id, st) { var r = homeRule_(id, st); return !!r && r.n === 1; }
 /** 這次出貨能不能用超商店到店:不行就回傳原因(UGG 鞋 2 雙以上、或有設定「僅限宅配」的商品),可以就回傳 '' */
 function homeMsg_(lines) {
   if (uggShoes_(lines) >= UGG_HOME_N) return UGG_HOME_MSG;
   var st = settings_(), pm = {}; rows_('商品').forEach(function (p) { pm[String(p.商品ID)] = p; });
-  var nm = []; (lines || []).forEach(function (l) { var id = bp_(l.商品ID); if (homeOnly_(id, st)) { var n = String((pm[id] || {}).名稱 || l.品名 || id); if (nm.indexOf(n) < 0) nm.push(n); } });
-  return nm.length ? '「' + nm.join('、') + '」僅限宅配,超商店到店不能寄,請選擇宅配' : '';
+  var qty = {}; (lines || []).forEach(function (l) { var id = bp_(l.商品ID); qty[id] = (qty[id] || 0) + (Number(l.數量) || 0); });
+  var msg = [];
+  Object.keys(qty).forEach(function (id) {
+    var r = homeRule_(id, st); if (!r || qty[id] < r.n) return;
+    var nm = String((pm[id] || {}).名稱 || id);
+    msg.push(r.n > 1 ? '「' + nm + '」一次出貨 ' + r.n + ' 件以上' + (r.why ? ',' + r.why : ',超商店到店放不下') + ',只能宅配'
+      : '「' + nm + '」僅限宅配' + (r.why ? '(' + r.why + ')' : '') + ',超商店到店不能寄');
+  });
+  return msg.length ? msg.join(';') + ',請選擇宅配' : '';
 }
 function cashMax_() { var v = Number(settings_()['付現金上限']); return v > 0 ? v : 2000; }
 /** 貨到付款(超商取貨付款/賣貨便)上限:出貨金額超過(預設 $20,000)就不能選貨到付款 */

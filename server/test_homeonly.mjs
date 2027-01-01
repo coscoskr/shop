@@ -42,4 +42,14 @@ r = await call('memberCreateShip', mtk, itA, { ...base, method: '店到店', cvs
 r = await call('memberCreateShip', mtk, itA, { ...base, method: '宅配', addr: '台中市西區民生路1號' }); ok(r.ok, '宅配可以 ' + (r.error || ''));
 const ap2 = (await call('adminInit', tk)).result.products.find(p => p.id === A.id); r = await call('adminSaveProduct', tk, { ...ap2, id: A.id, name: '沐浴油500ml', price: 750, stock: 10, type: '現貨', cats: ['a'], on: true, homeOnly: false, specs: [] });
 r = await call('getShop'); ok(!r.result.products.find(p => p.id === A.id).home, '取消僅限宅配');
+// 幾件以上才限宅配 + 原因
+const bp = (await call('adminInit', tk)).result.products.find(p => p.id === B.id);
+r = await call('adminSaveProduct', tk, { ...bp, id: B.id, name: '護手霜', price: 300, stock: 10, type: '現貨', cats: ['a'], on: true, homeOnly: false, homeN: 2, homeWhy: '因體積過大,超過超商包裹尺寸限制', specs: [] }); ok(r.ok, 'homeN 存 ' + (r.error || ''));
+r = await call('getShop'); let pb = r.result.products.find(p => p.id === B.id); ok(!pb.home && pb.homeN === 2 && /體積過大/.test(pb.homeWhy), '前台 homeN/why ' + JSON.stringify([pb.home, pb.homeN, pb.homeWhy]));
+r = await call('placeOrder', { email: 'a@b.co', name: '王', phone: ph, items: [{ id: B.id, qty: 2 }] }); const O2 = DB['訂單'][DB['訂單'].length - 1].order_id;
+r = await call('placeOrder', { email: 'a@b.co', name: '王', phone: ph, items: [{ id: B.id, qty: 1 }] }); const O1 = DB['訂單'][DB['訂單'].length - 1].order_id;
+r = await call('memberShipQuote', mtk, [{ oid: O1, pid: B.id }], { method: '店到店', pay: '匯款' }); ok(r.result.ok && !r.result.homeOnly, '1 件可以店到店 ' + JSON.stringify(r.result).slice(0,120));
+r = await call('memberShipQuote', mtk, [{ oid: O2, pid: B.id }], { method: '店到店', pay: '匯款' }); ok(r.result.homeOnly && /2 件以上/.test(r.result.homeMsg) && /體積過大/.test(r.result.homeMsg), '2 件限宅配:' + r.result.homeMsg);
+const bp2 = (await call('adminInit', tk)).result.products.find(p => p.id === B.id); ok(bp2.homeN === 2 && !bp2.homeOnly, '後台 homeN');
+r = await call('adminSaveProduct', tk, { ...bp2, id: B.id, name: '護手霜', price: 300, stock: 10, type: '現貨', cats: ['a'], on: true, specs: [] }); r = await call('getShop'); pb = r.result.products.find(p => p.id === B.id); ok(pb.homeN === 2, '原樣儲存不會清掉 homeN');
 console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
