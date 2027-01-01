@@ -967,7 +967,7 @@ function placeNow(o, sb) {
   google.script.run.withSuccessHandler(function (r) {
     PNONCE = ''; cart = {}; WISH = {}; saveWish(); count(); QT = null; useCr = false; mt = r.mt || LT;
     var oid = r.orderId;
-    MTAB = 'o'; MSEL = {}; memLoad(function () { show('<h2>訂單已成立</h2><p>訂單編號 <b>' + esc(oid) + '</b></p>' + frH(MD.orders.filter(function (x) { return x.id === oid; })[0]) + (MD.me && MD.me.pre ? '<p class="ds" style="background:#fdf0ec;color:#8a3b2e;padding:10px 12px;border-radius:10px">⚠️ 您的帳號需要<b>下單後先付款</b>:請在訂單明細勾選商品按「確定結帳」並完成付款,付款完成後我們才會向廠商訂貨。</p>' : '<p class="ds">現貨或已到貨的商品,即可勾選結帳並出貨;預購商品到貨後會通知你。</p>') + '<button class="btn a" data-a="mt" data-t="o">我知道了,查看訂單明細</button>'); });
+    MTAB = 'o'; MSEL = {}; memLoad(function () { show('<h2>訂單已成立</h2><p>訂單編號 <b>' + esc(oid) + '</b></p>' + (Number(r.discount) > 0 ? '<p class="ds" style="background:#eef7ee;color:#1e5b2a;padding:10px 12px;border-radius:10px">🎉 已套用優惠:' + esc(r.dname || '折扣') + ' <b>− ' + money(r.discount) + '</b></p>' : '') + frH(MD.orders.filter(function (x) { return x.id === oid; })[0]) + (MD.me && MD.me.pre ? '<p class="ds" style="background:#fdf0ec;color:#8a3b2e;padding:10px 12px;border-radius:10px">⚠️ 您的帳號需要<b>下單後先付款</b>:請在訂單明細勾選商品按「確定結帳」並完成付款,付款完成後我們才會向廠商訂貨。</p>' : '<p class="ds">現貨或已到貨的商品,即可勾選結帳並出貨;預購商品到貨後會通知你。</p>') + '<button class="btn a" data-a="mt" data-t="o">我知道了,查看訂單明細</button>'); });
     D.products.forEach(function (p) { if (p.stock !== null) { var n = 0; o.items.forEach(function (i) { if (bp(i.id) === p.id) n += i.qty; }); if (n) p.stock = Math.max(0, p.stock - n); } });
     grid();
   }).withFailureHandler(function (er) { var pb = $('#pnb'); if (pb) pb.disabled = false; if (sb || pb) { if (sb) sb.disabled = false; showErr('#er', er.message); } else show('<h2>無法下單</h2><p>' + esc(er.message) + '</p><button class="btn a" data-a="cart">返回購物車</button>'); }).placeOrder(o);
@@ -1122,7 +1122,7 @@ function memList() {
               (i.na ? '<span class="tg">不適用折扣碼</span> · ' : '') + (i.sid ? '<a href="#" data-a="sd" data-id="' + esc(i.sid) + '">已出貨 ' + esc(i.sid) + '</a>' : i.arr === '已到貨' ? '<b>已到貨</b>' : '<span class="tg">待到貨' + (i.eta === '排隊中' ? '(暫不確定,排隊中)' : etaW(i.eta) ? '(預計' + esc(md(etaAdd(o.at, etaW(i.eta)))) + '左右)' : i.eta ? '(預計' + esc(md(i.eta)) + '左右)' : '') + '</span>') + '</div></div>' +
               '<div class="p">' + money(i.sub) + '</div></div>';
           }).join('') + ((o.disc > 0 || o.cred > 0) && !o.part ? '<div class="ot"><div><span>商品金額</span><span>' + money(o.sub) + '</span></div>' +
-            (o.disc > 0 ? '<div class="dc"><span>折扣' + (o.code ? '(' + esc(o.code) + ')' : o.dname ? '(' + esc(o.dname) + ')' : '') + '</span><span>− ' + money(o.disc) + '</span></div>' : '') +
+            (o.disc > 0 ? '<div class="dc"><span>折扣' + (o.dname ? '(' + esc(o.dname) + ')' : o.code ? '(' + esc(o.code) + ')' : '') + '</span><span>− ' + money(o.disc) + '</span></div>' : '') +
             (o.cred > 0 ? '<div class="dc"><span>購物金折抵</span><span>− ' + money(o.cred) + '</span></div>' : '') +
             '<div class="tt"><span>訂單金額</span><span>' + money(o.total) + '</span></div></div>' : '') + frH(o) + '</div>';
       });
